@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>陈可欣 · 前端工程师 · 个人简历</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@600;700&family=Inter:wght@400;500;600&family=Noto+Sans+SC:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* dev-expert · anti-slop: P5 H5 E4 S5 R4 V5 */
+
+/* ========== 原始 Token ========== */
+:root {
+  --paper: #f7f5f0;
+  --paper-2: #fffdf9;
+  --ink: #1c1f26;
+  --ink-2: #4a5060;
+  --ink-3: #8a8f9c;
+  --line: #e4e0d6;
+  --accent: #1f4e8c;
+  --accent-soft: #e6edf7;
+  --ok: #2f7d4f;
+  --font-display: "Noto Serif SC", Georgia, serif;
+  --font-body: "Inter", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-mono: "JetBrains Mono", Consolas, monospace;
+  --ease-out: cubic-bezier(.2,.7,.2,1);
+  --ease-in-out: cubic-bezier(.65,0,.35,1);
+  --max-w: 1080px;
+  --z-sticky: 200;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #14161b; --paper-2: #1b1e25;
+    --ink: #ecebe6; --ink-2: #b4b8c2; --ink-3: #7c818d;
+    --line: #2a2e37; --accent: #7aa5e0; --accent-soft: #1f2a3c;
+    --ok: #5cb585;
+  }
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; }
+html, body { overflow-x: clip; }
+body {
+  background: var(--paper); color: var(--ink);
+  font-family: var(--font-body); font-size: 16px; line-height: 1.7;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: inherit; text-decoration: none; }
+button { font: inherit; }
+
+/* ========== 阅读进度条 ========== */
+.progress {
+  position: fixed; top: 0; left: 0; height: 2px; width: 100%;
+  transform: scaleX(0); transform-origin: left;
+  background: var(--accent); z-index: var(--z-sticky);
+}
+/* ========== 侧边章节导航 ========== */
+.toc {
+  position: fixed; right: 28px; top: 50%; transform: translateY(-50%);
+  display: flex; flex-direction: column; gap: 14px; z-index: var(--z-sticky);
+}
+.toc a {
+  display: flex; align-items: center; gap: 10px; justify-content: flex-end;
+  font-size: 12px; color: var(--ink-3); font-family: var(--font-mono); letter-spacing: .04em;
+}
+.toc a i {
+  display: block; width: 18px; height: 1px; background: var(--ink-3);
+  transition: width .3s var(--ease-out), background .3s var(--ease-out);
+}
+.toc a span { opacity: 0; transform: translateX(6px); transition: opacity .25s var(--ease-out), transform .25s var(--ease-out); }
+.toc a:hover span, .toc a.is-active span { opacity: 1; transform: translateX(0); }
+.toc a.is-active { color: var(--ink); }
+.toc a.is-active i { width: 32px; background: var(--accent); }
+
+/* ========== Hero ========== */
+.hero {
+  min-height: 100vh; max-width: var(--max-w); margin: 0 auto; padding: 64px 32px;
+  display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 48px; align-items: center;
+  position: relative;
+}
+.hero > * { min-width: 0; }
+.hero__meta {
+  display: flex; align-items: center; gap: 12px; font-family: var(--font-mono);
+  font-size: 12px; letter-spacing: .08em; color: var(--ink-3); margin-bottom: 28px;
+  opacity: 0; animation: rise .8s var(--ease-out) .1s forwards;
+}
+.status {
+  display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px 5px 10px;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--paper-2);
+  color: var(--ink-2); font-family: var(--font-body); font-size: 13px; letter-spacing: 0;
+}
+.status i {
+  width: 8px; height: 8px; border-radius: 50%; background: var(--ok); position: relative;
+}
+.status i::after {
+  content: ""; position: absolute; inset: -4px; border-radius: 50%;
+  border: 1.5px solid var(--ok); animation: pulse 2.2s var(--ease-out) infinite;
+}
+@keyframes pulse { 0% { transform: scale(.6); opacity: .9; } 100% { transform: scale(1.6); opacity: 0; } }
+
+.hero__name {
+  font-family: var(--font-display); font-weight: 700; font-size: clamp(44px, 7vw, 88px);
+  line-height: 1.05; letter-spacing: .01em; margin-bottom: 20px;
+}
+.hero__name span { display: inline-block; overflow: hidden; vertical-align: bottom; }
+.hero__name b { display: inline-block; font-weight: inherit; transform: translateY(110%); animation: rise-in .9s var(--ease-out) forwards; }
+@keyframes rise-in { to { transform: translateY(0); } }
+
+.hero__title {
+  font-size: clamp(20px, 2.4vw, 28px); color: var(--ink-2); font-weight: 400;
+  margin-bottom: 24px; min-height: 1.6em;
+}
+.hero__title .cursor { display: inline-block; width: 2px; height: 1.1em; background: var(--accent); vertical-align: -0.2em; margin-left: 2px; animation: blink 1s steps(2) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+
+.hero__summary {
+  max-width: 520px; color: var(--ink-2); font-size: 17px; margin-bottom: 36px;
+  opacity: 0; animation: rise .8s var(--ease-out) .9s forwards;
+}
+.hero__actions { display: flex; gap: 12px; flex-wrap: wrap; opacity: 0; animation: rise .8s var(--ease-out) 1.1s forwards; }
+.btn {
+  display: inline-flex; align-items: center; gap: 8px; height: 46px; padding: 0 22px;
+  border-radius: 999px; border: 1px solid var(--line); background: var(--paper-2);
+  color: var(--ink); cursor: pointer; font-size: 15px; font-weight: 500; white-space: nowrap;
+  transition: transform .2s var(--ease-out), border-color .2s var(--ease-out), background .2s var(--ease-out);
+}
+.btn:hover { border-color: var(--ink); transform: translateY(-1px); }
+.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.btn--primary { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.btn--primary:hover { background: var(--accent); border-color: var(--accent); }
+.btn svg { width: 16px; height: 16px; }
+
+/* 头像卡片 */
+.hero__portrait {
+  position: relative; justify-self: end; width: min(100%, 360px); aspect-ratio: 4 / 5;
+  opacity: 0; animation: fade .9s var(--ease-out) .5s forwards;
+}
+.portrait__frame {
+  position: absolute; inset: 0; border-radius: 24px; overflow: hidden;
+  background: var(--paper-2); border: 1px solid var(--line);
+  box-shadow: 0 20px 60px -20px rgba(0,0,0,.25);
+  transform: rotate(-2deg); transition: transform .6s var(--ease-out);
+}
+.hero__portrait:hover .portrait__frame { transform: rotate(0deg) scale(1.02); }
+.portrait__img {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  font-family: var(--font-display); font-size: 120px; color: var(--accent); background: var(--accent-soft);
+}
+.portrait__glow {
+  position: absolute; inset: -40px; border-radius: 50%; z-index: -1;
+  background: radial-gradient(closest-side, var(--accent-soft), transparent);
+  animation: breathe 5s ease-in-out infinite;
+}
+@keyframes breathe { 50% { transform: scale(1.08); opacity: .7; } }
+.portrait__card {
+  position: absolute; left: -36px; bottom: 28px; padding: 14px 18px;
+  background: var(--paper-2); border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: 0 12px 32px -12px rgba(0,0,0,.2);
+  font-size: 13px; color: var(--ink-2); line-height: 1.5;
+}
+.portrait__card b { display: block; font-family: var(--font-display); font-size: 22px; color: var(--ink); }
+.portrait__card b em { font-style: normal; color: var(--accent); }
+@keyframes rise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes fade { from { opacity: 0; transform: translateY(20px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
+
+/* ========== 通用区块 ========== */
+.section { max-width: var(--max-w); margin: 0 auto; padding: 96px 32px; border-top: 1px solid var(--line); }
+.section__head { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 24px; margin-bottom: 56px; align-items: start; }
+.section__label {
+  font-family: var(--font-mono); font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3);
+  padding-top: 10px;
+}
+.section__title { font-family: var(--font-display); font-size: clamp(28px, 3.6vw, 40px); font-weight: 700; line-height: 1.2; }
+.section__title + p { margin-top: 14px; color: var(--ink-2); max-width: 560px; }
+
+/* 滚动揭示 */
+.reveal { opacity: 0; transform: translateY(24px); transition: opacity .7s var(--ease-out), transform .7s var(--ease-out); }
+.reveal.is-in { opacity: 1; transform: translateY(0); }
+
+/* ========== 项目 ========== */
+.projects { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; }
+.project {
+  position: relative; display: flex; flex-direction: column; min-height: 380px;
+  padding: 28px; border: 1px solid var(--line); border-radius: 20px; background: var(--paper-2);
+  overflow: hidden; isolation: isolate; cursor: pointer;
+  transition: border-color .3s var(--ease-out), box-shadow .3s var(--ease-out);
+  transform-style: preserve-3d; will-change: transform;
+}
+.project:hover { border-color: var(--ink-3); box-shadow: 0 30px 60px -30px rgba(0,0,0,.3); }
+.project--wide { grid-column: span 2; min-height: 420px; display: grid; grid-template-rows: 200px auto; padding: 0; }
+.project--wide .project__cover { position: relative; inset: auto; border-radius: 0; }
+.project--wide .project__top { position: absolute; top: 20px; left: 24px; right: 24px; }
+.project--wide .project__name, .project--wide .project__desc, .project--wide .project__stack, .project--wide .project__link { margin-left: 28px; margin-right: 28px; }
+.project--wide .project__name { padding-top: 26px; }
+.project--wide .project__link { margin-bottom: 26px; }
+.project__cover {
+  position: absolute; inset: 0; z-index: -1; opacity: .9;
+  background: var(--accent-soft);
+  transition: transform .8s var(--ease-out), opacity .4s var(--ease-out);
+}
+.project__cover svg { width: 100%; height: 100%; }
+.project:hover .project__cover { transform: scale(1.04); }
+.project__top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; position: relative; z-index: 1; }
+.project__year { font-family: var(--font-mono); font-size: 12px; color: var(--ink-2); background: var(--paper-2); padding: 3px 9px; border-radius: 999px; }
+.project__role { font-size: 12px; color: var(--ink-2); border: 1px solid var(--line); padding: 3px 10px; border-radius: 999px; background: var(--paper-2); }
+.project__name { font-family: var(--font-display); font-size: 26px; font-weight: 700; margin-top: auto; padding-top: 48px; line-height: 1.25; position: relative; }
+.project__desc { color: var(--ink-2); margin-top: 10px; font-size: 15px; max-width: 560px; }
+.project__stack { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; }
+.project__stack span {
+  font-family: var(--font-mono); font-size: 11px; color: var(--accent);
+  background: var(--paper-2); border: 1px solid var(--line); padding: 3px 9px; border-radius: 4px;
+}
+.project__link {
+  display: inline-flex; align-items: center; gap: 6px; margin-top: 18px; font-size: 13px; color: var(--ink-2);
+}
+.project__link svg { width: 14px; height: 14px; transition: transform .25s var(--ease-out); }
+.project:hover .project__link svg { transform: translate(3px, -3px); }
+
+/* ========== 经历时间轴 ========== */
+.timeline { position: relative; padding-left: 36px; }
+.timeline::before {
+  content: ""; position: absolute; left: 8px; top: 8px; bottom: 8px; width: 1px; background: var(--line);
+}
+.timeline__progress {
+  position: absolute; left: 8px; top: 8px; width: 1px; height: 0; background: var(--accent);
+  transition: height .1s linear;
+}
+.timeline__item { position: relative; padding-bottom: 44px; }
+.timeline__item:last-child { padding-bottom: 0; }
+.timeline__dot {
+  position: absolute; left: -32px; top: 8px; width: 9px; height: 9px; border-radius: 50%;
+  background: var(--paper); border: 1.5px solid var(--ink-3);
+  transition: background .4s var(--ease-out), border-color .4s var(--ease-out), box-shadow .4s var(--ease-out);
+}
+.timeline__item.is-lit .timeline__dot { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 0 5px var(--accent-soft); }
+.timeline__head { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+.timeline__company { font-family: var(--font-display); font-size: 20px; font-weight: 700; }
+.timeline__role { color: var(--ink-2); }
+.timeline__time { margin-left: auto; font-family: var(--font-mono); font-size: 12px; color: var(--ink-3); }
+.timeline ul { list-style: none; margin-top: 10px; }
+.timeline li { position: relative; padding-left: 18px; color: var(--ink-2); font-size: 15px; margin-bottom: 4px; }
+.timeline li::before { content: ""; position: absolute; left: 0; top: 11px; width: 6px; height: 1px; background: var(--accent); }
+.timeline__tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.timeline__tags span { font-family: var(--font-mono); font-size: 11px; color: var(--ink-3); }
+
+/* ========== 技能 ========== */
+.skills { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+.skill-group { padding: 24px; border: 1px solid var(--line); border-radius: 16px; background: var(--paper-2); }
+.skill-group h3 { font-family: var(--font-display); font-size: 18px; font-weight: 700; margin-bottom: 16px; }
+.skill-group ul { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; }
+.skill-group li {
+  font-size: 14px; padding: 6px 12px; border-radius: 6px; background: var(--paper);
+  border: 1px solid var(--line); color: var(--ink-2);
+  opacity: 0; transform: translateY(8px) scale(.96);
+  transition: opacity .5s var(--ease-out), transform .5s var(--ease-out), border-color .2s var(--ease-out), color .2s var(--ease-out);
+  transition-delay: calc(var(--i) * 50ms);
+}
+.skill-group.is-in li { opacity: 1; transform: translateY(0) scale(1); }
+.skill-group li:hover { border-color: var(--accent); color: var(--accent); }
+.skill-group li b { font-weight: 600; color: var(--ink); margin-right: 4px; }
+
+/* ========== 教育 ========== */
+.edu { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; align-items: start; padding: 24px 0; border-bottom: 1px solid var(--line); }
+.edu:last-child { border-bottom: 0; }
+.edu__school { font-family: var(--font-display); font-size: 22px; font-weight: 700; }
+.edu__meta { color: var(--ink-2); margin-top: 4px; }
+.edu__courses { margin-top: 10px; font-size: 14px; color: var(--ink-3); }
+.edu__time { font-family: var(--font-mono); font-size: 12px; color: var(--ink-3); text-align: right; line-height: 1.8; }
+.edu__time b { display: block; color: var(--ink); font-family: var(--font-body); font-size: 14px; font-weight: 500; }
+
+/* ========== 页脚 ========== */
+.footer { border-top: 1px solid var(--line); }
+.footer__inner {
+  max-width: var(--max-w); margin: 0 auto; padding: 72px 32px 40px;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 32px; align-items: end;
+}
+.footer__cta { font-family: var(--font-display); font-size: clamp(28px, 4vw, 44px); font-weight: 700; line-height: 1.2; }
+.footer__cta a { color: var(--accent); border-bottom: 1px solid var(--accent); transition: opacity .2s var(--ease-out); }
+.footer__cta a:hover { opacity: .7; }
+.footer__links { display: flex; gap: 20px; flex-wrap: wrap; justify-content: flex-end; }
+.footer__links a { font-size: 14px; color: var(--ink-2); display: inline-flex; align-items: center; gap: 6px; }
+.footer__links a:hover { color: var(--ink); }
+.footer__links svg { width: 15px; height: 15px; }
+.footer__bottom {
+  max-width: var(--max-w); margin: 0 auto; padding: 0 32px 28px;
+  display: flex; justify-content: space-between; font-size: 12px; color: var(--ink-3); font-family: var(--font-mono);
+}
+
+/* ========== 响应式 ========== */
+@media (max-width: 900px) {
+  .toc { display: none; }
+  .hero { grid-template-columns: minmax(0, 1fr); padding-top: 48px; min-height: auto; gap: 40px; }
+  .hero__portrait { justify-self: start; width: min(100%, 280px); }
+  .section__head { grid-template-columns: minmax(0, 1fr); gap: 8px; margin-bottom: 36px; }
+  .projects, .skills { grid-template-columns: minmax(0, 1fr); }
+  .project--wide { grid-column: auto; }
+  .edu { grid-template-columns: minmax(0, 1fr); }
+  .edu__time { text-align: left; }
+  .footer__inner { grid-template-columns: minmax(0, 1fr); }
+  .footer__links { justify-content: flex-start; }
+}
+@media (max-width: 520px) {
+  .hero { padding: 40px 20px; }
+  .section { padding: 64px 20px; }
+  .hero__actions { gap: 10px; }
+  .hero__actions .btn { flex: 1 1 auto; justify-content: center; padding: 0 16px; }
+  .hero__portrait { width: min(100%, 240px); margin-left: 20px; }
+  .portrait__card { left: -20px; bottom: 16px; padding: 10px 14px; font-size: 12px; }
+  .portrait__card b { font-size: 18px; }
+  .hero__name { font-size: 48px; }
+  .hero__summary { font-size: 15px; }
+  .project { padding: 22px; min-height: 320px; }
+  .project__name { font-size: 22px; }
+  .timeline__time { margin-left: 0; width: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0ms !important; transition-duration: .01ms !important; }
+  .hero__name b { transform: none; }
+  .hero__meta, .hero__summary, .hero__actions, .hero__portrait { opacity: 1; }
+  .reveal, .skill-group li { opacity: 1; transform: none; }
+  .timeline__progress { display: none; }
+}
+</style>
+</head>
+<body>
+
+<div class="progress" id="progress" aria-hidden="true"></div>
+
+<nav class="toc" aria-label="章节导航">
+  <a href="#projects" data-toc="projects"><span>项目</span><i></i></a>
+  <a href="#experience" data-toc="experience"><span>经历</span><i></i></a>
+  <a href="#skills" data-toc="skills"><span>技能</span><i></i></a>
+  <a href="#education" data-toc="education"><span>教育</span><i></i></a>
+  <a href="#contact" data-toc="contact"><span>联系</span><i></i></a>
+</nav>
+
+<!-- ========== Hero ========== -->
+<header class="hero" id="top">
+  <div>
+    <div class="hero__meta">
+      <span class="status"><i></i>对外开放机会</span>
+      <span>上海 · 可远程</span>
+    </div>
+    <h1 class="hero__name" id="heroName" aria-label="陈可欣"><span><b>陈</b></span><span><b>可</b></span><span><b>欣</b></span></h1>
+    <p class="hero__title" aria-live="polite"><span id="typewriter"></span><span class="cursor" aria-hidden="true"></span></p>
+    <p class="hero__summary">三年前端经验，专注 React 生态与工程化。做过日活百万的 B 端产品，也写过从 0 到 1 的设计系统。正在寻找能够深入业务的团队。</p>
+    <div class="hero__actions">
+      <a class="btn btn--primary" href="#projects">看项目</a>
+      <a class="btn" href="#contact">联系我</a>
+      <a class="btn" href="#" id="pdfBtn">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 2v8M5 7l3 3 3-3M3 12v1a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-1"/></svg>
+        下载 PDF
+      </a>
+    </div>
+  </div>
+
+  <div class="hero__portrait" id="portrait">
+    <div class="portrait__glow" aria-hidden="true"></div>
+    <div class="portrait__frame">
+      <div class="portrait__img" aria-hidden="true">KX</div>
+    </div>
+    <div class="portrait__card">
+      <b>3<em>+</em> 年</b>
+      前端开发经验<br>2 段大厂实习 · 1 个开源项目
+    </div>
+  </div>
+</header>
+
+<!-- ========== 项目 ========== -->
+<section class="section" id="projects">
+  <div class="section__head reveal">
+    <div class="section__label">Projects</div>
+    <div>
+      <h2 class="section__title">精选项目</h2>
+      <p>从 0 到 1 的低代码引擎，以及一个被 5 个业务线接入的设计系统。点开看细节。</p>
+    </div>
+  </div>
+
+  <div class="projects">
+    <article class="project project--wide reveal" data-tilt>
+      <div class="project__cover" aria-hidden="true">
+        <svg viewBox="0 0 800 320" preserveAspectRatio="xMidYMin slice">
+          <defs><pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0v32" fill="none" stroke="currentColor" stroke-width=".5" opacity=".35"/></pattern></defs>
+          <rect width="800" height="320" fill="url(#grid)" color="#1f4e8c"/>
+          <rect x="80" y="60" width="260" height="200" rx="10" fill="#fffdf9" stroke="#1f4e8c" stroke-opacity=".3"/>
+          <rect x="100" y="80" width="120" height="10" rx="3" fill="#1f4e8c" opacity=".7"/>
+          <rect x="100" y="100" width="220" height="6" rx="3" fill="#1f4e8c" opacity=".2"/>
+          <rect x="100" y="112" width="180" height="6" rx="3" fill="#1f4e8c" opacity=".2"/>
+          <rect x="100" y="140" width="220" height="28" rx="6" fill="#e6edf7"/>
+          <rect x="100" y="176" width="220" height="28" rx="6" fill="#e6edf7"/>
+          <rect x="100" y="220" width="100" height="24" rx="6" fill="#1f4e8c"/>
+          <rect x="380" y="60" width="340" height="200" rx="10" fill="#fffdf9" stroke="#1f4e8c" stroke-opacity=".3"/>
+          <rect x="400" y="80" width="60" height="8" rx="3" fill="#1f4e8c" opacity=".5"/>
+          <rect x="400" y="100" width="300" height="1" fill="#e4e0d6"/>
+          <rect x="400" y="112" width="80" height="8" rx="3" fill="#8a8f9c" opacity=".4"/>
+          <rect x="490" y="110" width="200" height="12" rx="3" fill="#e6edf7"/>
+          <rect x="400" y="136" width="80" height="8" rx="3" fill="#8a8f9c" opacity=".4"/>
+          <rect x="490" y="134" width="200" height="12" rx="3" fill="#e6edf7"/>
+          <rect x="400" y="172" width="80" height="8" rx="3" fill="#8a8f9c" opacity=".4"/>
+          <rect x="490" y="170" width="60" height="12" rx="3" fill="#e6edf7"/>
+          <rect x="490" y="170" width="60" height="12" rx="3" fill="none" stroke="#1f4e8c" stroke-dasharray="3 3"/>
+        </svg>
+      </div>
+      <div class="project__top">
+        <span class="project__year">2024.10 – 至今</span>
+        <span class="project__role">核心开发者</span>
+      </div>
+      <h3 class="project__name">低代码表单引擎</h3>
+      <p class="project__desc">基于 JSON Schema 的表单描述协议，拖拽画布与属性面板。表单搭建时间从 2 小时缩短到 15 分钟，支持 30+ 控件类型与联动规则。</p>
+      <div class="project__stack"><span>React</span><span>TypeScript</span><span>Zustand</span><span>Monaco</span><span>Vite</span></div>
+      <a class="project__link" href="https://form.kexin.dev" target="_blank" rel="noopener">form.kexin.dev
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M6 3h7v7M13 3 6 10"/></svg></a>
+    </article>
+
+    <article class="project reveal" data-tilt>
+      <div class="project__cover" aria-hidden="true">
+        <svg viewBox="0 0 400 380" preserveAspectRatio="xMidYMid slice">
+          <rect width="400" height="380" fill="#fffdf9"/>
+          <circle cx="60" cy="70" r="18" fill="#1f4e8c"/><circle cx="110" cy="70" r="18" fill="#1f4e8c" opacity=".6"/><circle cx="160" cy="70" r="18" fill="#1f4e8c" opacity=".3"/>
+          <rect x="40" y="120" width="320" height="44" rx="8" fill="#fffdf9" stroke="#e4e0d6"/>
+          <rect x="56" y="134" width="80" height="16" rx="4" fill="#e6edf7"/>
+          <rect x="40" y="176" width="320" height="44" rx="8" fill="#fffdf9" stroke="#e4e0d6"/>
+          <rect x="56" y="190" width="120" height="16" rx="4" fill="#e6edf7"/>
+          <rect x="40" y="232" width="320" height="44" rx="8" fill="#fffdf9" stroke="#e4e0d6"/>
+          <rect x="56" y="246" width="60" height="16" rx="4" fill="#e6edf7"/>
+          <rect x="130" y="246" width="60" height="16" rx="4" fill="#e6edf7"/>
+          <rect x="40" y="300" width="140" height="40" rx="8" fill="#1f4e8c"/>
+        </svg>
+      </div>
+      <div class="project__top">
+        <span class="project__year">2024.06 – 2024.09</span>
+        <span class="project__role">字节跳动 · 实习</span>
+      </div>
+      <h3 class="project__name">飞书设计系统组件库</h3>
+      <p class="project__desc">封装 8 个基础组件，统一 5 个业务线的交互与视觉规范。</p>
+      <div class="project__stack"><span>React</span><span>Semi Design</span><span>Storybook</span></div>
+    </article>
+
+    <article class="project reveal" data-tilt>
+      <div class="project__cover" aria-hidden="true">
+        <svg viewBox="0 0 400 380" preserveAspectRatio="xMidYMid slice">
+          <rect width="400" height="380" fill="#e6edf7"/>
+          <path d="M40 300 L120 220 L200 260 L280 160 L360 200" fill="none" stroke="#1f4e8c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="120" cy="220" r="6" fill="#fffdf9" stroke="#1f4e8c" stroke-width="3"/><circle cx="200" cy="260" r="6" fill="#fffdf9" stroke="#1f4e8c" stroke-width="3"/><circle cx="280" cy="160" r="6" fill="#fffdf9" stroke="#1f4e8c" stroke-width="3"/>
+          <rect x="40" y="60" width="160" height="60" rx="10" fill="#fffdf9"/><rect x="56" y="76" width="60" height="10" rx="3" fill="#8a8f9c" opacity=".5"/><rect x="56" y="94" width="100" height="14" rx="3" fill="#1f4e8c"/>
+        </svg>
+      </div>
+      <div class="project__top">
+        <span class="project__year">2023.07 – 2023.09</span>
+        <span class="project__role">美团 · 实习</span>
+      </div>
+      <h3 class="project__name">商家数据看板</h3>
+      <p class="project__desc">把 12 张分散报表整合成一个可筛选的看板，日均访问 2000+。</p>
+      <div class="project__stack"><span>Vue 3</span><span>ECharts</span><span>Pinia</span></div>
+    </article>
+  </div>
+</section>
+
+<!-- ========== 经历 ========== -->
+<section class="section" id="experience">
+  <div class="section__head reveal">
+    <div class="section__label">Experience</div>
+    <div>
+      <h2 class="section__title">工作与实习</h2>
+      <p>两段大厂实习，一段从 0 到 1 的内部创业项目。</p>
+    </div>
+  </div>
+
+  <div class="timeline" id="timeline">
+    <div class="timeline__progress" id="tlProgress"></div>
+
+    <div class="timeline__item reveal">
+      <span class="timeline__dot"></span>
+      <div class="timeline__head">
+        <span class="timeline__company">字节跳动</span>
+        <span class="timeline__role">前端开发实习生 · 飞书</span>
+        <span class="timeline__time">2024.06 – 2024.09</span>
+      </div>
+      <ul>
+        <li>负责飞书审批流前端模块重构，将 12 个遗留 Class 组件迁移到 Hooks，包体积减少 38%</li>
+        <li>参与设计系统组件库建设，封装 8 个基础组件，被 5 个业务线接入</li>
+      </ul>
+      <div class="timeline__tags"><span>React</span><span>TypeScript</span><span>Semi Design</span></div>
+    </div>
+
+    <div class="timeline__item reveal">
+      <span class="timeline__dot"></span>
+      <div class="timeline__head">
+        <span class="timeline__company">美团</span>
+        <span class="timeline__role">前端开发实习生 · 到店事业群</span>
+        <span class="timeline__time">2023.07 – 2023.09</span>
+      </div>
+      <ul>
+        <li>主导商家数据看板前端开发，整合 12 张分散报表，日均访问 2000+</li>
+        <li>推动 ECharts 按需加载方案，首屏 JS 体积减少 41%</li>
+      </ul>
+      <div class="timeline__tags"><span>Vue 3</span><span>ECharts</span><span>Vite</span></div>
+    </div>
+
+    <div class="timeline__item reveal">
+      <span class="timeline__dot"></span>
+      <div class="timeline__head">
+        <span class="timeline__company">个人项目</span>
+        <span class="timeline__role">独立开发</span>
+        <span class="timeline__time">2023 – 至今</span>
+      </div>
+      <ul>
+        <li>开源 form-engine 与 resume-kit 两个仓库，累计 400+ Star</li>
+      </ul>
+      <div class="timeline__tags"><span>开源</span><span>技术写作</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ========== 技能 ========== -->
+<section class="section" id="skills">
+  <div class="section__head reveal">
+    <div class="section__label">Skills</div>
+    <div>
+      <h2 class="section__title">技能矩阵</h2>
+      <p>不画进度条。用项目证明熟练度，比“精通 90%”更可信。</p>
+    </div>
+  </div>
+
+  <div class="skills">
+    <div class="skill-group reveal" data-stagger>
+      <h3>前端基础</h3>
+      <ul>
+        <li style="--i:0"><b>TypeScript</b>类型体操 / 泛型设计</li>
+        <li style="--i:1"><b>React</b>Hooks / 并发特性 / RSC</li>
+        <li style="--i:2"><b>Next.js</b>App Router / ISR</li>
+        <li style="--i:3"><b>CSS</b>Tailwind / CSS 变量 / 动效</li>
+      </ul>
+    </div>
+    <div class="skill-group reveal" data-stagger>
+      <h3>工程化</h3>
+      <ul>
+        <li style="--i:0"><b>Vite</b>插件开发 / 构建优化</li>
+        <li style="--i:1"><b>Node.js</b>CLI / 脚本 / BFF</li>
+        <li style="--i:2"><b>测试</b>Vitest / Playwright</li>
+        <li style="--i:3"><b>CI / CD</b>GitHub Actions</li>
+      </ul>
+    </div>
+    <div class="skill-group reveal" data-stagger>
+      <h3>协作</h3>
+      <ul>
+        <li style="--i:0"><b>Figma</b>设计稿到代码</li>
+        <li style="--i:1"><b>Code Review</b>规范制定</li>
+        <li style="--i:2"><b>技术文档</b>RFC / 教程</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ========== 教育 ========== -->
+<section class="section" id="education">
+  <div class="section__head reveal">
+    <div class="section__label">Education</div>
+    <div>
+      <h2 class="section__title">教育背景</h2>
+    </div>
+  </div>
+  <div class="edu reveal">
+    <div>
+      <div class="edu__school">华东师范大学</div>
+      <div class="edu__meta">软件工程 · 本科 · GPA 3.7 / 4.0</div>
+      <div class="edu__courses">主修：数据结构 · 操作系统 · 分布式系统 · 人机交互</div>
+    </div>
+    <div class="edu__time"><b>2021.09 – 2025.06</b>上海</div>
+  </div>
+</section>
+
+<!-- ========== 联系 ========== -->
+<footer class="footer" id="contact">
+  <div class="footer__inner reveal">
+    <h2 class="footer__cta">正在寻找能够深入业务的前端团队。<br>如果你在招人，<a href="mailto:kexin@example.com">发封邮件</a>。</h2>
+    <div class="footer__links">
+      <a href="https://github.com/kexin" target="_blank" rel="noopener"><svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 1a7 7 0 0 0-2.2 13.6c.3.1.5-.1.5-.3v-1.2c-2.2.5-2.7-1-2.7-1-.4-.9-.9-1.2-.9-1.2-.7-.5.1-.5.1-.5.8.1 1.2.9 1.2.9.7 1.2 1.9.9 2.4.7 0-.5.3-.9.5-1.1-1.8-.2-3.7-.9-3.7-4 0-.9.3-1.6.8-2.1-.1-.2-.4-1 .1-2.1 0 0 .7-.2 2.2.8a7.6 7.6 0 0 1 4 0c1.5-1 2.2-.8 2.2-.8.5 1.1.2 1.9.1 2.1.5.5.8 1.2.8 2.1 0 3.1-1.9 3.8-3.7 4 .3.3.6.8.6 1.5v2.2c0 .2.2.4.5.3A7 7 0 0 0 8 1z"/></svg>GitHub</a>
+      <a href="mailto:kexin@example.com"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1.5" y="3" width="13" height="10" rx="1.5"/><path d="m2 4 6 5 6-5"/></svg>kexin@example.com</a>
+      <a href="#" id="pdfBtn2"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 2v8M5 7l3 3 3-3M3 12v1a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-1"/></svg>简历 PDF</a>
+    </div>
+  </div>
+  <div class="footer__bottom">
+    <span>© 2026 陈可欣</span>
+    <span>最后更新 2026.11</span>
+  </div>
+</footer>
+
+<script>
+(function () {
+  'use strict';
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* ---------- 头衔打字轮播 ---------- */
+  const titles = ['前端工程师 · React / TypeScript', '做过日活百万的 B 端产品', '从 0 到 1 的设计系统作者', '正在寻找能深入业务的团队'];
+  const tw = $('#typewriter');
+  if (reduced) { tw.textContent = titles[0]; }
+  else {
+    let ti = 0, ci = 0, deleting = false;
+    (function tick() {
+      const t = titles[ti];
+      ci += deleting ? -1 : 1;
+      tw.textContent = t.slice(0, ci);
+      let wait = deleting ? 28 : 55;
+      if (!deleting && ci === t.length) { wait = 1800; deleting = true; }
+      else if (deleting && ci === 0) { deleting = false; ti = (ti + 1) % titles.length; wait = 300; }
+      setTimeout(tick, wait);
+    })();
+  }
+
+  /* ---------- 阅读进度 ---------- */
+  const progress = $('#progress');
+  function onScroll() {
+    const h = document.documentElement;
+    const p = h.scrollTop / (h.scrollHeight - h.clientHeight);
+    progress.style.transform = `scaleX(${p})`;
+    timelineProgress();
+  }
+  addEventListener('scroll', onScroll, { passive: true });
+
+  /* ---------- 滚动揭示 ---------- */
+  const io = new IntersectionObserver(entries => {
+    entries.forEach(e => {
+      if (e.isIntersecting) { e.target.classList.add('is-in'); io.unobserve(e.target); }
+    });
+  }, { threshold: 0.15, rootMargin: '0px 0px -8% 0px' });
+  $$('.reveal, [data-stagger]').forEach(el => io.observe(el));
+
+  /* ---------- 章节导航高亮 ---------- */
+  const tocLinks = $$('.toc a');
+  const secIo = new IntersectionObserver(entries => {
+    entries.forEach(e => {
+      if (e.isIntersecting) {
+        tocLinks.forEach(a => a.classList.toggle('is-active', a.dataset.toc === e.target.id));
+      }
+    });
+  }, { rootMargin: '-40% 0px -55% 0px' });
+  ['projects', 'experience', 'skills', 'education', 'contact'].forEach(id => secIo.observe(document.getElementById(id)));
+
+  /* ---------- 时间轴生长 ---------- */
+  const tl = $('#timeline');
+  const tlBar = $('#tlProgress');
+  const items = $$('.timeline__item');
+  function timelineProgress() {
+    const r = tl.getBoundingClientRect();
+    const vh = innerHeight;
+    const total = r.height;
+    const passed = Math.min(Math.max(vh * 0.55 - r.top, 0), total);
+    tlBar.style.height = passed + 'px';
+    items.forEach(it => {
+      const ir = it.getBoundingClientRect();
+      it.classList.toggle('is-lit', ir.top < vh * 0.55);
+    });
+  }
+
+  /* ---------- 项目卡片轻量倾斜 ---------- */
+  if (!reduced && matchMedia('(pointer: fine)').matches) {
+    $$('[data-tilt]').forEach(card => {
+      let raf;
+      card.addEventListener('mousemove', e => {
+        const r = card.getBoundingClientRect();
+        const x = (e.clientX - r.left) / r.width - .5;
+        const y = (e.clientY - r.top) / r.height - .5;
+        cancelAnimationFrame(raf);
+        raf = requestAnimationFrame(() => {
+          card.style.transform = `perspective(1200px) rotateX(${(-y * 3).toFixed(2)}deg) rotateY(${(x * 3).toFixed(2)}deg) translateY(-2px)`;
+        });
+      });
+      card.addEventListener('mouseleave', () => {
+        cancelAnimationFrame(raf);
+        card.style.transform = '';
+      });
+    });
+  }
+
+  /* ---------- 占位按钮 ---------- */
+  ['pdfBtn', 'pdfBtn2'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('click', e => { e.preventDefault(); alert('正式版：生成或下载 PDF 简历'); });
+  });
+
+  onScroll();
+})();
+</script>
+</body>
+</html>

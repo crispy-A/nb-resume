@@ -1,0 +1,1112 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>简历编辑器原型 · 模块化</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@600;700&family=Inter:wght@400;500;600&family=Noto+Sans+SC:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* dev-expert · anti-slop: P4 H4 E4 S4 R4 V4 */
+
+/* ========== 原始 Token ========== */
+:root {
+  --paper: #f7f5f0;
+  --paper-2: #fffdf9;
+  --ink: #1c1f26;
+  --ink-2: #4a5060;
+  --ink-3: #8a8f9c;
+  --line: #e4e0d6;
+  --accent: #1f4e8c;
+  --accent-soft: #e6edf7;
+  --ok: #2f7d4f;
+  --warn: #b26a00;
+  --danger: #b23a3a;
+  --font-display: "Noto Serif SC", "Source Han Serif SC", Georgia, serif;
+  --font-body: "Inter", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-mono: "JetBrains Mono", Consolas, monospace;
+  --r-sm: 6px;
+  --r-md: 10px;
+  --r-lg: 16px;
+  --ease-out: cubic-bezier(.2,.7,.2,1);
+  --ease-in-out: cubic-bezier(.65,0,.35,1);
+  --z-sticky: 200;
+  --z-toast: 500;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #14161b; --paper-2: #1b1e25;
+    --ink: #ecebe6; --ink-2: #b4b8c2; --ink-3: #7c818d;
+    --line: #2a2e37; --accent: #7aa5e0; --accent-soft: #1f2a3c;
+    --ok: #5cb585; --warn: #e0a04a; --danger: #e07070;
+  }
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { overflow-x: clip; }
+body {
+  background: var(--paper); color: var(--ink);
+  font-family: var(--font-body); font-size: 14px; line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ========== 整体布局 ========== */
+.app { display: grid; grid-template-rows: 52px 1fr; height: 100vh; }
+.editor { display: grid; grid-template-columns: 224px minmax(0, 1fr) 440px; min-height: 0; }
+.editor > * { min-width: 0; }
+
+/* ========== 顶部条 ========== */
+.topbar {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 20px; border-bottom: 1px solid var(--line); background: var(--paper-2);
+}
+.topbar__left, .topbar__right { display: flex; align-items: center; gap: 10px; }
+.logo { font-family: var(--font-display); font-weight: 700; font-size: 16px; }
+.logo em { font-style: normal; color: var(--accent); }
+.doc-name { font-size: 13px; color: var(--ink-3); }
+.doc-name::before { content: "/"; margin-right: 10px; color: var(--line); }
+
+.btn {
+  display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px;
+  border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--paper-2);
+  color: var(--ink); font: inherit; cursor: pointer; white-space: nowrap;
+  transition: background .15s var(--ease-out), border-color .15s var(--ease-out), transform .1s var(--ease-out);
+}
+.btn:hover { border-color: var(--ink-3); }
+.btn:active { transform: translateY(1px); }
+.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.btn--primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn--primary:hover { filter: brightness(1.1); border-color: var(--accent); }
+.btn--ghost { border-color: transparent; background: transparent; }
+.btn--ghost:hover { background: var(--accent-soft); border-color: transparent; }
+.btn--sm { height: 30px; padding: 0 10px; font-size: 12px; }
+.btn--icon { width: 34px; padding: 0; justify-content: center; }
+.btn[disabled] { opacity: .45; cursor: not-allowed; }
+.btn svg { width: 16px; height: 16px; flex-shrink: 0; }
+.btn-label { white-space: nowrap; }
+
+/* ========== 左栏：模块导航 ========== */
+.nav {
+  border-right: 1px solid var(--line); background: var(--paper-2);
+  display: flex; flex-direction: column; min-height: 0;
+}
+.nav__head {
+  padding: 14px 16px 6px; font-size: 11px; text-transform: uppercase;
+  letter-spacing: .12em; color: var(--ink-3);
+}
+.nav__list { flex: 1; overflow-y: auto; padding: 0 10px 10px; display: flex; flex-direction: column; gap: 2px; }
+.nav__item {
+  display: grid; grid-template-columns: 16px 20px 1fr auto; align-items: center; gap: 8px;
+  padding: 8px 8px 8px 6px; border-radius: var(--r-sm); cursor: grab; user-select: none;
+  border: 1px solid transparent;
+  transition: background .15s var(--ease-out), border-color .15s var(--ease-out);
+}
+.nav__item:hover { background: var(--accent-soft); }
+.nav__item.is-active { background: var(--accent-soft); border-color: var(--accent); }
+.nav__item.is-hidden .nav__label { opacity: .5; text-decoration: line-through; }
+.nav__item.is-dragging { opacity: .3; }
+.nav__item.is-drop-target { border-top-color: var(--accent); }
+.nav__grip { color: var(--ink-3); display: flex; }
+.nav__grip svg { width: 10px; height: 14px; }
+.nav__icon { width: 20px; height: 20px; display: grid; place-items: center; color: var(--ink-2); }
+.nav__icon svg { width: 16px; height: 16px; }
+.nav__label { font-size: 13px; }
+.nav__label small { display: block; font-size: 11px; color: var(--ink-3); }
+.nav__eye {
+  border: 0; background: transparent; color: var(--ink-3); cursor: pointer;
+  width: 26px; height: 26px; display: grid; place-items: center; border-radius: 4px;
+}
+.nav__eye:hover { background: var(--paper); color: var(--ink); }
+.nav__eye svg { width: 15px; height: 15px; }
+.nav__foot { border-top: 1px solid var(--line); padding: 12px; }
+.nav__add { width: 100%; justify-content: center; }
+
+/* ========== 中栏：模块编辑区 ========== */
+.main { overflow-y: auto; scroll-behavior: smooth; }
+.module { padding: 28px 32px 32px; border-bottom: 1px solid var(--line); scroll-margin-top: 12px; }
+.module.is-active { background: linear-gradient(to right, var(--accent-soft) 0%, transparent 70%); }
+.module__head { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+.module__icon {
+  width: 38px; height: 38px; border-radius: var(--r-md); display: grid; place-items: center;
+  background: var(--paper-2); border: 1px solid var(--line); color: var(--accent);
+}
+.module__icon svg { width: 18px; height: 18px; }
+.module__title {
+  font-family: var(--font-display); font-size: 20px; font-weight: 700;
+  outline: none; border-bottom: 1px dashed transparent; padding: 0 2px;
+}
+.module__title[contenteditable="true"]:hover { border-color: var(--ink-3); }
+.module__title[contenteditable="true"]:focus { border-color: var(--accent); }
+.module__sub { font-size: 12px; color: var(--ink-3); margin-left: auto; }
+.module__desc { font-size: 12px; color: var(--ink-3); margin: 0 0 20px 50px; }
+
+/* ---- 表单 ---- */
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 20px; }
+.form-grid .span-2 { grid-column: span 2; }
+.form-grid .span-3 { grid-column: span 3; }
+.form-grid--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.field__label { font-size: 12px; font-weight: 500; color: var(--ink-2); }
+.field__label .req { color: var(--danger); margin-left: 2px; }
+.field__help { font-size: 11px; color: var(--ink-3); display: flex; gap: 8px; align-items: center; }
+.field__help code { font-family: var(--font-mono); font-size: 10px; background: var(--paper-2); border: 1px solid var(--line); padding: 1px 5px; border-radius: 3px; }
+.input, .textarea, .select {
+  width: 100%; font: inherit; color: var(--ink); background: var(--paper-2);
+  border: 1px solid var(--line); border-radius: var(--r-sm); padding: 8px 10px;
+  transition: border-color .15s var(--ease-out), box-shadow .15s var(--ease-out);
+}
+.input:hover, .textarea:hover, .select:hover { border-color: var(--ink-3); }
+.input:focus, .textarea:focus, .select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.input::placeholder, .textarea::placeholder { color: var(--ink-3); }
+.textarea { resize: vertical; min-height: 72px; line-height: 1.55; }
+.select { appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--ink-3) 50%), linear-gradient(135deg, var(--ink-3) 50%, transparent 50%); background-position: calc(100% - 14px) 55%, calc(100% - 9px) 55%; background-size: 5px 5px; background-repeat: no-repeat; padding-right: 28px; }
+
+/* ---- 条目卡片 ---- */
+.entries { display: flex; flex-direction: column; gap: 14px; margin-bottom: 16px; }
+.entry {
+  background: var(--paper-2); border: 1px solid var(--line); border-radius: var(--r-md);
+  padding: 16px 18px 18px; position: relative;
+  transition: border-color .15s var(--ease-out), box-shadow .15s var(--ease-out);
+}
+.entry:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.entry__head { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+.entry__index { font-family: var(--font-mono); font-size: 11px; color: var(--ink-3); }
+.entry__summary { font-size: 13px; font-weight: 500; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.entry__actions { margin-left: auto; display: flex; gap: 2px; opacity: 0; transition: opacity .15s var(--ease-out); }
+.entry:hover .entry__actions, .entry:focus-within .entry__actions { opacity: 1; }
+.icon-btn {
+  width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 4px;
+  background: transparent; color: var(--ink-3); cursor: pointer;
+}
+.icon-btn:hover { background: var(--paper); color: var(--ink); }
+.icon-btn--danger:hover { color: var(--danger); }
+.icon-btn svg { width: 15px; height: 15px; }
+.entry--collapsed .entry__body { display: none; }
+.entry--collapsed { padding-bottom: 12px; }
+.entry--collapsed .entry__head { margin-bottom: 0; }
+
+/* ---- 要点编辑器（核心） ---- */
+.bullets { display: flex; flex-direction: column; gap: 8px; }
+.bullet {
+  display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 8px; align-items: start;
+  border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--paper-2);
+  transition: border-color .15s var(--ease-out), background .15s var(--ease-out);
+}
+.bullet:focus-within { border-color: var(--accent); }
+.bullet__marker {
+  font-family: var(--font-mono); font-size: 12px; color: var(--ink-3); padding-top: 10px; text-align: center;
+}
+.bullet__input {
+  border: 0; background: transparent; font: inherit; color: var(--ink); padding: 9px 0; resize: none;
+  outline: none; width: 100%; line-height: 1.55; min-height: 38px; overflow: hidden;
+}
+.bullet__meta {
+  display: flex; align-items: center; gap: 6px; padding: 0 10px 0 0; align-self: center;
+  font-size: 11px; font-family: var(--font-mono);
+}
+.score { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 999px; background: var(--paper); border: 1px solid var(--line); color: var(--ink-3); white-space: nowrap; }
+.score--ok { color: var(--ok); border-color: var(--ok); }
+.score--warn { color: var(--warn); border-color: var(--warn); }
+.score--danger { color: var(--danger); border-color: var(--danger); }
+.score__dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.bullet__remove { opacity: 0; }
+.bullet:hover .bullet__remove, .bullet:focus-within .bullet__remove { opacity: 1; }
+.bullet-hints { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.hint { font-size: 11px; padding: 3px 8px; border-radius: 4px; background: var(--paper-2); border: 1px dashed var(--line); color: var(--ink-3); display: inline-flex; align-items: center; gap: 5px; }
+.hint--ok { color: var(--ok); border-color: var(--ok); }
+.hint--warn { color: var(--warn); border-color: var(--warn); }
+.hint--danger { color: var(--danger); border-color: var(--danger); }
+.hint svg { width: 12px; height: 12px; }
+.add-bullet {
+  display: inline-flex; align-items: center; gap: 6px; border: 1px dashed var(--ink-3);
+  background: transparent; color: var(--ink-2); font: inherit; font-size: 13px;
+  padding: 6px 12px; border-radius: var(--r-sm); cursor: pointer;
+  transition: border-color .15s var(--ease-out), color .15s var(--ease-out);
+}
+.add-bullet:hover { border-color: var(--accent); color: var(--accent); }
+.add-bullet svg { width: 14px; height: 14px; flex-shrink: 0; }
+
+/* ---- 标签输入 ---- */
+.tags {
+  display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 8px; min-height: 38px;
+  background: var(--paper-2); border: 1px solid var(--line); border-radius: var(--r-sm);
+  cursor: text;
+}
+.tags:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.tag {
+  display: inline-flex; align-items: center; gap: 6px; padding: 3px 6px 3px 9px;
+  background: var(--accent-soft); color: var(--accent); border-radius: 4px; font-size: 12px; font-weight: 500;
+  animation: tag-in .2s var(--ease-out);
+}
+@keyframes tag-in { from { opacity: 0; transform: scale(.9); } }
+.tag__x { border: 0; background: transparent; color: inherit; cursor: pointer; width: 16px; height: 16px; display: grid; place-items: center; border-radius: 3px; opacity: .7; }
+.tag__x:hover { opacity: 1; background: var(--accent); color: #fff; }
+.tags__input { border: 0; background: transparent; outline: none; font: inherit; font-size: 12px; flex: 1; min-width: 100px; padding: 3px 0; color: var(--ink); }
+
+/* ---- 开关 ---- */
+.switch-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; }
+.switch-row + .switch-row { border-top: 1px dashed var(--line); }
+.switch-row__text b { font-weight: 500; font-size: 13px; }
+.switch-row__text span { display: block; font-size: 12px; color: var(--ink-3); }
+.switch { position: relative; width: 36px; height: 20px; flex-shrink: 0; }
+.switch input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.switch__track { position: absolute; inset: 0; background: var(--line); border-radius: 999px; transition: background .2s var(--ease-out); pointer-events: none; }
+.switch__track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--paper-2); transition: transform .2s var(--ease-out); box-shadow: 0 1px 2px rgba(0,0,0,.2); }
+.switch input:checked + .switch__track { background: var(--accent); }
+.switch input:checked + .switch__track::after { transform: translateX(16px); }
+.switch input:focus-visible + .switch__track { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---- 技能分组 ---- */
+.skill-group { border: 1px solid var(--line); border-radius: var(--r-md); padding: 14px 16px; background: var(--paper-2); }
+.skill-group + .skill-group { margin-top: 10px; }
+.skill-group__head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.skill-group__name { font-weight: 500; font-size: 13px; border: 1px solid transparent; border-radius: 4px; padding: 2px 6px; margin-left: -6px; outline: none; }
+.skill-group__name:hover { border-color: var(--line); }
+.skill-group__name:focus { border-color: var(--accent); }
+.skill-group__head .icon-btn { margin-left: auto; }
+.skill-row { display: grid; grid-template-columns: 110px minmax(0, 1fr) 52px; align-items: center; gap: 12px; padding: 5px 0; }
+.skill-row__name { font-size: 13px; }
+.skill-row__bar { height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; }
+.skill-row__bar i { display: block; height: 100%; background: var(--accent); border-radius: 2px; transform-origin: left; animation: bar-grow .8s var(--ease-out) both; }
+@keyframes bar-grow { from { transform: scaleX(0); } }
+.skill-row__level { font-size: 11px; color: var(--ink-3); text-align: right; font-family: var(--font-mono); }
+.add-inline {
+  display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; padding: 6px 12px;
+  border: 1px dashed var(--ink-3); border-radius: var(--r-sm); background: transparent;
+  color: var(--ink-2); font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap;
+}
+.add-inline svg { width: 14px; height: 14px; flex-shrink: 0; }
+.add-inline:hover { border-color: var(--accent); color: var(--accent); }
+
+/* ========== 右栏：A4 实时预览 ========== */
+.preview {
+  border-left: 1px solid var(--line); background: var(--paper); display: flex; flex-direction: column; min-height: 0;
+}
+.preview__head { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--paper-2); font-size: 12px; color: var(--ink-3); }
+.preview__zoom { display: flex; gap: 2px; }
+.preview__zoom button { width: 26px; height: 26px; border: 1px solid var(--line); background: var(--paper-2); color: var(--ink-2); border-radius: 4px; cursor: pointer; font-size: 13px; }
+.preview__zoom button:hover { border-color: var(--ink-3); }
+.preview__scroll { flex: 1; overflow: auto; padding: 24px; }
+.sheet {
+  width: 100%; max-width: 392px; margin: 0 auto; background: #fff; color: #1c1f26;
+  box-shadow: 0 1px 2px rgba(0,0,0,.06), 0 8px 24px rgba(0,0,0,.06);
+  padding: 28px 26px; font-size: 9px; line-height: 1.5; position: relative;
+  transition: box-shadow .2s var(--ease-out);
+}
+.sheet section { padding: 8px 0; border-bottom: 1px solid #ebe7dd; transition: background .2s var(--ease-out), box-shadow .2s var(--ease-out); }
+.sheet section:last-child { border-bottom: 0; }
+.sheet section.is-focus { background: #f3f6fb; box-shadow: 0 0 0 6px #f3f6fb; border-radius: 3px; }
+.sheet h3 { font-family: var(--font-display); font-size: 10px; letter-spacing: .08em; color: #1f4e8c; margin-bottom: 5px; text-transform: uppercase; }
+.sheet__header { display: grid; grid-template-columns: 44px 1fr; gap: 10px; align-items: start; padding-bottom: 10px; border-bottom: 2px solid #1c1f26; }
+.sheet__avatar { width: 44px; height: 44px; border-radius: 50%; background: #e6edf7; display: grid; place-items: center; font-family: var(--font-display); font-weight: 700; color: #1f4e8c; font-size: 14px; overflow: hidden; }
+.sheet__avatar img { width: 100%; height: 100%; object-fit: cover; }
+.sheet__name { font-family: var(--font-display); font-size: 15px; font-weight: 700; line-height: 1.2; }
+.sheet__role { font-size: 9.5px; color: #4a5060; margin-top: 1px; }
+.sheet__contact { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 4px; font-size: 8.5px; color: #4a5060; }
+.sheet__contact span::before { margin-right: 3px; color: #8a8f9c; }
+.sheet__summary { font-size: 9px; color: #4a5060; margin-top: 6px; line-height: 1.55; }
+.sheet__item { margin-bottom: 6px; }
+.sheet__item:last-child { margin-bottom: 0; }
+.sheet__line1 { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; font-size: 9.5px; }
+.sheet__line1 time { font-weight: 400; color: #8a8f9c; font-family: var(--font-mono); font-size: 8px; }
+.sheet__line2 { display: flex; justify-content: space-between; gap: 8px; color: #4a5060; font-size: 8.8px; }
+.sheet__tags { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 2px; }
+.sheet__tags i { font-style: normal; font-size: 7.5px; color: #1f4e8c; background: #e6edf7; padding: 1px 5px; border-radius: 2px; }
+.sheet ul { list-style: none; margin-top: 3px; }
+.sheet li { position: relative; padding-left: 9px; font-size: 8.8px; color: #2a2e37; }
+.sheet li::before { content: ""; position: absolute; left: 0; top: 6px; width: 3px; height: 3px; border-radius: 50%; background: #1f4e8c; }
+.sheet__skills { display: grid; grid-template-columns: 52px 1fr; gap: 4px 8px; font-size: 8.8px; }
+.sheet__skills b { font-weight: 600; color: #4a5060; }
+.sheet__edu-gpa { color: #8a8f9c; font-size: 8.5px; }
+
+/* ========== Toast ========== */
+.toast {
+  position: fixed; bottom: 24px; left: 50%; transform: translate(-50%, 20px); opacity: 0;
+  background: var(--ink); color: var(--paper); padding: 9px 16px; border-radius: var(--r-md);
+  font-size: 13px; z-index: var(--z-toast); pointer-events: none;
+  transition: transform .25s var(--ease-out), opacity .25s var(--ease-out);
+}
+.toast.is-show { transform: translate(-50%, 0); opacity: 1; }
+
+/* ========== 响应式 ========== */
+@media (max-width: 1180px) {
+  .editor { grid-template-columns: 200px minmax(0, 1fr); }
+  .preview { display: none; }
+}
+@media (max-width: 760px) {
+  .editor { grid-template-columns: minmax(0, 1fr); }
+  .nav { display: none; }
+  .topbar { padding: 0 12px; gap: 8px; }
+  .doc-name { display: none; }
+  .topbar__right { gap: 6px; }
+  .topbar__right > span { display: none; }
+  .topbar__right .btn--ghost { display: none; }
+  .btn--sm .btn-label { display: none; }
+  .form-grid, .form-grid--3 { grid-template-columns: minmax(0, 1fr); }
+  .form-grid .span-2, .form-grid .span-3 { grid-column: auto; }
+  .module { padding: 20px 16px; }
+  .module__desc { margin-left: 0; }
+  .module__sub { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+  .main { scroll-behavior: auto; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- 顶部条 -->
+  <header class="topbar">
+    <div class="topbar__left">
+      <div class="logo">Resu<em>mate</em></div>
+      <span class="doc-name">我的简历 · 前端工程师</span>
+    </div>
+    <div class="topbar__right">
+      <button class="btn btn--ghost btn--sm" id="undoBtn" disabled>
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 7h7a3 3 0 1 1 0 6H6M3 7l3-3M3 7l3 3"/></svg>
+        撤销
+      </button>
+      <button class="btn btn--ghost btn--sm" disabled>
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M13 7H6a3 3 0 1 0 0 6h4M13 7l-3-3M13 7l-3 3"/></svg>
+        重做
+      </button>
+      <span style="width:1px;height:20px;background:var(--line)"></span>
+      <button class="btn btn--sm" id="previewBtn">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1 8s2.5-4.5 7-4.5S15 8 15 8s-2.5 4.5-7 4.5S1 8 1 8z"/><circle cx="8" cy="8" r="2"/></svg>
+        <span class="btn-label">预览展示页</span>
+      </button>
+      <button class="btn btn--primary btn--sm" id="exportBtn">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 2v8M5 7l3 3 3-3M3 12v1a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-1"/></svg>
+        <span class="btn-label">导出 PDF</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- 编辑器主体 -->
+  <div class="editor">
+
+    <!-- 左栏：模块导航 -->
+    <aside class="nav" aria-label="模块导航">
+      <div class="nav__head">简历模块 · 拖拽排序</div>
+      <div class="nav__list" id="navList">
+
+        <div class="nav__item is-active" draggable="true" data-module="basics">
+          <span class="nav__grip"><svg viewBox="0 0 10 16" fill="currentColor"><circle cx="3" cy="3" r="1.2"/><circle cx="7" cy="3" r="1.2"/><circle cx="3" cy="8" r="1.2"/><circle cx="7" cy="8" r="1.2"/><circle cx="3" cy="13" r="1.2"/><circle cx="7" cy="13" r="1.2"/></svg></span>
+          <span class="nav__icon"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="5" r="3"/><path d="M2.5 14a5.5 5.5 0 0 1 11 0"/></svg></span>
+          <span class="nav__label">个人信息<small>姓名 · 联系方式 · 状态</small></span>
+          <button class="nav__eye" aria-pressed="true" aria-label="显示或隐藏个人信息" title="显示/隐藏"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1 8s2.5-4.5 7-4.5S15 8 15 8s-2.5 4.5-7 4.5S1 8 1 8z"/><circle cx="8" cy="8" r="2"/></svg></button>
+        </div>
+
+        <div class="nav__item" draggable="true" data-module="education">
+          <span class="nav__grip"><svg viewBox="0 0 10 16" fill="currentColor"><circle cx="3" cy="3" r="1.2"/><circle cx="7" cy="3" r="1.2"/><circle cx="3" cy="8" r="1.2"/><circle cx="7" cy="8" r="1.2"/><circle cx="3" cy="13" r="1.2"/><circle cx="7" cy="13" r="1.2"/></svg></span>
+          <span class="nav__icon"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 3 1.5 6.5 8 10l6.5-3.5L8 3z"/><path d="M4 8.5V12c0 .8 1.8 1.8 4 1.8s4-1 4-1.8V8.5"/></svg></span>
+          <span class="nav__label">教育经历<small>1 条</small></span>
+          <button class="nav__eye" aria-pressed="true" aria-label="显示或隐藏教育经历"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1 8s2.5-4.5 7-4.5S15 8 15 8s-2.5 4.5-7 4.5S1 8 1 8z"/><circle cx="8" cy="8" r="2"/></svg></button>
+        </div>
+
+        <div class="nav__item" draggable="true" data-module="experience">
+          <span class="nav__grip"><svg viewBox="0 0 10 16" fill="currentColor"><circle cx="3" cy="3" r="1.2"/><circle cx="7" cy="3" r="1.2"/><circle cx="3" cy="8" r="1.2"/><circle cx="7" cy="8" r="1.2"/><circle cx="3" cy="13" r="1.2"/><circle cx="7" cy="13" r="1.2"/></svg></span>
+          <span class="nav__icon"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="4.5" width="12" height="9" rx="1.5"/><path d="M5.5 4.5V3a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v1.5M2 8.5h12"/></svg></span>
+          <span class="nav__label">实习经历<small>2 条</small></span>
+          <button class="nav__eye" aria-pressed="true" aria-label="显示或隐藏实习经历"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1 8s2.5-4.5 7-4.5S15 8 15 8s-2.5 4.5-7 4.5S1 8 1 8z"/><circle cx="8" cy="8" r="2"/></svg></button>
+        </div>
+
+        <div class="nav__item" draggable="true" data-module="projects">
+          <span class="nav__grip"><svg viewBox="0 0 10 16" fill="currentColor"><circle cx="3" cy="3" r="1.2"/><circle cx="7" cy="3" r="1.2"/><circle cx="3" cy="8" r="1.2"/><circle cx="7" cy="8" r="1.2"/><circle cx="3" cy="13" r="1.2"/><circle cx="7" cy="13" r="1.2"/></svg></span>
+          <span class="nav__icon"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M5.5 7l-2 2 2 2M10.5 7l2 2-2 2"/></svg></span>
+          <span class="nav__label">项目经历<small>2 条</small></span>
+          <button class="nav__eye" aria-pressed="true" aria-label="显示或隐藏项目经历"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1 8s2.5-4.5 7-4.5S15 8 15 8s-2.5 4.5-7 4.5S1 8 1 8z"/><circle cx="8" cy="8" r="2"/></svg></button>
+        </div>
+
+        <div class="nav__item" draggable="true" data-module="skills">
+          <span class="nav__grip"><svg viewBox="0 0 10 16" fill="currentColor"><circle cx="3" cy="3" r="1.2"/><circle cx="7" cy="3" r="1.2"/><circle cx="3" cy="8" r="1.2"/><circle cx="7" cy="8" r="1.2"/><circle cx="3" cy="13" r="1.2"/><circle cx="7" cy="13" r="1.2"/></svg></span>
+          <span class="nav__icon"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9.5 2.5 4 9h3l-1 4.5L12 7H9l.5-4.5z"/></svg></span>
+          <span class="nav__label">专业技能<small>3 组 · 11 项</small></span>
+          <button class="nav__eye" aria-pressed="true" aria-label="显示或隐藏专业技能"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1 8s2.5-4.5 7-4.5S15 8 15 8s-2.5 4.5-7 4.5S1 8 1 8z"/><circle cx="8" cy="8" r="2"/></svg></button>
+        </div>
+
+        <div class="nav__item" draggable="true" data-module="custom-open">
+          <span class="nav__grip"><svg viewBox="0 0 10 16" fill="currentColor"><circle cx="3" cy="3" r="1.2"/><circle cx="7" cy="3" r="1.2"/><circle cx="3" cy="8" r="1.2"/><circle cx="7" cy="8" r="1.2"/><circle cx="3" cy="13" r="1.2"/><circle cx="7" cy="13" r="1.2"/></svg></span>
+          <span class="nav__icon"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 4h10M3 8h10M3 12h6"/></svg></span>
+          <span class="nav__label">开源贡献<small>自定义模块</small></span>
+          <button class="nav__eye" aria-pressed="false" aria-label="显示或隐藏开源贡献"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1 8s2.5-4.5 7-4.5S15 8 15 8s-2.5 4.5-7 4.5S1 8 1 8z"/><circle cx="8" cy="8" r="2"/></svg></button>
+        </div>
+
+      </div>
+      <div class="nav__foot">
+        <button class="btn btn--sm nav__add" id="addModuleBtn">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 3v10M3 8h10"/></svg>
+          添加模块
+        </button>
+      </div>
+    </aside>
+
+    <!-- 中栏：模块编辑 -->
+    <main class="main" id="main">
+
+      <!-- 个人信息 -->
+      <section class="module is-active" id="m-basics" data-module="basics">
+        <div class="module__head">
+          <span class="module__icon"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="5" r="3"/><path d="M2.5 14a5.5 5.5 0 0 1 11 0"/></svg></span>
+          <h2 class="module__title">个人信息</h2>
+          <span class="module__sub">单例 · 不可删除</span>
+        </div>
+        <p class="module__desc">这是招聘方看到的第一眼。头像建议用正装或干净背景的方照，一句话简介控制在 40 字以内，说清“你是谁 + 做什么 + 想要什么”。</p>
+        <div class="form-grid">
+          <div class="field">
+            <label class="field__label" for="f-name">姓名<span class="req">*</span></label>
+            <input class="input" id="f-name" value="陈可欣" data-bind="name">
+          </div>
+          <div class="field">
+            <label class="field__label" for="f-role">求职头衔<span class="req">*</span></label>
+            <input class="input" id="f-role" value="前端工程师 · React / TypeScript" data-bind="role">
+            <span class="field__help">会作为展示页 Hero 的轮播头衔之一</span>
+          </div>
+          <div class="field span-2">
+            <label class="field__label" for="f-summary">一句话简介</label>
+            <textarea class="textarea" id="f-summary" rows="2" data-bind="summary">三年前端经验，专注 React 生态与工程化。做过日活百万的 B 端产品，也写过从 0 到 1 的设计系统。正在寻找能够深入业务的团队。</textarea>
+            <span class="field__help"><span id="summaryCount">56</span> / 80 字</span>
+          </div>
+          <div class="field">
+            <label class="field__label">求职状态</label>
+            <div class="switch-row" style="padding:0">
+              <div class="switch-row__text"><b>对外开放机会</b><span>展示页会显示绿色脉冲徽章</span></div>
+              <label class="switch"><input type="checkbox" checked data-bind="openToWork"><span class="switch__track"></span></label>
+            </div>
+          </div>
+          <div class="field">
+            <label class="field__label" for="f-location">所在城市</label>
+            <input class="input" id="f-location" value="上海 · 可远程" data-bind="location">
+          </div>
+          <div class="field">
+            <label class="field__label" for="f-email">邮箱</label>
+            <input class="input" id="f-email" type="email" value="kexin@example.com" data-bind="email">
+          </div>
+          <div class="field">
+            <label class="field__label" for="f-phone">电话</label>
+            <input class="input" id="f-phone" value="138-0000-0000" data-bind="phone">
+          </div>
+          <div class="field span-2">
+            <label class="field__label">社交链接</label>
+            <div class="tags" data-tags="links">
+              <span class="tag">github.com/kexin<button class="tag__x" aria-label="删除">×</button></span>
+              <span class="tag">掘金 @kexin<button class="tag__x" aria-label="删除">×</button></span>
+              <input class="tags__input" placeholder="输入后回车添加，如 linkedin.com/in/kexin">
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 教育经历 -->
+      <section class="module" id="m-education" data-module="education">
+        <div class="module__head">
+          <span class="module__icon"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 3 1.5 6.5 8 10l6.5-3.5L8 3z"/><path d="M4 8.5V12c0 .8 1.8 1.8 4 1.8s4-1 4-1.8V8.5"/></svg></span>
+          <h2 class="module__title" contenteditable="true" spellcheck="false">教育经历</h2>
+          <span class="module__sub">可拖拽排序 · 最多建议 2 条</span>
+          <div class="module__actions" style="margin-left:auto">
+            <button class="btn btn--sm">添加一条</button>
+          </div>
+        </div>
+        <div class="entries">
+          <article class="entry">
+            <header class="entry__head">
+              <span class="entry__index">01</span>
+              <span class="entry__summary">华东师范大学 · 软件工程 · 本科</span>
+              <div class="entry__actions">
+                <button class="icon-btn" title="收起"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 6l4 4 4-4"/></svg></button>
+                <button class="icon-btn icon-btn--danger" title="删除"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 4h10M6 4V2.5h4V4M4.5 4l.7 9.5h5.6L11.5 4"/></svg></button>
+              </div>
+            </header>
+            <div class="entry__body">
+              <div class="form-grid form-grid--3">
+                <div class="field span-2">
+                  <label class="field__label">学校<span class="req">*</span></label>
+                  <input class="input" value="华东师范大学" list="schools">
+                  <datalist id="schools"><option value="华东师范大学"><option value="复旦大学"><option value="上海交通大学"><option value="同济大学"></datalist>
+                  <span class="field__help">输入时自动匹配标准校名，便于 ATS 解析</span>
+                </div>
+                <div class="field">
+                  <label class="field__label">学位</label>
+                  <select class="select"><option>本科</option><option>硕士</option><option>博士</option><option>大专</option></select>
+                </div>
+                <div class="field">
+                  <label class="field__label">专业</label>
+                  <input class="input" value="软件工程">
+                </div>
+                <div class="field">
+                  <label class="field__label">时间</label>
+                  <div style="display:flex;gap:6px;align-items:center">
+                    <select class="select"><option>2021.09</option></select>
+                    <span style="color:var(--ink-3)">至</span>
+                    <select class="select"><option>2025.06</option></select>
+                  </div>
+                </div>
+                <div class="field">
+                  <label class="field__label">GPA</label>
+                  <input class="input" value="3.7 / 4.0" placeholder="可选">
+                </div>
+                <div class="field span-3">
+                  <label class="field__label">主修课程</label>
+                  <div class="tags" data-tags>
+                    <span class="tag">数据结构<button class="tag__x">×</button></span>
+                    <span class="tag">操作系统<button class="tag__x">×</button></span>
+                    <span class="tag">分布式系统<button class="tag__x">×</button></span>
+                    <span class="tag">人机交互<button class="tag__x">×</button></span>
+                    <input class="tags__input" placeholder="回车添加">
+                  </div>
+                </div>
+              </div>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- 实习经历 -->
+      <section class="module" id="m-experience" data-module="experience">
+        <div class="module__head">
+          <span class="module__icon"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="4.5" width="12" height="9" rx="1.5"/><path d="M5.5 4.5V3a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v1.5M2 8.5h12"/></svg></span>
+          <h2 class="module__title" contenteditable="true" spellcheck="false">实习经历</h2>
+          <span class="module__sub">模块标题可改名为“工作经历”</span>
+          <div class="module__actions" style="margin-left:auto">
+            <button class="btn btn--sm">添加一条</button>
+          </div>
+        </div>
+        <p class="module__desc">每条经历 2 到 4 个要点，以动词开头，尽量带数字。下面的检测会实时提示。</p>
+
+        <div class="entries">
+          <article class="entry">
+            <header class="entry__head">
+              <span class="entry__index">01</span>
+              <span class="entry__summary">字节跳动 · 前端开发实习生</span>
+              <div class="entry__actions">
+                <button class="icon-btn" title="上移"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 10l4-4 4 4"/></svg></button>
+                <button class="icon-btn" title="下移"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 6l4 4 4-4"/></svg></button>
+                <button class="icon-btn" title="收起"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 6l4 4 4-4"/></svg></button>
+                <button class="icon-btn icon-btn--danger" title="删除"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 4h10M6 4V2.5h4V4M4.5 4l.7 9.5h5.6L11.5 4"/></svg></button>
+              </div>
+            </header>
+            <div class="entry__body">
+              <div class="form-grid form-grid--3">
+                <div class="field">
+                  <label class="field__label">公司<span class="req">*</span></label>
+                  <input class="input" value="字节跳动">
+                </div>
+                <div class="field">
+                  <label class="field__label">职位<span class="req">*</span></label>
+                  <input class="input" value="前端开发实习生">
+                </div>
+                <div class="field">
+                  <label class="field__label">时间</label>
+                  <div style="display:flex;gap:6px;align-items:center">
+                    <select class="select"><option>2024.06</option></select>
+                    <span style="color:var(--ink-3)">至</span>
+                    <select class="select"><option>2024.09</option></select>
+                  </div>
+                </div>
+                <div class="field span-3">
+                  <label class="field__label">技术栈</label>
+                  <div class="tags" data-tags>
+                    <span class="tag">React<button class="tag__x">×</button></span>
+                    <span class="tag">TypeScript<button class="tag__x">×</button></span>
+                    <span class="tag">Semi Design<button class="tag__x">×</button></span>
+                    <input class="tags__input" placeholder="回车添加">
+                  </div>
+                </div>
+                <div class="field span-3">
+                  <div class="field__label" style="margin-bottom:6px">工作要点<span class="req">*</span><span style="font-weight:400;color:var(--ink-3);margin-left:8px">实时检测：动词开头 · 量化 · 长度</span></div>
+                  <div class="bullets" data-bullets>
+                    <div class="bullet">
+                      <span class="bullet__marker">01</span>
+                      <textarea class="bullet__input" rows="1">负责飞书审批流前端模块重构，将 12 个遗留 Class 组件迁移到 Hooks，包体积减少 38%</textarea>
+                      <div class="bullet__meta"><span class="score score--ok"><i class="score__dot"></i>优</span></div>
+                      <button class="icon-btn bullet__remove" title="删除要点"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+                    </div>
+                    <div class="bullet">
+                      <span class="bullet__marker">02</span>
+                      <textarea class="bullet__input" rows="1">参与设计系统组件库建设，封装 8 个基础组件，被 5 个业务线接入</textarea>
+                      <div class="bullet__meta"><span class="score score--ok"><i class="score__dot"></i>优</span></div>
+                      <button class="icon-btn bullet__remove" title="删除要点"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+                    </div>
+                    <div class="bullet">
+                      <span class="bullet__marker">03</span>
+                      <textarea class="bullet__input" rows="1">协助处理线上问题，跟进用户反馈</textarea>
+                      <div class="bullet__meta"><span class="score score--warn"><i class="score__dot"></i>待改进</span></div>
+                      <button class="icon-btn bullet__remove" title="删除要点"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+                    </div>
+                    <div class="bullet-hints" data-hints for="02">
+                      <span class="hint hint--danger"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="6"/><path d="M8 5v3.5M8 11h.01"/></svg>以“协助”开头，建议换成主导动词：主导 / 推动 / 设计 / 实现</span>
+                      <span class="hint hint--warn"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="6"/><path d="M8 5v3.5M8 11h.01"/></svg>没有数字，补充规模或结果，如“处理 30+ 反馈，平均响应 2 小时”</span>
+                    </div>
+                    <button class="add-bullet" type="button">
+                      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 3v10M3 8h10"/></svg>
+                      添加要点
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <article class="entry entry--collapsed">
+            <header class="entry__head">
+              <span class="entry__index">02</span>
+              <span class="entry__summary">美团 · 前端开发实习生</span>
+              <div class="entry__actions">
+                <button class="icon-btn" title="展开"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 6l4 4 4-4"/></svg></button>
+                <button class="icon-btn icon-btn--danger" title="删除"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 4h10M6 4V2.5h4V4M4.5 4l.7 9.5h5.6L11.5 4"/></svg></button>
+              </div>
+            </header>
+            <div class="entry__body"></div>
+          </article>
+        </div>
+      </section>
+
+      <!-- 项目经历 -->
+      <section class="module" id="m-projects" data-module="projects">
+        <div class="module__head">
+          <span class="module__icon"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M5.5 7l-2 2 2 2M10.5 7l2 2-2 2"/></svg></span>
+          <h2 class="module__title" contenteditable="true" spellcheck="false">项目经历</h2>
+          <span class="module__sub">可设为“精选项目”进入展示页首屏</span>
+        </div>
+
+        <div class="entries">
+          <article class="entry">
+            <header class="entry__head">
+              <span class="entry__index">01</span>
+              <span class="entry__summary">低代码表单引擎 · 核心开发者</span>
+              <div class="entry__actions">
+                <button class="icon-btn" title="收起"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 6l4 4 4-4"/></svg></button>
+                <button class="icon-btn icon-btn--danger" title="删除"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 4h10M6 4V2.5h4V4M4.5 4l.7 9.5h5.6L11.5 4"/></svg></button>
+              </div>
+            </header>
+            <div class="entry__body">
+              <div class="form-grid form-grid--3">
+                <div class="field span-2">
+                  <label class="field__label">项目名称<span class="req">*</span></label>
+                  <input class="input" value="低代码表单引擎">
+                </div>
+                <div class="field">
+                  <label class="field__label">角色</label>
+                  <input class="input" value="核心开发者">
+                </div>
+                <div class="field">
+                  <label class="field__label">时间</label>
+                  <div style="display:flex;gap:6px;align-items:center">
+                    <select class="select"><option>2024.10</option></select>
+                    <span style="color:var(--ink-3)">至</span>
+                    <select class="select"><option>至今</option></select>
+                  </div>
+                </div>
+                <div class="field">
+                  <label class="field__label">线上链接</label>
+                  <input class="input" value="https://form.kexin.dev" placeholder="https://">
+                </div>
+                <div class="field">
+                  <label class="field__label">仓库</label>
+                  <input class="input" value="github.com/kexin/form-engine">
+                </div>
+                <div class="field span-3">
+                  <label class="field__label">技术栈</label>
+                  <div class="tags" data-tags>
+                    <span class="tag">React<button class="tag__x">×</button></span>
+                    <span class="tag">Zustand<button class="tag__x">×</button></span>
+                    <span class="tag">Monaco<button class="tag__x">×</button></span>
+                    <span class="tag">Vite<button class="tag__x">×</button></span>
+                    <input class="tags__input" placeholder="回车添加">
+                  </div>
+                </div>
+                <div class="field span-3">
+                  <div class="field__label" style="margin-bottom:6px">项目要点</div>
+                  <div class="bullets" data-bullets>
+                    <div class="bullet">
+                      <span class="bullet__marker">01</span>
+                      <textarea class="bullet__input" rows="1">设计基于 JSON Schema 的表单描述协议，支持 30+ 控件类型与联动规则</textarea>
+                      <div class="bullet__meta"><span class="score score--ok"><i class="score__dot"></i>优</span></div>
+                      <button class="icon-btn bullet__remove"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+                    </div>
+                    <div class="bullet">
+                      <span class="bullet__marker">02</span>
+                      <textarea class="bullet__input" rows="1">实现了拖拽画布与属性面板，表单搭建时间从 2 小时缩短到 15 分钟</textarea>
+                      <div class="bullet__meta"><span class="score score--ok"><i class="score__dot"></i>优</span></div>
+                      <button class="icon-btn bullet__remove"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+                    </div>
+                    <button class="add-bullet" type="button">
+                      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 3v10M3 8h10"/></svg>
+                      添加要点
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- 专业技能 -->
+      <section class="module" id="m-skills" data-module="skills">
+        <div class="module__head">
+          <span class="module__icon"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9.5 2.5 4 9h3l-1 4.5L12 7H9l.5-4.5z"/></svg></span>
+          <h2 class="module__title" contenteditable="true" spellcheck="false">专业技能</h2>
+          <span class="module__sub">按分组展示 · 等级条可整体关闭</span>
+        </div>
+        <div class="switch-row" style="margin-bottom:14px">
+          <div class="switch-row__text"><b>显示熟练度等级条</b><span>关闭后只显示标签，更克制；展示页默认关闭</span></div>
+          <label class="switch"><input type="checkbox" checked><span class="switch__track"></span></label>
+        </div>
+
+        <div class="skill-group">
+          <div class="skill-group__head">
+            <span class="skill-group__name" contenteditable="true" spellcheck="false">前端基础</span>
+            <button class="icon-btn" title="删除分组"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 4h10M6 4V2.5h4V4M4.5 4l.7 9.5h5.6L11.5 4"/></svg></button>
+          </div>
+          <div class="skill-row"><span class="skill-row__name">TypeScript</span><div class="skill-row__bar"><i style="width:90%"></i></div><span class="skill-row__level">精通</span></div>
+          <div class="skill-row"><span class="skill-row__name">React / Next.js</span><div class="skill-row__bar"><i style="width:85%;animation-delay:.05s"></i></div><span class="skill-row__level">精通</span></div>
+          <div class="skill-row"><span class="skill-row__name">CSS 架构</span><div class="skill-row__bar"><i style="width:80%;animation-delay:.1s"></i></div><span class="skill-row__level">熟练</span></div>
+        </div>
+        <div class="skill-group">
+          <div class="skill-group__head">
+            <span class="skill-group__name" contenteditable="true" spellcheck="false">工程化</span>
+            <button class="icon-btn" title="删除分组"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 4h10M6 4V2.5h4V4M4.5 4l.7 9.5h5.6L11.5 4"/></svg></button>
+          </div>
+          <div class="skill-row"><span class="skill-row__name">Vite / Webpack</span><div class="skill-row__bar"><i style="width:75%;animation-delay:.15s"></i></div><span class="skill-row__level">熟练</span></div>
+          <div class="skill-row"><span class="skill-row__name">Node.js</span><div class="skill-row__bar"><i style="width:65%;animation-delay:.2s"></i></div><span class="skill-row__level">掌握</span></div>
+          <div class="skill-row"><span class="skill-row__name">CI / CD</span><div class="skill-row__bar"><i style="width:60%;animation-delay:.25s"></i></div><span class="skill-row__level">掌握</span></div>
+        </div>
+        <div class="skill-group">
+          <div class="skill-group__head">
+            <span class="skill-group__name" contenteditable="true" spellcheck="false">协作与设计</span>
+            <button class="icon-btn" title="删除分组"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 4h10M6 4V2.5h4V4M4.5 4l.7 9.5h5.6L11.5 4"/></svg></button>
+          </div>
+          <div class="skill-row"><span class="skill-row__name">Figma</span><div class="skill-row__bar"><i style="width:70%;animation-delay:.3s"></i></div><span class="skill-row__level">熟练</span></div>
+          <div class="skill-row"><span class="skill-row__name">Git / Code Review</span><div class="skill-row__bar"><i style="width:80%;animation-delay:.35s"></i></div><span class="skill-row__level">熟练</span></div>
+          <div class="skill-row"><span class="skill-row__name">技术文档</span><div class="skill-row__bar"><i style="width:75%;animation-delay:.4s"></i></div><span class="skill-row__level">熟练</span></div>
+        </div>
+        <button class="add-inline">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 3v10M3 8h10"/></svg>
+          添加分组
+        </button>
+      </section>
+
+      <!-- 自定义模块（隐藏状态示例） -->
+      <section class="module" id="m-custom-open" data-module="custom-open">
+        <div class="module__head">
+          <span class="module__icon"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 4h10M3 8h10M3 12h6"/></svg></span>
+          <h2 class="module__title" contenteditable="true" spellcheck="false">开源贡献</h2>
+          <span class="module__sub" style="color:var(--warn)">当前已隐藏，不会出现在简历中</span>
+          <div class="module__actions" style="margin-left:auto">
+            <button class="btn btn--sm">设为可见</button>
+            <button class="btn btn--sm">删除模块</button>
+          </div>
+        </div>
+        <div class="entries">
+          <article class="entry">
+            <header class="entry__head">
+              <span class="entry__index">01</span>
+              <span class="entry__summary">ant-design · Contributor</span>
+            </header>
+            <div class="entry__body">
+              <div class="bullets" data-bullets>
+                <div class="bullet">
+                  <span class="bullet__marker">01</span>
+                  <textarea class="bullet__input" rows="1">提交 6 个 PR，修复 Table 虚拟滚动在 Safari 下的白屏问题</textarea>
+                  <div class="bullet__meta"><span class="score score--ok"><i class="score__dot"></i>优</span></div>
+                  <button class="icon-btn bullet__remove"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+                </div>
+              </div>
+            </div>
+          </article>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- 右栏：A4 预览 -->
+    <aside class="preview" aria-label="实时预览">
+      <div class="preview__head">
+        <span>A4 预览 · 第 1 页 / 共 1 页</span>
+        <div class="preview__zoom">
+          <button aria-label="缩小">−</button>
+          <button aria-label="放大">+</button>
+        </div>
+      </div>
+      <div class="preview__scroll">
+        <div class="sheet" id="sheet">
+          <section data-sec="basics" class="is-focus">
+            <div class="sheet__header">
+              <div class="sheet__avatar" id="sheetAvatar">陈</div>
+              <div>
+                <div class="sheet__name" id="sheetName">陈可欣</div>
+                <div class="sheet__role" id="sheetRole">前端工程师 · React / TypeScript</div>
+                <div class="sheet__contact">
+                  <span>上海 · 可远程</span><span>kexin@example.com</span><span>138-0000-0000</span>
+                </div>
+                <p class="sheet__summary" id="sheetSummary">三年前端经验，专注 React 生态与工程化。做过日活百万的 B 端产品，也写过从 0 到 1 的设计系统。正在寻找能够深入业务的团队。</p>
+              </div>
+            </div>
+          </section>
+          <section data-sec="education">
+            <h3>教育经历</h3>
+            <div class="sheet__item">
+              <div class="sheet__line1"><span>华东师范大学 · 软件工程 · 本科</span><time>2021.09 – 2025.06</time></div>
+              <div class="sheet__line2"><span class="sheet__edu-gpa">GPA 3.7 / 4.0</span><span>数据结构 · 操作系统 · 分布式系统 · 人机交互</span></div>
+            </div>
+          </section>
+          <section data-sec="experience">
+            <h3>实习经历</h3>
+            <div class="sheet__item">
+              <div class="sheet__line1"><span>字节跳动 · 前端开发实习生</span><time>2024.06 – 2024.09</time></div>
+              <div class="sheet__tags"><i>React</i><i>TypeScript</i><i>Semi Design</i></div>
+              <ul>
+                <li>负责飞书审批流前端模块重构，将 12 个遗留 Class 组件迁移到 Hooks，包体积减少 38%</li>
+                <li>参与设计系统组件库建设，封装 8 个基础组件，被 5 个业务线接入</li>
+                <li>协助处理线上问题，跟进用户反馈</li>
+              </ul>
+            </div>
+            <div class="sheet__item">
+              <div class="sheet__line1"><span>美团 · 前端开发实习生</span><time>2023.07 – 2023.09</time></div>
+            </div>
+          </section>
+          <section data-sec="projects">
+            <h3>项目经历</h3>
+            <div class="sheet__item">
+              <div class="sheet__line1"><span>低代码表单引擎 · 核心开发者</span><time>2024.10 – 至今</time></div>
+              <div class="sheet__tags"><i>React</i><i>Zustand</i><i>Monaco</i><i>Vite</i></div>
+              <ul>
+                <li>设计基于 JSON Schema 的表单描述协议，支持 30+ 控件类型与联动规则</li>
+                <li>实现了拖拽画布与属性面板，表单搭建时间从 2 小时缩短到 15 分钟</li>
+              </ul>
+            </div>
+          </section>
+          <section data-sec="skills">
+            <h3>专业技能</h3>
+            <div class="sheet__skills">
+              <b>前端基础</b><span>TypeScript · React / Next.js · CSS 架构</span>
+              <b>工程化</b><span>Vite / Webpack · Node.js · CI / CD</span>
+              <b>协作与设计</b><span>Figma · Git / Code Review · 技术文档</span>
+            </div>
+          </section>
+        </div>
+      </div>
+    </aside>
+
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ---------- 工具 ---------- */
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+  const toastEl = $('#toast');
+  let toastTimer;
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('is-show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('is-show'), 1800);
+  }
+  function autoResize(ta) {
+    ta.style.height = 'auto';
+    ta.style.height = ta.scrollHeight + 'px';
+  }
+
+  /* ---------- 滚动联动：模块 ↔ 导航 ↔ 预览高亮 ---------- */
+  const main = $('#main');
+  const modules = $$('.module');
+  const navItems = $$('.nav__item');
+  const sheetSections = $$('#sheet section');
+
+  function setActive(id) {
+    modules.forEach(m => m.classList.toggle('is-active', m.dataset.module === id));
+    navItems.forEach(n => n.classList.toggle('is-active', n.dataset.module === id));
+    sheetSections.forEach(s => s.classList.toggle('is-focus', s.dataset.sec === id));
+  }
+
+  navItems.forEach(item => {
+    item.addEventListener('click', e => {
+      if (e.target.closest('.nav__eye')) return;
+      const id = item.dataset.module;
+      setActive(id);
+      const target = document.getElementById('m-' + id);
+      if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  });
+
+  const spy = new IntersectionObserver(entries => {
+    entries.forEach(en => {
+      if (en.isIntersecting && en.intersectionRatio > 0.4) setActive(en.target.dataset.module);
+    });
+  }, { root: main, threshold: [0.4, 0.6] });
+  modules.forEach(m => spy.observe(m));
+
+  /* ---------- 显隐开关 ---------- */
+  $$('.nav__eye').forEach(eye => {
+    eye.addEventListener('click', () => {
+      const item = eye.closest('.nav__item');
+      const on = eye.getAttribute('aria-pressed') !== 'true';
+      eye.setAttribute('aria-pressed', String(on));
+      item.classList.toggle('is-hidden', !on);
+      const sec = $$('#sheet section').find(s => s.dataset.sec === item.dataset.module);
+      if (sec) sec.style.display = on ? '' : 'none';
+      toast(on ? '模块已显示' : '模块已隐藏，不会出现在简历中');
+    });
+  });
+
+  /* ---------- 导航拖拽排序 ---------- */
+  const list = $('#navList');
+  let dragEl = null;
+  navItems.forEach(item => {
+    item.addEventListener('dragstart', () => { dragEl = item; item.classList.add('is-dragging'); });
+    item.addEventListener('dragend', () => { item.classList.remove('is-dragging'); $$('.nav__item').forEach(n => n.classList.remove('is-drop-target')); });
+    item.addEventListener('dragover', e => {
+      e.preventDefault();
+      if (item === dragEl) return;
+      const r = item.getBoundingClientRect();
+      const before = e.clientY < r.top + r.height / 2;
+      list.insertBefore(dragEl, before ? item : item.nextSibling);
+    });
+  });
+  // 排序后同步预览顺序
+  new MutationObserver(() => {
+    const order = $$('.nav__item').map(n => n.dataset.module);
+    const sheet = $('#sheet');
+    order.forEach(id => {
+      const sec = sheet.querySelector(`section[data-sec="${id}"]`);
+      if (sec) sheet.appendChild(sec);
+    });
+  }).observe(list, { childList: true });
+
+  /* ---------- 条目收起 / 展开 ---------- */
+  $$('.entry__head').forEach(head => {
+    head.addEventListener('click', e => {
+      if (e.target.closest('.icon-btn--danger')) {
+        toast('删除前会弹出确认（原型省略）');
+        return;
+      }
+      head.closest('.entry').classList.toggle('entry--collapsed');
+    });
+  });
+
+  /* ---------- 要点检测 ---------- */
+  const WEAK_START = /^(协助|帮助|参与|配合|负责|支持|跟进)/;
+  const STRONG_VERB = /^(主导|推动|设计|实现|搭建|重构|优化|封装|建立|解决|交付| leading|自研|落地|完成)/;
+  function analyze(text) {
+    const t = text.trim();
+    const issues = [];
+    if (!t) return { level: 'warn', label: '空', issues };
+    if (WEAK_START.test(t)) issues.push({ level: 'danger', text: `以“${t.match(WEAK_START)[1]}”开头，建议换成主导动词：主导 / 推动 / 设计 / 实现` });
+    else if (!STRONG_VERB.test(t)) issues.push({ level: 'warn', text: '开头不是动作动词，建议用“设计 / 实现 / 优化”等开头' });
+    if (!/\d/.test(t)) issues.push({ level: 'warn', text: '没有数字，补充规模或结果，如“减少 38%”“服务 5 个业务线”' });
+    if (t.length > 60) issues.push({ level: 'warn', text: `超过 60 字（当前 ${t.length}），HR 扫读时容易丢失重点` });
+    const level = issues.some(i => i.level === 'danger') ? 'danger' : issues.length ? 'warn' : 'ok';
+    const label = { danger: '差', warn: '待改进', ok: '优' }[level];
+    return { level, label, issues };
+  }
+
+  function renderBullet(bullet) {
+    const ta = $('.bullet__input', bullet);
+    const score = $('.score', bullet);
+    const result = analyze(ta.value);
+    score.className = 'score score--' + result.level;
+    score.innerHTML = `<i class="score__dot"></i>${result.label}`;
+    // 提示挂在该 bullet 后面
+    let hints = bullet.nextElementSibling;
+    if (hints && hints.classList.contains('bullet-hints')) hints.remove();
+    if (result.issues.length) {
+      hints = document.createElement('div');
+      hints.className = 'bullet-hints';
+      hints.innerHTML = result.issues.map(i =>
+        `<span class="hint hint--${i.level}"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="6"/><path d="M8 5v3.5M8 11h.01"/></svg>${i.text}</span>`
+      ).join('');
+      bullet.after(hints);
+    }
+  }
+
+  $$('[data-bullets]').forEach(group => {
+    $$('.bullet', group).forEach(b => {
+      const ta = $('.bullet__input', b);
+      autoResize(ta);
+      renderBullet(b);
+      ta.addEventListener('input', () => { autoResize(ta); renderBullet(b); });
+      ta.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); addBullet(group); }
+        if (e.key === 'Backspace' && ta.value === '' && group.querySelectorAll('.bullet').length > 1) {
+          b.remove(); renumber(group);
+        }
+      });
+      $('.bullet__remove', b).addEventListener('click', () => { b.remove(); renumber(group); });
+    });
+    const addBtn = $('.add-bullet', group);
+    if (addBtn) addBtn.addEventListener('click', () => addBullet(group));
+  });
+
+  function addBullet(group) {
+    const ref = $('.bullet', group).cloneNode(true);
+    $('.bullet__input', ref).value = '';
+    $('.score', ref).className = 'score score--warn';
+    $('.score', ref).innerHTML = '<i class="score__dot"></i>空';
+    const addBtn = $('.add-bullet', group);
+    if (addBtn) group.insertBefore(ref, addBtn); else group.appendChild(ref);
+    renumber(group);
+    const ta = $('.bullet__input', ref);
+    ta.addEventListener('input', () => { autoResize(ta); renderBullet(ref); });
+    ta.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addBullet(group); } });
+    $('.bullet__remove', ref).addEventListener('click', () => { ref.remove(); renumber(group); });
+    ta.focus();
+  }
+  function renumber(group) {
+    $$('.bullet', group).forEach((b, i) => $('.bullet__marker', b).textContent = String(i + 1).padStart(2, '0'));
+  }
+
+  /* ---------- 标签输入 ---------- */
+  $$('[data-tags]').forEach(box => {
+    const input = $('.tags__input', box);
+    function commit() {
+      const v = input.value.trim();
+      if (!v) return;
+      const tag = document.createElement('span');
+      tag.className = 'tag';
+      tag.innerHTML = `${v.replace(/</g, '&lt;')}<button class="tag__x" aria-label="删除">×</button>`;
+      input.before(tag);
+      input.value = '';
+    }
+    input.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); commit(); }
+      if (e.key === 'Backspace' && input.value === '') {
+        const last = $('.tag:last-of-type', box);
+        if (last) last.remove();
+      }
+    });
+    box.addEventListener('click', e => {
+      if (e.target.classList.contains('tag__x')) e.target.closest('.tag').remove();
+      else input.focus();
+    });
+  });
+
+  /* ---------- 实时绑定到预览 ---------- */
+  $$('[data-bind]').forEach(el => {
+    el.addEventListener('input', () => {
+      const key = el.dataset.bind;
+      if (key === 'name') { $('#sheetName').textContent = el.value || '姓名'; $('#sheetAvatar').textContent = (el.value || '姓')[0]; }
+      if (key === 'role') $('#sheetRole').textContent = el.value;
+      if (key === 'summary') $('#sheetSummary').textContent = el.value;
+      if (key === 'summary') $('#summaryCount').textContent = el.value.length;
+    });
+  });
+
+  /* ---------- 其他按钮 ---------- */
+  $('#previewBtn').addEventListener('click', () => toast('正式版将跳转到 /u/kexin 展示页（见另一个原型文件）'));
+  $('#exportBtn').addEventListener('click', () => toast('正式版：调用 print 生成 PDF，当前原型省略'));
+  $('#addModuleBtn').addEventListener('click', () => toast('正式版：弹出模块类型选择（证书 / 荣誉 / 自定义）'));
+  $('#undoBtn').addEventListener('click', () => {});
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,362 @@
+'use client';
+
+import { useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
+import e from './editor.module.css';
+import s from '@/components/ui/ui.module.css';
+import { Icon, type IconName } from '@/components/ui/icon';
+import { Sheet } from '@/components/resume/sheet';
+import { ModuleEditor, ADDABLE_TYPES } from './module-editors';
+import { useEditor, type Editor } from '@/lib/resume/editor';
+import { MODULE_META, type Module, type ModuleType, type Resume, type ThemeId } from '@/lib/resume/schema';
+import { THEMES } from '@/lib/resume/render';
+import { toast } from '@/components/ui/form';
+
+const MODULE_ICON: Record<ModuleType, IconName> = {
+  basics: 'user', about: 'quote', education: 'cap', experience: 'briefcase', projects: 'code',
+  skills: 'zap', credentials: 'award', languages: 'globe', portfolio: 'image', custom: 'lines',
+};
+
+interface EditorPageProps {
+  initialResume: Resume;
+}
+
+export function EditorPage({ initialResume }: EditorPageProps) {
+  const editor = useEditor(initialResume);
+  const { state } = editor;
+  const [activeId, setActiveId] = useState<string | null>(state.content.modules[0]?.id ?? null);
+  const [showAddMenu, setShowAddMenu] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const mainRef = useRef<HTMLDivElement>(null);
+
+  const activeModule = useMemo(() => state.content.modules.find((m) => m.id === activeId) ?? null, [state.content.modules, activeId]);
+  void activeModule;
+
+  const goTo = (id: string) => {
+    setActiveId(id);
+    document.getElementById(`m-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  // 滚动侦测：中栏哪个模块在视口中
+  useEffect(() => {
+    const root = mainRef.current;
+    if (!root) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const en of entries) {
+          if (en.isIntersecting && en.intersectionRatio >= 0.35) setActiveId((en.target as HTMLElement).dataset.module ?? null);
+        }
+      },
+      { root, threshold: [0.35, 0.6] },
+    );
+    root.querySelectorAll('[data-module]').forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, [state.content.modules.length]);
+
+  // 离开页面前若有未保存内容，提示
+  useEffect(() => {
+    function onBeforeUnload(ev: BeforeUnloadEvent) {
+      if (state.dirty) {
+        ev.preventDefault();
+        ev.returnValue = '';
+      }
+    }
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [state.dirty]);
+
+  const addModule = (type: ModuleType) => {
+    const id = editor.addModule(type);
+    setShowAddMenu(false);
+    if (id) {
+      toast(`已添加「${MODULE_META[type].label}」`);
+      requestAnimationFrame(() => goTo(id));
+    }
+  };
+
+  const removeModule = (id: string) => {
+    const m = state.content.modules.find((x) => x.id === id);
+    if (!m) return;
+    if (!confirm(`删除模块「${m.title}」及其所有内容？此操作可用 Ctrl+Z 撤销。`)) return;
+    editor.dispatch({ type: 'REMOVE_MODULE', id });
+    if (activeId === id) setActiveId(state.content.modules[0]?.id ?? null);
+  };
+
+  const viewUrl = `/r/${state.slug}`;
+
+  return (
+    <div className={e.app}>
+      <header className={e.topbar}>
+        <div className={e.topbarLeft}>
+          <Link href="/" className={e.logo}>Resu<em>mate</em></Link>
+          <span className={e.crumb}>{viewUrl}</span>
+          <input
+            className={e.titleInput}
+            value={state.title}
+            onChange={(ev) => editor.dispatch({ type: 'SET_TITLE', title: ev.target.value })}
+            aria-label="简历标题"
+          />
+        </div>
+        <div className={e.topbarRight}>
+          <span className={e.saveStatus} data-status={editor.saveStatus} aria-live="polite">
+            <i className={e.saveDot} />
+            {editor.saveStatus === 'idle' && '就绪'}
+            {editor.saveStatus === 'saving' && '保存中'}
+            {editor.saveStatus === 'saved' && '已保存'}
+            {editor.saveStatus === 'error' && '保存失败'}
+          </span>
+          <button type="button" className={`${s.btn} ${s.btnGhost} ${s.btnIcon}`} onClick={editor.undo} disabled={!editor.canUndo} aria-label="撤销" title="撤销 (Ctrl+Z)"><Icon name="undo" /></button>
+          <button type="button" className={`${s.btn} ${s.btnGhost} ${s.btnIcon}`} onClick={editor.redo} disabled={!editor.canRedo} aria-label="重做" title="重做 (Ctrl+Shift+Z)"><Icon name="redo" /></button>
+          <span className={s.dividerV} />
+          <a href={viewUrl} target="_blank" rel="noopener noreferrer" className={s.btn}>
+            <Icon name="eye" />
+            <span className={s.btnLabel}>查看展示页</span>
+          </a>
+          <a href={`/r/${state.slug}/print`} target="_blank" rel="noopener noreferrer" className={`${s.btn} ${s.btnPrimary}`}>
+            <Icon name="print" />
+            <span className={s.btnLabel}>打印 / PDF</span>
+          </a>
+        </div>
+      </header>
+
+      <div className={e.layout}>
+        {/* 左栏 */}
+        <aside className={e.nav} aria-label="模块导航">
+          <div className={e.navHead}>
+            <span>简历模块</span>
+            <span style={{ textTransform: 'none', letterSpacing: 0 }}>{editor.stats.visible}/{editor.stats.modules} 显示</span>
+          </div>
+          <NavList modules={state.content.modules} activeId={activeId} onSelect={goTo} onToggle={(id) => editor.dispatch({ type: 'TOGGLE_VISIBLE', id })} onMove={(id, to) => editor.dispatch({ type: 'MOVE_MODULE', id, toIndex: to })} />
+          <div className={e.navFoot}>
+            <button type="button" className={`${s.btn} ${s.btnSm}`} style={{ width: '100%', justifyContent: 'center' }} onClick={() => setShowAddMenu((v) => !v)}>
+              <Icon name="plus" size={14} />
+              添加模块
+            </button>
+            {showAddMenu && <AddMenu onPick={addModule} onClose={() => setShowAddMenu(false)} existing={state.content.modules.map((m) => m.type)} />}
+          </div>
+        </aside>
+
+        {/* 中栏 */}
+        <main className={e.main} ref={mainRef}>
+          {state.content.modules.length === 0 && (
+            <div style={{ padding: 80, textAlign: 'center', color: 'var(--fg-3)' }}>
+              <p style={{ fontFamily: 'var(--display)', fontSize: 20, color: 'var(--fg-2)', marginBottom: 8 }}>这份简历还没有模块</p>
+              <p style={{ marginBottom: 20 }}>从左侧「添加模块」开始</p>
+              <button type="button" className={s.btn} onClick={() => setShowAddMenu(true)}><Icon name="plus" size={14} />添加模块</button>
+            </div>
+          )}
+          {state.content.modules.map((m) => (
+            <ModuleSection
+              key={m.id}
+              module={m}
+              active={m.id === activeId}
+              editor={editor}
+              onRemove={() => removeModule(m.id)}
+            />
+          ))}
+          <div style={{ padding: '24px 32px 40px' }}>
+            <ThemePicker value={state.theme} onChange={(theme) => editor.dispatch({ type: 'SET_THEME', theme })} />
+          </div>
+        </main>
+
+        {/* 右栏 */}
+        <aside className={e.preview} aria-label="实时预览">
+          <div className={e.previewHead}>
+            <span>A4 预览</span>
+            <div className={e.previewHeadRight}>
+              <button type="button" className={e.zoomBtn} onClick={() => setZoom((z) => Math.max(0.7, +(z - 0.1).toFixed(2)))} aria-label="缩小">−</button>
+              <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, minWidth: 36, textAlign: 'center' }}>{Math.round(zoom * 100)}%</span>
+              <button type="button" className={e.zoomBtn} onClick={() => setZoom((z) => Math.min(1.4, +(z + 0.1).toFixed(2)))} aria-label="放大">+</button>
+            </div>
+          </div>
+          <div className={e.previewScroll}>
+            <div className={e.previewInner} style={{ transform: `scale(${zoom})` }}>
+              <Sheet content={state.content} focusModuleId={activeId} />
+            </div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- 导航列表（含拖拽） ---------- */
+
+function NavList({ modules, activeId, onSelect, onToggle, onMove }: { modules: Module[]; activeId: string | null; onSelect: (id: string) => void; onToggle: (id: string) => void; onMove: (id: string, to: number) => void }) {
+  const [dropTarget, setDropTarget] = useState<{ id: string; where: 'before' | 'after' } | null>(null);
+  const [dragging, setDragging] = useState<string | null>(null);
+
+  const onDragOver = (ev: React.DragEvent, id: string) => {
+    ev.preventDefault();
+    const r = (ev.currentTarget as HTMLElement).getBoundingClientRect();
+    const where = ev.clientY < r.top + r.height / 2 ? 'before' : 'after';
+    if (dropTarget?.id !== id || dropTarget?.where !== where) setDropTarget({ id, where });
+  };
+
+  const onDrop = () => {
+    if (!dragging || !dropTarget || dragging === dropTarget.id) {
+      setDropTarget(null);
+      setDragging(null);
+      return;
+    }
+    const ids = modules.map((m) => m.id);
+    const from = ids.indexOf(dragging);
+    let to = ids.indexOf(dropTarget.id) + (dropTarget.where === 'after' ? 1 : 0);
+    if (from < to) to -= 1;
+    onMove(dragging, to);
+    setDropTarget(null);
+    setDragging(null);
+  };
+
+  return (
+    <div className={e.navList} onDragOver={(ev) => ev.preventDefault()} onDrop={onDrop} onDragEnd={() => { setDragging(null); setDropTarget(null); }}>
+      {modules.map((m) => {
+        const isActive = m.id === activeId;
+        const cls = [e.navItem, isActive && e.navItemActive, !m.visible && e.navItemHidden, dragging === m.id && e.navItemDragging, dropTarget?.id === m.id && (dropTarget.where === 'before' ? e.navItemDropBefore : e.navItemDropAfter)].filter(Boolean).join(' ');
+        return (
+          <div key={m.id} className={cls} draggable data-module={m.id} onClick={() => onSelect(m.id)} onDragStart={() => setDragging(m.id)} onDragOver={(ev) => onDragOver(ev, m.id)}>
+            <span className={e.navGrip} aria-hidden="true"><Icon name="grip" size={12} strokeWidth={2.4} /></span>
+            <span className={e.navIcon}><Icon name={MODULE_ICON[m.type]} size={15} /></span>
+            <span className={e.navLabel}>
+              {m.title}
+              <small>{summarize(m)}</small>
+            </span>
+            <button type="button" className={e.navEye} aria-pressed={m.visible} aria-label={`${m.visible ? '隐藏' : '显示'} ${m.title}`} onClick={(ev) => { ev.stopPropagation(); onToggle(m.id); }}>
+              <Icon name={m.visible ? 'eye' : 'eyeOff'} size={15} />
+            </button>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function summarize(m: Module): string {
+  if (m.type === 'skills') return `${m.items.groups.length} 组 · ${m.items.groups.reduce((n, g) => n + g.skills.length, 0)} 项`;
+  if (Array.isArray(m.items)) return m.items.length === 0 ? '空' : `${m.items.length} 条`;
+  return MODULE_META[m.type].group;
+}
+
+/* ---------- 添加模块菜单 ---------- */
+
+function AddMenu({ onPick, onClose, existing }: { onPick: (t: ModuleType) => void; onClose: () => void; existing: ModuleType[] }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    function onDoc(e: MouseEvent) {
+      if (ref.current && !ref.current.contains(e.target as Node)) onClose();
+    }
+    document.addEventListener('mousedown', onDoc);
+    return () => document.removeEventListener('mousedown', onDoc);
+  }, [onClose]);
+
+  const groups: Record<string, ModuleType[]> = {};
+  for (const t of ADDABLE_TYPES) {
+    const meta = MODULE_META[t];
+    // 单例模块已有则不再列出
+    if (meta.singleton && existing.includes(t)) continue;
+    (groups[meta.group] ??= []).push(t);
+  }
+  const order = ['核心', '经历', '能力', '更多'];
+
+  return (
+    <div className={e.addMenu} ref={ref} role="menu">
+      {order.filter((g) => groups[g]?.length).map((g) => (
+        <div key={g}>
+          <div className={e.addMenuGroup}>{g}</div>
+          {groups[g].map((t) => {
+            const meta = MODULE_META[t];
+            return (
+              <button key={t} type="button" role="menuitem" className={e.addMenuItem} onClick={() => onPick(t)}>
+                <Icon name={MODULE_ICON[t]} size={16} />
+                <span><b>{meta.label}</b><span>{meta.description}</span></span>
+              </button>
+            );
+          })}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* ---------- 模块区块 ---------- */
+
+function ModuleSection({ module, active, editor, onRemove }: { module: Module; active: boolean; editor: Editor; onRemove: () => void }) {
+  const meta = MODULE_META[module.type];
+  const [editingTitle, setEditingTitle] = useState(false);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    if (editingTitle) titleRef.current?.focus();
+  }, [editingTitle]);
+
+  const commitTitle = () => {
+    const v = titleRef.current?.textContent?.trim() ?? '';
+    if (v && v !== module.title) editor.dispatch({ type: 'RENAME_MODULE', id: module.id, title: v.slice(0, 30) });
+    else if (titleRef.current) titleRef.current.textContent = module.title;
+    setEditingTitle(false);
+  };
+
+  return (
+    <section id={`m-${module.id}`} data-module={module.id} className={`${e.module} ${active ? e.moduleActive : ''}`}>
+      <header className={e.moduleHead}>
+        <span className={e.moduleIcon}><Icon name={MODULE_ICON[module.type]} size={17} /></span>
+        <h2
+          ref={titleRef}
+          className={e.moduleTitle}
+          contentEditable={editingTitle}
+          suppressContentEditableWarning
+          onBlur={commitTitle}
+          onKeyDown={(ev) => { if (ev.key === 'Enter') { ev.preventDefault(); ev.currentTarget.blur(); } }}
+          onDoubleClick={() => setEditingTitle(true)}
+          title="双击重命名"
+        >
+          {module.title}
+        </h2>
+        {!meta.singleton && <span className={s.badge}>可多个</span>}
+        {!module.visible && <span className={`${s.badge} ${s.badgeWarn}`}>已隐藏</span>}
+        <div className={e.moduleActions} style={{ marginLeft: 'auto' }}>
+          <button type="button" className={`${s.btn} ${s.btnGhost} ${s.btnSm}`} onClick={() => editor.dispatch({ type: 'TOGGLE_VISIBLE', id: module.id })}>
+            <Icon name={module.visible ? 'eyeOff' : 'eye'} size={14} />
+            {module.visible ? '隐藏' : '显示'}
+          </button>
+          <button type="button" className={`${s.btn} ${s.btnGhost} ${s.btnSm}`} onClick={() => setEditingTitle(true)}>
+            <Icon name="edit" size={14} />
+            重命名
+          </button>
+          {meta.deletable && (
+            <button type="button" className={`${s.btn} ${s.btnGhost} ${s.btnSm} ${s.btnDanger}`} onClick={onRemove}>
+              <Icon name="trash" size={14} />
+              删除
+            </button>
+          )}
+        </div>
+      </header>
+      {meta.singleton === false && <p className={e.moduleDesc}>自定义模块：适合校园经历、开源贡献、志愿服务等。标题可随意命名。</p>}
+      {module.type === 'experience' && <p className={e.moduleDesc}>一段实习可以包含多个项目，每个项目写 2 到 4 个要点，以动词开头，尽量带数字。下面的检测会实时提示。</p>}
+      {module.type === 'projects' && <p className={e.moduleDesc}>大项目可以拆成多个子模块，每个模块各自的要点单独维护；小项目留空子模块，直接写要点即可。</p>}
+      {module.type === 'basics' && <p className={e.moduleDesc}>招聘方看到的第一眼。头像建议用正装或干净背景的方照，一句话简介控制在 80 字以内。</p>}
+      <ModuleEditor module={module} editor={editor} />
+    </section>
+  );
+}
+
+/* ---------- 主题选择 ---------- */
+
+function ThemePicker({ value, onChange }: { value: ThemeId; onChange: (t: ThemeId) => void }) {
+  return (
+    <div>
+      <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.12em', color: 'var(--fg-3)', marginBottom: 12 }}>展示页主题</div>
+      <div className={e.themeRow}>
+        {THEMES.map((t) => (
+          <button key={t.id} type="button" className={`${e.themeCard} ${value === t.id ? e.themeCardActive : ''}`} onClick={() => onChange(t.id)} aria-pressed={value === t.id}>
+            <span className={e.themeSwatches}>
+              {t.swatches.map((c, i) => <span key={i} style={{ background: c }} />)}
+            </span>
+            <span className={e.themeName}>{t.name}</span>
+            <span className={e.themeTagline}>{t.tagline}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}

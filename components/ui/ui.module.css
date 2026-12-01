@@ -1,0 +1,146 @@
+/* 基础 UI 组件样式 */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--bg-elev);
+  color: var(--fg);
+  font-size: 14px;
+  white-space: nowrap;
+  text-decoration: none;
+  transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), transform 100ms var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+.btn:hover { border-color: var(--line-strong); }
+.btn:active { transform: translateY(1px); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+.btnPrimary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.btnPrimary:hover { filter: brightness(1.08); border-color: var(--accent); }
+.btnGhost { border-color: transparent; background: transparent; }
+.btnGhost:hover { background: var(--bg-muted); border-color: transparent; }
+.btnDanger { color: var(--danger); }
+.btnDanger:hover { border-color: var(--danger); }
+.btnSm { height: 30px; padding: 0 10px; font-size: 12px; }
+.btnIcon { width: 34px; padding: 0; justify-content: center; }
+.btnIcon.btnSm { width: 30px; }
+
+.iconBtn {
+  width: 28px;
+  height: 28px;
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--fg-3);
+  transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+.iconBtn:hover { background: var(--bg-muted); color: var(--fg); }
+.iconBtnDanger:hover { color: var(--danger); }
+.iconBtn:disabled { opacity: 0.3; cursor: not-allowed; }
+
+.input, .textarea, .select {
+  width: 100%;
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg-elev);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+}
+.input:hover, .textarea:hover, .select:hover { border-color: var(--line-strong); }
+.input:focus, .textarea:focus, .select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.input::placeholder, .textarea::placeholder { color: var(--fg-3); }
+.textarea { resize: vertical; min-height: 64px; line-height: 1.55; }
+.select {
+  appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--fg-3) 50%), linear-gradient(135deg, var(--fg-3) 50%, transparent 50%);
+  background-position: calc(100% - 14px) 55%, calc(100% - 9px) 55%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+  padding-right: 28px;
+}
+
+.field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.fieldLabel { font-size: 12px; font-weight: 500; color: var(--fg-2); display: flex; align-items: center; gap: 4px; }
+.fieldLabel .req { color: var(--danger); }
+.fieldHelp { font-size: 11px; color: var(--fg-3); display: flex; gap: 8px; align-items: center; }
+.fieldHelp code { font-family: var(--font-mono); font-size: 10px; background: var(--bg-muted); border: 1px solid var(--line); padding: 1px 5px; border-radius: 3px; }
+
+.formGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 20px; }
+.formGrid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 20px; }
+.span2 { grid-column: span 2; }
+.span3 { grid-column: span 3; }
+.spanFull { grid-column: 1 / -1; }
+
+.switch { position: relative; width: 36px; height: 20px; flex-shrink: 0; display: inline-block; }
+.switch input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.switchTrack {
+  position: absolute; inset: 0; background: var(--line-strong); border-radius: 999px;
+  transition: background 200ms var(--ease-out); pointer-events: none;
+}
+.switchTrack::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
+  background: var(--bg-elev); transition: transform 200ms var(--ease-out); box-shadow: 0 1px 2px oklch(0 0 0 / 0.2);
+}
+.switch input:checked + .switchTrack { background: var(--accent); }
+.switch input:checked + .switchTrack::after { transform: translateX(16px); }
+.switch input:focus-visible + .switchTrack { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.switchRow { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; }
+.switchRow + .switchRow { border-top: 1px dashed var(--line); }
+.switchRowText b { font-weight: 500; font-size: 13px; display: block; }
+.switchRowText span { font-size: 12px; color: var(--fg-3); }
+
+.tags {
+  display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 8px; min-height: 38px;
+  background: var(--bg-elev); border: 1px solid var(--line); border-radius: var(--radius-sm); cursor: text;
+  transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+}
+.tags:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.tag {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 9px;
+  background: var(--accent-soft); color: var(--accent); border-radius: 4px; font-size: 12px; font-weight: 500;
+  animation: tagIn 200ms var(--ease-out);
+}
+@keyframes tagIn { from { opacity: 0; transform: scale(0.9); } }
+.tagX { border: 0; background: transparent; color: inherit; cursor: pointer; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 3px; opacity: 0.7; }
+.tagX:hover { opacity: 1; background: var(--accent); color: var(--accent-fg); }
+.tagsInput { border: 0; background: transparent; outline: none; font: inherit; font-size: 12px; flex: 1; min-width: 100px; padding: 3px 0; color: var(--fg); }
+
+.badge {
+  display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px;
+  font-size: 11px; font-weight: 500; background: var(--bg-muted); color: var(--fg-2); white-space: nowrap;
+}
+.badgeAccent { background: var(--accent-soft); color: var(--accent); }
+.badgeOk { background: color-mix(in oklch, var(--ok) 12%, transparent); color: var(--ok); }
+.badgeWarn { background: color-mix(in oklch, var(--warn) 12%, transparent); color: var(--warn); }
+.badgeDanger { background: color-mix(in oklch, var(--danger) 12%, transparent); color: var(--danger); }
+
+.divider { height: 1px; background: var(--line); border: 0; margin: 0; }
+.dividerV { width: 1px; height: 20px; background: var(--line); }
+
+.kbd {
+  font-family: var(--font-mono); font-size: 10px; padding: 1px 5px; border: 1px solid var(--line);
+  border-bottom-width: 2px; border-radius: 3px; color: var(--fg-3); background: var(--bg-elev);
+}
+
+.toast {
+  position: fixed; bottom: 24px; left: 50%; transform: translate(-50%, 20px); opacity: 0;
+  background: var(--fg); color: var(--bg); padding: 9px 16px; border-radius: var(--radius-md);
+  font-size: 13px; z-index: var(--z-toast); pointer-events: none; max-width: 90vw;
+  transition: transform 250ms var(--ease-out), opacity 250ms var(--ease-out);
+}
+.toastShow { transform: translate(-50%, 0); opacity: 1; }
+
+@media (max-width: 760px) {
+  .formGrid, .formGrid3 { grid-template-columns: minmax(0, 1fr); }
+  .span2, .span3 { grid-column: auto; }
+  .btnLabel { display: none; }
+  .btn { padding: 0 10px; }
+}
