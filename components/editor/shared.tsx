@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import s from '@/components/ui/ui.module.css';
+import f from './fields.module.css';
 import { Icon } from '@/components/ui/icon';
 import { TagsInput } from '@/components/ui/form';
 import { BULLET_MAX, analyzeBullet } from '@/lib/resume/schema';
@@ -16,12 +17,12 @@ export function BulletsEditor({ value, onChange, max = 12, placeholder }: { valu
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+    <div className={f.stack8}>
       {value.map((text, i) => (
         <BulletRow key={i} index={i} text={text} onChange={(t) => update(i, t)} onRemove={() => remove(i)} onEnter={add} canRemove={value.length > 1} placeholder={placeholder} />
       ))}
       {value.length < max && (
-        <button type="button" className={s.btn} style={{ alignSelf: 'flex-start', borderStyle: 'dashed', borderColor: 'var(--fg-3)', background: 'transparent', color: 'var(--fg-2)' }} onClick={add}>
+        <button type="button" className={`${s.btn} ${f.addBtn}`} onClick={add}>
           <Icon name="plus" size={14} />
           添加要点
         </button>
@@ -42,24 +43,13 @@ function BulletRow({ index, text, onChange, onRemove, onEnter, canRemove, placeh
   }, [text]);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: '26px minmax(0, 1fr) auto',
-          gap: 6,
-          alignItems: 'start',
-          border: '1px solid var(--line)',
-          borderRadius: 'var(--radius-sm)',
-          background: 'var(--bg-elev)',
-          transition: 'border-color var(--dur-fast) var(--ease-out)',
-        }}
-        onFocus={() => {}}
-      >
-        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--fg-3)', paddingTop: 10, textAlign: 'center' }}>{String(index + 1).padStart(2, '0')}</span>
+    <div className={f.bulletItem}>
+      <div className={f.bulletRow}>
+        <span className={f.bulletIndex}>{String(index + 1).padStart(2, '0')}</span>
+        {/* bullet-input 是 e2e 脚本用的全局钩子，别删 */}
         <textarea
           ref={ref}
-          className="bullet-input"
+          className={`bullet-input ${f.bulletInput}`}
           rows={1}
           value={text}
           maxLength={BULLET_MAX}
@@ -75,21 +65,8 @@ function BulletRow({ index, text, onChange, onRemove, onEnter, canRemove, placeh
               onRemove();
             }
           }}
-          style={{
-            border: 0,
-            background: 'transparent',
-            font: 'inherit',
-            color: 'var(--fg)',
-            padding: '9px 0',
-            resize: 'none',
-            outline: 'none',
-            width: '100%',
-            lineHeight: 1.55,
-            minHeight: 38,
-            overflow: 'hidden',
-          }}
         />
-        <div style={{ display: 'flex', alignItems: 'center', gap: 4, paddingRight: 6, alignSelf: 'center' }}>
+        <div className={f.bulletActions}>
           <span className={`${s.badge} ${result.level === 'ok' ? s.badgeOk : result.level === 'warn' ? s.badgeWarn : s.badgeDanger}`}>{result.label}</span>
           <button type="button" className={`${s.iconBtn} ${s.iconBtnDanger}`} onClick={onRemove} aria-label="删除要点" disabled={!canRemove} style={{ opacity: canRemove ? undefined : 0 }}>
             <Icon name="x" size={14} />
@@ -97,7 +74,7 @@ function BulletRow({ index, text, onChange, onRemove, onEnter, canRemove, placeh
         </div>
       </div>
       {result.issues.length > 0 && (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, paddingLeft: 32 }}>
+        <div className={f.bulletIssues}>
           {result.issues.map((issue, k) => (
             <span key={k} className={`${s.badge} ${issue.level === 'danger' ? s.badgeDanger : s.badgeWarn}`} style={{ fontWeight: 400 }}>
               <Icon name="alert" size={11} />
@@ -120,9 +97,9 @@ export function LinksEditor({ value, onChange, max = 5, compact }: { value: Link
   const update = (i: number, patch: Partial<LinkValue>) => onChange(value.map((l, j) => (j === i ? { ...l, ...patch } : l)));
   const remove = (i: number) => onChange(value.filter((_, j) => j !== i));
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+    <div className={f.stack6}>
       {value.map((l, i) => (
-        <div key={i} style={{ display: 'grid', gridTemplateColumns: compact ? '90px minmax(0, 1fr) auto' : '100px minmax(0, 1fr) auto', gap: 6, alignItems: 'center' }}>
+        <div key={i} className={`${f.linkRow} ${compact && f.linkRowCompact}`}>
           <input className={s.input} value={l.label} maxLength={40} placeholder="标签" onChange={(e) => update(i, { label: e.target.value })} aria-label="链接标签" />
           <input className={s.input} type="url" value={l.url} maxLength={500} placeholder="https://" onChange={(e) => update(i, { url: e.target.value })} aria-label="链接地址" />
           <button type="button" className={`${s.iconBtn} ${s.iconBtnDanger}`} onClick={() => remove(i)} aria-label="删除链接">
@@ -131,7 +108,7 @@ export function LinksEditor({ value, onChange, max = 5, compact }: { value: Link
         </div>
       ))}
       {value.length < max && (
-        <button type="button" className={s.btn} style={{ alignSelf: 'flex-start', borderStyle: 'dashed', borderColor: 'var(--fg-3)', background: 'transparent', color: 'var(--fg-2)' }} onClick={() => onChange([...value, { label: '', url: '' }])}>
+        <button type="button" className={`${s.btn} ${f.addBtn}`} onClick={() => onChange([...value, { label: '', url: '' }])}>
           <Icon name="plus" size={14} />
           添加链接
         </button>
@@ -170,39 +147,32 @@ export function SubProjectsEditor({ value, onChange, newId, noun = '项目' }: {
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+    <div className={f.stack8}>
       {value.map((sp, i) => {
         const isOpen = openId === sp.id;
-        const summaryText = sp.name || `（未命名${noun}）`;
         return (
-          <div
-            key={sp.id}
-            style={{
-              border: '1px solid var(--line)',
-              borderRadius: 'var(--radius-sm)',
-              background: 'var(--bg-elev)',
-              transition: 'border-color var(--dur-fast) var(--ease-out)',
-              borderColor: isOpen ? 'var(--accent)' : undefined,
-            }}
-          >
-            <div style={{ display: 'grid', gridTemplateColumns: '20px 20px minmax(0, 1fr) auto', alignItems: 'center', gap: 6, padding: '6px 8px 6px 4px', cursor: 'pointer' }} onClick={() => setOpenId(isOpen ? null : sp.id)}>
-              <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--fg-3)', textAlign: 'center' }}>{String(i + 1).padStart(2, '0')}</span>
-              <Icon name="code" size={13} style={{ color: 'var(--accent)' }} />
-              <span style={{ fontSize: 13, fontWeight: 500, color: sp.name ? 'var(--fg)' : 'var(--fg-3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {summaryText}
-                {sp.role && <span style={{ fontWeight: 400, color: 'var(--fg-3)' }}> · {sp.role}</span>}
-                <span style={{ fontWeight: 400, color: 'var(--fg-3)', fontSize: 11, marginLeft: 8 }}>{sp.bullets.filter(Boolean).length} 条要点</span>
-              </span>
-              <div style={{ display: 'flex', gap: 0 }} onClick={(e) => e.stopPropagation()}>
+          <div key={sp.id} className={`${f.card} ${f.cardSm} ${isOpen && f.cardSmOpen}`}>
+            {/* 标题区是真按钮（键盘可达），点击统一冒泡到外层处理，避免双触发 */}
+            <div className={`${f.cardHead} ${f.cardHeadSm}`} onClick={() => setOpenId(isOpen ? null : sp.id)}>
+              <button type="button" className={f.cardToggle} aria-expanded={isOpen}>
+                <span className={f.cardIndex}>{String(i + 1).padStart(2, '0')}</span>
+                <span className={f.cardIcon}><Icon name="code" size={13} /></span>
+                <span className={`${f.cardTitle} ${sp.name && f.cardTitleFilled}`}>
+                  {sp.name || `（未命名${noun}）`}
+                  {sp.role && <span className={f.cardRole}> · {sp.role}</span>}
+                  <span className={f.cardMeta}>{sp.bullets.filter(Boolean).length} 条要点</span>
+                </span>
+              </button>
+              <div className={f.cardActions} onClick={(e) => e.stopPropagation()}>
                 <button type="button" className={s.iconBtn} onClick={() => move(sp.id, -1)} disabled={i === 0} aria-label="上移"><Icon name="up" size={13} /></button>
                 <button type="button" className={s.iconBtn} onClick={() => move(sp.id, 1)} disabled={i === value.length - 1} aria-label="下移"><Icon name="down" size={13} /></button>
                 <button type="button" className={`${s.iconBtn} ${s.iconBtnDanger}`} onClick={() => remove(sp.id)} aria-label="删除"><Icon name="trash" size={13} /></button>
-                <Icon name={isOpen ? 'chevronUp' : 'chevronDown'} size={13} style={{ color: 'var(--fg-3)', marginLeft: 4 }} />
+                <Icon name={isOpen ? 'chevronUp' : 'chevronDown'} size={13} className={f.cardChevron} />
               </div>
             </div>
             {isOpen && (
-              <div style={{ padding: '12px 14px 14px', borderTop: '1px dashed var(--line)', display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: '12px 16px' }} onClick={(e) => e.stopPropagation()}>
-                <div className={s.field} style={{ gridColumn: '1 / -1' }}>
+              <div className={f.cardBody} onClick={(e) => e.stopPropagation()}>
+                <div className={`${s.field} ${f.cardBodyFull}`}>
                   <label className={s.fieldLabel}>{noun}名称</label>
                   <input className={s.input} value={sp.name} maxLength={80} placeholder={noun === '项目' ? '如：审批流前端重构' : ''} onChange={(e) => update(sp.id, { name: e.target.value })} />
                 </div>
@@ -214,11 +184,11 @@ export function SubProjectsEditor({ value, onChange, newId, noun = '项目' }: {
                   <label className={s.fieldLabel}>技术栈 / 标签</label>
                   <TagsInput value={sp.tags} onChange={(tags) => update(sp.id, { tags })} placeholder="回车添加" />
                 </div>
-                <div className={s.field} style={{ gridColumn: '1 / -1' }}>
-                  <div className={s.fieldLabel}>要点<span style={{ fontWeight: 400, color: 'var(--fg-3)', marginLeft: 8 }}>实时检测：动词开头 · 量化 · 长度</span></div>
+                <div className={`${s.field} ${f.cardBodyFull}`}>
+                  <div className={s.fieldLabel}>要点<span className={f.bulletHint}>实时检测：动词开头 · 量化 · 长度</span></div>
                   <BulletsEditor value={sp.bullets} onChange={(bullets) => update(sp.id, { bullets })} />
                 </div>
-                <div className={s.field} style={{ gridColumn: '1 / -1' }}>
+                <div className={`${s.field} ${f.cardBodyFull}`}>
                   <label className={s.fieldLabel}>链接</label>
                   <LinksEditor value={sp.links} onChange={(links) => update(sp.id, { links })} max={3} compact />
                 </div>
@@ -227,7 +197,7 @@ export function SubProjectsEditor({ value, onChange, newId, noun = '项目' }: {
           </div>
         );
       })}
-      <button type="button" className={s.btn} style={{ alignSelf: 'flex-start', borderStyle: 'dashed', borderColor: 'var(--fg-3)', background: 'transparent', color: 'var(--fg-2)' }} onClick={add}>
+      <button type="button" className={`${s.btn} ${f.addBtn}`} onClick={add}>
         <Icon name="plus" size={14} />
         添加{noun}
       </button>

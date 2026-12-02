@@ -59,14 +59,14 @@
   .paper {
     max-width: none;
   }
-  /* 覆盖 Sheet 的阴影和宽度限制 */
+  /* 覆盖 Sheet 的阴影和宽度限制；--s 把纸面字号 / 间距从预览比例放大到 A4 正文约 11pt（见 sheet.module.css） */
   .paper > :global(*) {
+    --s: 1.7 !important;
     max-width: none !important;
     width: 100% !important;
     aspect-ratio: auto !important;
     box-shadow: none !important;
     padding: 0 !important;
-    font-size: 11px !important;
   }
   :global(a) {
     color: inherit !important;

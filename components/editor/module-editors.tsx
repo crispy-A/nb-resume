@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import s from '@/components/ui/ui.module.css';
+import f from './fields.module.css';
 import { Field, TagsInput, SwitchRow } from '@/components/ui/form';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Icon } from '@/components/ui/icon';
@@ -135,19 +136,22 @@ function ListEditor({ module, editor, variant }: ListEditorProps) {
   const moveItem = (itemId: string, dir: -1 | 1) => editor.dispatch({ type: 'MOVE_ITEM', id: module.id, itemId, dir });
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+    <div className={f.stack12}>
       {items.map((item, index) => {
         const isExpanded = expandedId === item.id;
         return (
-          <article key={item.id} style={{ background: 'var(--bg-elev)', border: '1px solid var(--line)', borderRadius: 'var(--radius-md)', padding: '14px 18px 18px', transition: 'border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out)', borderColor: isExpanded ? 'var(--accent)' : undefined, boxShadow: isExpanded ? '0 0 0 3px var(--accent-soft)' : undefined }}>
-            <header style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: isExpanded ? 14 : 0, cursor: 'pointer' }} onClick={() => setExpandedId(isExpanded ? null : item.id)}>
-              <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--fg-3)' }}>{String(index + 1).padStart(2, '0')}</span>
-              <span style={{ fontSize: 13, fontWeight: 500, color: 'var(--fg-2)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>{summarizeItem(variant, item)}</span>
-              <div style={{ display: 'flex', gap: 2, opacity: 1 }} onClick={(e) => e.stopPropagation()}>
+          <article key={item.id} className={`${f.card} ${isExpanded && f.cardOpen}`}>
+            {/* 标题区是真按钮（键盘可达），点击统一冒泡到 header 处理，避免双触发 */}
+            <header className={`${f.cardHead} ${isExpanded && f.cardHeadOpen}`} onClick={() => setExpandedId(isExpanded ? null : item.id)}>
+              <button type="button" className={f.cardToggle} aria-expanded={isExpanded}>
+                <span className={f.cardIndex}>{String(index + 1).padStart(2, '0')}</span>
+                <span className={`${f.cardTitle} ${summarizeItem(variant, item) !== '（未填写）' && f.cardTitleFilled}`}>{summarizeItem(variant, item)}</span>
+              </button>
+              <div className={f.cardActions} onClick={(e) => e.stopPropagation()}>
                 <button type="button" className={s.iconBtn} onClick={() => moveItem(item.id, -1)} disabled={index === 0} aria-label="上移"><Icon name="up" size={14} /></button>
                 <button type="button" className={s.iconBtn} onClick={() => moveItem(item.id, 1)} disabled={index === items.length - 1} aria-label="下移"><Icon name="down" size={14} /></button>
                 <button type="button" className={`${s.iconBtn} ${s.iconBtnDanger}`} onClick={() => removeItem(item.id)} aria-label="删除"><Icon name="trash" size={14} /></button>
-                <Icon name={isExpanded ? 'chevronUp' : 'chevronDown'} size={14} style={{ color: 'var(--fg-3)', marginLeft: 4 }} />
+                <Icon name={isExpanded ? 'chevronUp' : 'chevronDown'} size={14} className={f.cardChevron} />
               </div>
             </header>
             {isExpanded && (
@@ -158,7 +162,7 @@ function ListEditor({ module, editor, variant }: ListEditorProps) {
           </article>
         );
       })}
-      <button type="button" className={s.btn} style={{ alignSelf: 'flex-start', borderStyle: 'dashed', borderColor: 'var(--fg-3)', background: 'transparent', color: 'var(--fg-2)' }} onClick={addItem}>
+      <button type="button" className={`${s.btn} ${f.addBtn}`} onClick={addItem}>
         <Icon name="plus" size={14} />
         添加一条
       </button>
@@ -327,33 +331,33 @@ function SkillsEditor({ module, editor }: EditorProps & { module: Extract<Module
     set({ groups: data.groups.map((g) => (g.id === gid ? { ...g, ...patch } : g)) });
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+    <div className={f.stack14}>
       <SwitchRow title="显示熟练度等级" desc="开启后每项技能可设置 1 到 5 星；展示页默认不显示，用项目证明熟练度更可信" checked={data.showLevels} onChange={(showLevels) => set({ showLevels })} />
       {data.groups.map((g) => {
         const isEditing = editingGroup === g.id;
         return (
-          <div key={g.id} style={{ border: '1px solid var(--line)', borderRadius: 'var(--radius-md)', padding: '14px 16px', background: 'var(--bg-elev)', borderColor: isEditing ? 'var(--accent)' : undefined }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: isEditing ? 12 : 0, cursor: 'pointer' }} onClick={() => setEditingGroup(isEditing ? null : g.id)}>
+          <div key={g.id} className={`${f.card} ${isEditing && f.cardOpen}`}>
+            <div className={`${f.cardHead} ${isEditing && f.cardHeadOpen}`} onClick={() => setEditingGroup(isEditing ? null : g.id)}>
               <input
+                className={f.groupName}
                 value={g.name}
                 maxLength={30}
                 onClick={(e) => e.stopPropagation()}
                 onChange={(e) => updateGroup(g.id, { name: e.target.value })}
                 aria-label="分组名称"
-                style={{ border: '1px solid transparent', borderRadius: 4, padding: '2px 6px', marginLeft: -6, outline: 'none', font: 'inherit', fontWeight: 500, fontSize: 13, background: 'transparent', color: 'var(--fg)' }}
-                onFocus={(e) => (e.currentTarget.style.borderColor = 'var(--accent)')}
-                onBlur={(e) => (e.currentTarget.style.borderColor = 'transparent')}
               />
-              <span style={{ fontSize: 11, color: 'var(--fg-3)' }}>{g.skills.length} 项</span>
-              <div style={{ marginLeft: 'auto', display: 'flex', gap: 2 }} onClick={(e) => e.stopPropagation()}>
+              <span className={f.groupCount}>{g.skills.length} 项</span>
+              <div className={f.cardActions} onClick={(e) => e.stopPropagation()}>
                 <button type="button" className={`${s.iconBtn} ${s.iconBtnDanger}`} onClick={() => set({ groups: data.groups.filter((x) => x.id !== g.id) })} aria-label="删除分组"><Icon name="trash" size={14} /></button>
-                <Icon name={isEditing ? 'chevronUp' : 'chevronDown'} size={14} style={{ color: 'var(--fg-3)', marginLeft: 4 }} />
+                <button type="button" className={f.cardChevronBtn} onClick={() => setEditingGroup(isEditing ? null : g.id)} aria-expanded={isEditing} aria-label={isEditing ? '收起分组' : '展开分组'}>
+                  <Icon name={isEditing ? 'chevronUp' : 'chevronDown'} size={14} />
+                </button>
               </div>
             </div>
             {isEditing && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }} onClick={(e) => e.stopPropagation()}>
+              <div className={f.stack8} onClick={(e) => e.stopPropagation()}>
                 {g.skills.map((sk, i) => (
-                  <div key={i} style={{ display: 'grid', gridTemplateColumns: data.showLevels ? '140px minmax(0, 1fr) 110px auto' : '140px minmax(0, 1fr) auto', gap: 8, alignItems: 'center' }}>
+                  <div key={i} className={`${f.skillRow} ${data.showLevels && f.skillRowLevels}`}>
                     <input className={s.input} value={sk.name} maxLength={30} placeholder="技能名" onChange={(e) => updateGroup(g.id, { skills: g.skills.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) })} aria-label="技能名" />
                     <input className={s.input} value={sk.note} maxLength={60} placeholder="补充说明，如：Hooks / 并发特性" onChange={(e) => updateGroup(g.id, { skills: g.skills.map((x, j) => (j === i ? { ...x, note: e.target.value } : x)) })} aria-label="技能说明" />
                     {data.showLevels && (
@@ -365,7 +369,7 @@ function SkillsEditor({ module, editor }: EditorProps & { module: Extract<Module
                     <button type="button" className={`${s.iconBtn} ${s.iconBtnDanger}`} onClick={() => updateGroup(g.id, { skills: g.skills.filter((_, j) => j !== i) })} aria-label="删除技能"><Icon name="x" size={14} /></button>
                   </div>
                 ))}
-                <button type="button" className={s.btn} style={{ alignSelf: 'flex-start', borderStyle: 'dashed', borderColor: 'var(--fg-3)', background: 'transparent', color: 'var(--fg-2)' }} onClick={() => updateGroup(g.id, { skills: [...g.skills, { name: '', note: '', level: undefined }] })}>
+                <button type="button" className={`${s.btn} ${f.addBtn}`} onClick={() => updateGroup(g.id, { skills: [...g.skills, { name: '', note: '', level: undefined }] })}>
                   <Icon name="plus" size={14} />
                   添加技能
                 </button>
@@ -374,7 +378,7 @@ function SkillsEditor({ module, editor }: EditorProps & { module: Extract<Module
           </div>
         );
       })}
-      <button type="button" className={s.btn} style={{ alignSelf: 'flex-start', borderStyle: 'dashed', borderColor: 'var(--fg-3)', background: 'transparent', color: 'var(--fg-2)' }} onClick={addGroup}>
+      <button type="button" className={`${s.btn} ${f.addBtn}`} onClick={addGroup}>
         <Icon name="plus" size={14} />
         添加分组
       </button>

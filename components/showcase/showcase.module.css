@@ -127,44 +127,86 @@
 .reveal { opacity: 0; transform: translateY(24px); transition: opacity 700ms var(--ease-out), transform 700ms var(--ease-out); }
 .revealIn { opacity: 1; transform: translateY(0); }
 
-/* 项目卡片 */
-.projects { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; }
-.project {
-  position: relative; display: flex; flex-direction: column; min-height: 360px; padding: 28px; border: 1px solid var(--line); border-radius: 20px;
-  background: var(--bg-elev); overflow: hidden; isolation: isolate; text-decoration: none; color: inherit;
-  transition: border-color 300ms var(--ease-out), box-shadow 300ms var(--ease-out);
-  transform-style: preserve-3d; will-change: transform;
+/* 项目轮播：中间卡片最大最亮，两侧缩小变淡；切换时原中间卡片向左滑动并缩小 */
+.carousel { --w: min(600px, 72vw); --gap: 24px; position: relative; outline: none; }
+.carousel:focus-visible { outline: 2px solid var(--accent); outline-offset: 6px; border-radius: 12px; }
+.carouselViewport { overflow-x: clip; overflow-y: visible; padding: 4px 0 8px; -webkit-mask-image: linear-gradient(to right, transparent, #000 48px, #000 calc(100% - 48px), transparent); mask-image: linear-gradient(to right, transparent, #000 48px, #000 calc(100% - 48px), transparent); }
+/* 轨道先把自己的左缘放到"容器中心 - 半张卡"，再按当前索引整体左移 */
+.carouselTrack {
+  display: flex; gap: var(--gap); align-items: stretch;
+  margin-left: calc(50% - var(--w) / 2);
+  transform: translateX(calc(var(--i, 0) * (-1 * (var(--w) + var(--gap)))));
+  transition: transform 600ms var(--ease-out);
 }
-.project:hover { border-color: var(--line-strong); box-shadow: var(--shadow-lg); }
-.projectWide { grid-column: span 2; min-height: 0; display: grid; grid-template-rows: 220px auto; padding: 0; }
-.projectWide .cover { position: relative; inset: auto; border-radius: 0; }
-.projectWide .top { position: absolute; top: 20px; left: 24px; right: 24px; }
-.projectWide .name, .projectWide .desc, .projectWide .stack, .projectWide .link { margin-left: 28px; margin-right: 28px; }
-.projectWide .name { padding-top: 26px; }
-.projectWide .link { margin-bottom: 26px; }
-.cover {
-  position: absolute; inset: 0; z-index: -1; overflow: hidden;
-  transition: transform 800ms var(--ease-out);
+.card {
+  flex: 0 0 var(--w); width: var(--w); display: flex; flex-direction: column; position: relative; isolation: isolate;
+  background: var(--bg-elev); border: 1px solid var(--line); border-radius: 20px; padding: 28px;
+  color: inherit; text-align: left; cursor: pointer; min-height: 360px;
+  transform: scale(var(--k, 0.86)); opacity: var(--o, 0.6); transform-origin: center center;
+  transition: transform 600ms var(--ease-out), opacity 600ms var(--ease-out), border-color 300ms var(--ease-out), box-shadow 300ms var(--ease-out);
 }
+.cardActive { --k: 1; --o: 1; border-color: var(--line-strong); box-shadow: var(--shadow-lg); }
+.cardNear { --k: 0.86; --o: 0.62; }
+.cardFar { --k: 0.74; --o: 0.3; }
+.card:hover { border-color: var(--line-strong); }
+.card:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.cover { height: 150px; margin: -28px -28px 22px; border-radius: 20px 20px 0 0; overflow: hidden; background: var(--accent-soft); }
 .cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.coverFallback { width: 100%; height: 100%; background: var(--accent-soft); display: grid; place-items: center; }
-.coverFallback b { font-family: var(--display); font-size: 72px; color: var(--accent); opacity: 0.6; }
-.project:hover .cover { transform: scale(1.03); }
-.top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; position: relative; z-index: 1; }
-.year { font-family: var(--font-mono); font-size: 12px; color: var(--fg-2); background: var(--bg-elev); padding: 3px 9px; border-radius: 999px; }
-.role { font-size: 12px; color: var(--fg-2); border: 1px solid var(--line); padding: 3px 10px; border-radius: 999px; background: var(--bg-elev); }
-.name { font-family: var(--display); font-size: 26px; font-weight: 700; margin-top: auto; padding-top: 48px; line-height: 1.25; position: relative; }
-.desc { color: var(--fg-2); margin-top: 10px; font-size: 15px; max-width: 560px; }
-.cardSubprojects { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
-.cardSub { display: flex; gap: 8px; align-items: baseline; font-size: 13px; }
-.cardSubName { font-weight: 600; color: var(--fg); white-space: nowrap; }
-.cardSubName::after { content: "·"; margin-left: 8px; color: var(--fg-3); }
-.cardSubDesc { color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.stack { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; }
+.coverFallback { width: 100%; height: 100%; display: grid; place-items: center; }
+.coverFallback b { font-family: var(--display); font-size: 56px; color: var(--accent); opacity: 0.6; }
+.cardBody { display: flex; flex-direction: column; gap: 10px; flex: 1; }
+.cardTop { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.year { font-family: var(--font-mono); font-size: 12px; color: var(--fg-2); background: var(--bg-muted); padding: 3px 9px; border-radius: 999px; }
+.role { font-size: 12px; color: var(--fg-2); border: 1px solid var(--line); padding: 3px 10px; border-radius: 999px; }
+.name { font-family: var(--display); font-size: 26px; font-weight: 700; line-height: 1.25; }
+.desc { color: var(--fg-2); font-size: 15px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.cardSubs { display: flex; flex-wrap: wrap; gap: 6px; }
+.cardSubs span { font-size: 12px; color: var(--fg-2); padding: 3px 9px; border-radius: 6px; background: var(--bg); border: 1px solid var(--line); }
+.stack { display: flex; flex-wrap: wrap; gap: 6px; }
 .stack span { font-family: var(--font-mono); font-size: 11px; color: var(--accent); background: var(--bg-elev); border: 1px solid var(--line); padding: 3px 9px; border-radius: 4px; }
-.link { display: inline-flex; align-items: center; gap: 6px; margin-top: 18px; font-size: 13px; color: var(--fg-2); }
-.link svg { transition: transform 250ms var(--ease-out); }
-.project:hover .link svg { transform: translate(3px, -3px); }
+.cardCta { margin-top: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--fg-2); }
+.carouselFoot { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 16px; }
+.navBtn {
+  width: 34px; height: 34px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 50%;
+  background: var(--bg-elev); color: var(--fg-2); cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+.navBtn:hover { border-color: var(--fg); color: var(--fg); }
+.dots { display: flex; gap: 8px; }
+.dot {
+  width: 8px; height: 8px; padding: 0; border: 0; border-radius: 50%; background: var(--line-strong); cursor: pointer;
+  transition: transform var(--dur-base) var(--ease-out), background var(--dur-base) var(--ease-out);
+}
+.dotActive { background: var(--accent); transform: scaleX(2.4); border-radius: 4px; }
+.carouselCount { font-family: var(--font-mono); font-size: 12px; color: var(--fg-3); }
+
+/* 详情：在轮播原位展开，不跳页 */
+.detail {
+  position: relative; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  background: var(--bg-elev); border: 1px solid var(--line-strong); border-radius: 20px; overflow: hidden;
+  min-height: 360px; outline: none; box-shadow: var(--shadow-lg);
+  animation: detailIn 320ms var(--ease-out);
+}
+.detailNoCover { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+@keyframes detailIn { from { opacity: 0; transform: translateY(10px) scale(0.985); } }
+.detailCover { background: var(--accent-soft); min-height: 100%; }
+.detailCover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.detailBody { padding: 32px 36px 28px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.detailMeta { display: flex; gap: 8px; flex-wrap: wrap; }
+.detailName { font-family: var(--display); font-size: 32px; font-weight: 700; line-height: 1.2; margin: 0; }
+.detailDesc { font-size: 16px; color: var(--fg-2); margin: 0; }
+.detail ul { list-style: none; margin: 6px 0 0; padding: 0; }
+.detail li { position: relative; padding-left: 18px; color: var(--fg-2); font-size: 15px; margin-bottom: 4px; }
+.detail li::before { content: ""; position: absolute; left: 0; top: 11px; width: 6px; height: 1px; background: var(--accent); }
+.detailLinks { display: flex; flex-wrap: wrap; gap: 12px; }
+.detailLinks a { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; color: var(--accent); text-decoration: none; }
+.detailNav { display: flex; align-items: center; gap: 10px; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); }
+.detailHint { margin-left: auto; font-size: 12px; color: var(--fg-3); }
+.detailClose {
+  position: absolute; top: 14px; right: 14px; z-index: 1; width: 34px; height: 34px; display: grid; place-items: center;
+  border: 1px solid var(--line); border-radius: 50%; background: var(--bg-elev); color: var(--fg-2); cursor: pointer;
+}
+.detailClose:hover { border-color: var(--fg); color: var(--fg); }
 
 /* 时间轴 */
 .timeline { position: relative; padding-left: 36px; }
@@ -253,8 +295,10 @@
   .hero { grid-template-columns: minmax(0, 1fr); gap: 40px; min-height: auto; }
   .portrait { justify-self: start; width: min(100%, 280px); }
   .sectionHead { grid-template-columns: minmax(0, 1fr); gap: 8px; margin-bottom: 36px; }
-  .projects { grid-template-columns: minmax(0, 1fr); }
-  .projectWide { grid-column: auto; }
+  .carousel { --w: min(84vw, 560px); --gap: 16px; }
+  .detail { grid-template-columns: minmax(0, 1fr); }
+  .detailCover { min-height: 200px; max-height: 240px; }
+  .detailBody { padding: 22px 20px; }
   .row { grid-template-columns: minmax(0, 1fr); }
   .rowTime { text-align: left; }
   .portfolioGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -271,8 +315,11 @@
   .portraitCard { left: -20px; bottom: 16px; padding: 10px 14px; font-size: 12px; }
   .portraitCard b { font-size: 18px; }
   .section { padding: 64px 0; }
-  .project { padding: 22px; min-height: 320px; }
+  .card { padding: 20px; min-height: 320px; }
+  .cover { height: 120px; margin: -20px -20px 18px; border-radius: 20px 20px 0 0; }
   .name { font-size: 22px; }
+  .detailName { font-size: 26px; }
+  .detailHint { display: none; }
   .tlTime { margin-left: 0; width: 100%; }
   .portfolioGrid { grid-template-columns: minmax(0, 1fr); }
   .toolbar { top: 12px; right: 12px; }

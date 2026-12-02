@@ -86,10 +86,25 @@ Schema 用 Drizzle 定义，迁移到 PostgreSQL 只需换 driver 和 `drizzle.c
 
 新增主题：在 `globals.css` 加 `[data-theme="xxx"]` 块，在 `lib/resume/render.ts` 的 `THEMES` 加一项，`schema.ts` 的 `THEME_IDS` 加 id。
 
+约束：`--fg-3` 用于日期 / 帮助文字等小字，对 `--bg` 与 `--bg-elev` 的对比度都要 ≥ 4.5:1（WCAG AA）。
+
+## 展示页
+
+- 区块**按编辑器里的模块顺序**渲染，标题用模块自己的标题；隐藏或内容为空的模块不渲染。右侧 TOC 同步。
+- 项目经历是**横向轮播**：中间卡片最大，两侧缩小变淡；← → / 圆点 / 箭头切换，6s 自动轮播（悬停、聚焦、交互过后、`prefers-reduced-motion` 下不自动播）。点击中间卡片在原位展开详情（子模块、要点、链接），Esc / 点击外部 / 焦点离开面板即收起。
+- 经历与项目的「展示页精选」开关：开启的条目排在前面。
+- Hero 的「简历 PDF」指向 `/r/[slug]/print`。
+- 窄屏（≤1200px）预览、≤760px 模块导航改为顶栏按钮唤出的浮层；可点击的卡片头 / 导航项都是键盘可达的按钮。
+
+## 打印
+
+纸面内所有字号 / 间距写成 `calc(Npx * var(--s))`，预览 `--s: 1`（420px 宽），打印 `--s: 1.7`（A4 满宽，正文约 11pt）。改纸面样式时不要写死 px。
+
 ## 已知限制
 
 - 单用户模式，无登录。
 - 头像 / 封面 / 作品图用原生 `<img>` 加载任意外部 URL，未走 `next/image` 优化。
+- `next/font/google` 只内联 CSS，woff2 在运行时从 Google 拉；境内网络下中文字体会回落到系统字体（回退栈见 `globals.css`），要彻底解决需用 `next/font/local` 自托管子集。
 - 展示页对不存在的 slug 返回 HTTP 200 + 客户端 404 页（Next.js Cache Components 流式渲染的预期行为）。
 - A4 预览是连续长纸面（高度至少一页，内容多了随之变长），不模拟分页；分页由打印页按 `@page` 交给浏览器处理。
 - Turbopack 偶发缓存污染导致 CSS Modules 解析为 `undefined`，删 `.next` 重启即可。

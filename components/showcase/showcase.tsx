@@ -1,164 +1,83 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import s from './showcase.module.css';
 import { Icon } from '@/components/ui/icon';
 import { toBlocks, THEMES, type Block, type Entry } from '@/lib/resume/render';
-import type { Resume, ThemeId } from '@/lib/resume/schema';
+import type { ModuleType, Resume, ThemeId } from '@/lib/resume/schema';
 
 interface ShowcaseProps {
   resume: Resume;
 }
 
+/** 各模块在展示页上的英文小标签 */
+const SECTION_LABEL: Partial<Record<ModuleType, string>> = {
+  education: 'Education',
+  experience: 'Experience',
+  projects: 'Projects',
+  skills: 'Skills',
+  credentials: 'Credentials',
+  languages: 'Languages',
+  about: 'About',
+  portfolio: 'Portfolio',
+  custom: 'More',
+};
+
+type SectionBlock = Exclude<Block, { kind: 'basics' }>;
+
+const isSectionBlock = (b: Block): b is SectionBlock => b.kind !== 'basics';
+
+/** 条目被必填过滤掉后可能为空，空区块不渲染、不进 TOC */
+function hasContent(b: SectionBlock): boolean {
+  if (b.kind === 'about') return !!(b.body || b.traits.length > 0);
+  if (b.kind === 'skills') return b.groups.length > 0;
+  return b.entries.length > 0;
+}
+
+/** 「展示页精选」的条目排在前面（项目与经历共用同一语义） */
+function featuredFirst(entries: Entry[]): Entry[] {
+  const featured = entries.filter((e) => e.featured);
+  return featured.length > 0 && featured.length < entries.length ? [...featured, ...entries.filter((e) => !e.featured)] : entries;
+}
+
+function useReducedMotion(): boolean {
+  const [reduced, setReduced] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const update = () => setReduced(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, []);
+  return reduced;
+}
+
 export function Showcase({ resume }: ShowcaseProps) {
   const blocks = useMemo(() => toBlocks(resume.content), [resume.content]);
   const basics = blocks.find((b) => b.kind === 'basics');
-  const about = blocks.find((b) => b.kind === 'about');
-  const skills = blocks.find((b) => b.kind === 'skills');
-  const projects = blocks.find((b) => b.kind === 'entries' && b.moduleType === 'projects');
-  const experience = blocks.find((b) => b.kind === 'entries' && b.moduleType === 'experience');
-  const education = blocks.find((b) => b.kind === 'entries' && b.moduleType === 'education');
-  const credentials = blocks.find((b) => b.kind === 'entries' && b.moduleType === 'credentials');
-  const languages = blocks.find((b) => b.kind === 'entries' && b.moduleType === 'languages');
-  const portfolio = blocks.find((b) => b.kind === 'entries' && b.moduleType === 'portfolio');
-  const customs = blocks.filter((b) => b.kind === 'entries' && b.moduleType === 'custom');
+  // 除 basics 外按编辑器里的模块顺序渲染，标题用模块自己的标题
+  const sections = blocks.filter(isSectionBlock).filter(hasContent);
+  const projects = sections.find((b) => b.kind === 'entries' && b.moduleType === 'projects');
+  const printUrl = `/r/${resume.slug}/print`;
 
   const [theme, setTheme] = useState<ThemeId>(resume.theme);
-
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
 
-  const featuredProjects = projects?.kind === 'entries' ? projects.entries.filter((e) => e.featured) : [];
-  const otherProjects = projects?.kind === 'entries' ? projects.entries.filter((e) => !e.featured) : [];
-  const allProjects = [...featuredProjects, ...otherProjects];
-
-  const featuredExperience = experience?.kind === 'entries' ? experience.entries : [];
-
-  const hasAbout = about?.kind === 'about' && !!(about.body || about.traits.length > 0);
-  // 条目可能因必填未填被 toBlocks 过滤掉，所以要看到条目而不是只看到 Block
-  const hasBackground =
-    [education, credentials, languages].some((b) => b?.kind === 'entries' && b.entries.length > 0) ||
-    customs.some((c) => c.kind === 'entries' && c.entries.length > 0);
-
-  // 与下方 JSX 的区块顺序一致，供 TOC 使用
-  const sectionIds = [
-    allProjects.length && 'projects',
-    featuredExperience.length && 'experience',
-    skills?.kind === 'skills' && skills.groups.length > 0 && 'skills',
-    hasBackground && 'background',
-    hasAbout && 'about',
-    portfolio?.kind === 'entries' && portfolio.entries.length > 0 && 'portfolio',
-    'contact',
-  ].filter(Boolean) as string[];
-
   return (
     <div className={s.page}>
-      <div className={s.progress} ref={(el) => { if (el) (window as unknown as { __progress?: HTMLElement }).__progress = el; }} aria-hidden="true" />
-      <Toolbar theme={theme} onTheme={setTheme} printUrl={`/r/${resume.slug}/print`} />
-      <Toc ids={sectionIds} />
+      <ProgressBar />
+      <Toolbar theme={theme} onTheme={setTheme} printUrl={printUrl} />
+      <Toc items={sections.map((b) => ({ id: b.moduleId, label: b.title }))} />
       <Animations />
-
       <div className={s.wrap}>
-        {basics?.kind === 'basics' && <Hero basics={basics} />}
+        {basics?.kind === 'basics' && <Hero basics={basics} printUrl={printUrl} projectsId={projects?.moduleId} />}
         <main>
-          {allProjects.length > 0 && projects?.kind === 'entries' && (
-            <Section id="projects" label="Projects" title="精选项目">
-              <div className={s.projects}>
-                {allProjects.map((p, i) => <ProjectCard key={p.id} entry={p} wide={i === 0 && allProjects.length > 1} />)}
-              </div>
-            </Section>
-          )}
-
-          {featuredExperience.length > 0 && experience?.kind === 'entries' && (
-            <Section id="experience" label="Experience" title="工作与实习">
-              <Timeline entries={featuredExperience} />
-            </Section>
-          )}
-
-          {skills?.kind === 'skills' && skills.groups.length > 0 && (
-            <Section id="skills" label="Skills" title="技能矩阵">
-              <div className={s.skills}>
-                {skills.groups.map((g) => (
-                  <Reveal key={g.id} className={s.skillGroup} stagger>
-                    <h3>{g.name}</h3>
-                    <ul>
-                      {g.skills.map((sk, i) => (
-                        <li key={i} style={{ '--i': i } as React.CSSProperties}>
-                          <b>{sk.name}</b>
-                          {sk.note && <i>{sk.note}</i>}
-                          {skills.showLevels && sk.level && <i> {'★'.repeat(sk.level)}</i>}
-                        </li>
-                      ))}
-                    </ul>
-                  </Reveal>
-                ))}
-              </div>
-            </Section>
-          )}
-
-          {hasBackground && (
-            <Section id="background" label="Background" title="教育与其他">
-              {education?.kind === 'entries' && education.entries.length > 0 && (
-                <SubHeading>{education.title}</SubHeading>
-              )}
-              {education?.kind === 'entries' && (
-                <div className={s.rows}>
-                  {education.entries.map((e) => <Row key={e.id} entry={e} />)}
-                </div>
-              )}
-              {credentials?.kind === 'entries' && credentials.entries.length > 0 && (
-                <>
-                  <SubHeading>{credentials.title}</SubHeading>
-                  <div className={s.rows}>
-                    {credentials.entries.map((e) => <Row key={e.id} entry={e} />)}
-                  </div>
-                </>
-              )}
-              {languages?.kind === 'entries' && languages.entries.length > 0 && (
-                <>
-                  <SubHeading>{languages.title}</SubHeading>
-                  <div className={s.rows}>
-                    {languages.entries.map((e) => <Row key={e.id} entry={e} />)}
-                  </div>
-                </>
-              )}
-              {customs.map((c) => c.kind === 'entries' && (
-                <div key={c.moduleId}>
-                  <SubHeading>{c.title}</SubHeading>
-                  <div className={s.rows}>
-                    {c.entries.map((e) => <Row key={e.id} entry={e} />)}
-                  </div>
-                </div>
-              ))}
-            </Section>
-          )}
-
-          {hasAbout && about?.kind === 'about' && (
-            <Section id="about" label="About" title={about.title}>
-              {about.body && <p className={s.aboutBody}>{about.body}</p>}
-              {about.traits.length > 0 && (
-                <div className={s.aboutTraits}>
-                  {about.traits.map((t, i) => <span key={i}>{t}</span>)}
-                </div>
-              )}
-            </Section>
-          )}
-
-          {portfolio?.kind === 'entries' && portfolio.entries.length > 0 && (
-            <Section id="portfolio" label="Portfolio" title={portfolio.title}>
-              <div className={s.portfolioGrid}>
-                {portfolio.entries.map((p) => (
-                  <a key={p.id} className={s.portfolioItem} href={p.links?.[0]?.url || '#'} target="_blank" rel="noopener noreferrer">
-                    {p.coverUrl ? <img src={p.coverUrl} alt={p.primary} loading="lazy" /> : <div className={s.coverFallback}><b>{p.primary.slice(0, 2)}</b></div>}
-                    <span className={s.portfolioLabel}>{p.primary}</span>
-                  </a>
-                ))}
-              </div>
-            </Section>
-          )}
+          {sections.map((b) => (
+            <SectionView key={b.moduleId} block={b} />
+          ))}
         </main>
-
         {basics?.kind === 'basics' && <Footer basics={basics} />}
       </div>
     </div>
@@ -189,13 +108,12 @@ function Toolbar({ theme, onTheme, printUrl }: { theme: ThemeId; onTheme: (t: Th
   );
 }
 
-function Toc({ ids }: { ids: string[] }) {
-  const labels: Record<string, string> = { projects: '项目', experience: '经历', skills: '技能', background: '背景', portfolio: '作品', about: '关于', contact: '联系' };
+function Toc({ items }: { items: { id: string; label: string }[] }) {
   return (
     <nav className={s.toc} aria-label="章节导航">
-      {ids.map((id) => (
-        <a key={id} href={`#${id}`} data-toc={id}>
-          <span>{labels[id] ?? id}</span>
+      {items.map((it) => (
+        <a key={it.id} href={`#${it.id}`} data-toc={it.id}>
+          <span>{it.label}</span>
           <i />
         </a>
       ))}
@@ -203,8 +121,29 @@ function Toc({ ids }: { ids: string[] }) {
   );
 }
 
+/* ---------- 阅读进度 ---------- */
+function ProgressBar() {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const onScroll = () => {
+      const h = document.documentElement;
+      if (ref.current) ref.current.style.transform = `scaleX(${h.scrollTop / Math.max(1, h.scrollHeight - h.clientHeight)})`;
+    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+  return <div ref={ref} className={s.progress} aria-hidden="true" />;
+}
+
 /* ---------- Hero ---------- */
-function Hero({ basics }: { basics: Extract<Block, { kind: 'basics' }> }) {
+interface HeroProps {
+  basics: Extract<Block, { kind: 'basics' }>;
+  printUrl: string;
+  projectsId?: string;
+}
+
+function Hero({ basics, printUrl, projectsId }: HeroProps) {
   const chars = Array.from(basics.name);
   const titles = basics.headlines.length > 0 ? basics.headlines : [basics.headline].filter(Boolean);
   return (
@@ -227,9 +166,9 @@ function Hero({ basics }: { basics: Extract<Block, { kind: 'basics' }> }) {
         </p>
         {basics.summary && <p className={s.heroSummary}>{basics.summary}</p>}
         <div className={s.heroActions}>
-          <a className={`${s.btn} ${s.btnPrimary}`} href="#projects">看项目</a>
+          {projectsId && <a className={`${s.btn} ${s.btnPrimary}`} href={`#${projectsId}`}>看项目</a>}
           {basics.email && <a className={s.btn} href={`mailto:${basics.email}`}>联系我</a>}
-          <a className={s.btn} href="#contact">
+          <a className={s.btn} href={printUrl} target="_blank" rel="noopener noreferrer">
             <Icon name="download" size={16} />
             简历 PDF
           </a>
@@ -275,7 +214,69 @@ function Typewriter({ items }: { items: string[] }) {
   return <>{text}</>;
 }
 
-/* ---------- 区块外壳 ---------- */
+/* ---------- 区块外壳：标题跟随模块标题，顺序跟随编辑器 ---------- */
+function SectionView({ block }: { block: SectionBlock }) {
+  const label = SECTION_LABEL[block.moduleType] ?? 'More';
+  let body: ReactNode = null;
+  if (block.kind === 'about') {
+    body = (
+      <>
+        {block.body && <p className={s.aboutBody}>{block.body}</p>}
+        {block.traits.length > 0 && (
+          <div className={s.aboutTraits}>
+            {block.traits.map((t, i) => <span key={i}>{t}</span>)}
+          </div>
+        )}
+      </>
+    );
+  } else if (block.kind === 'skills') {
+    body = (
+      <div className={s.skills}>
+        {block.groups.map((g) => (
+          <StaggerGroup key={g.id} className={s.skillGroup}>
+            <h3>{g.name}</h3>
+            <ul>
+              {g.skills.map((sk, i) => (
+                <li key={i} style={{ '--i': i } as CSSProperties}>
+                  <b>{sk.name}</b>
+                  {sk.note && <i>{sk.note}</i>}
+                  {block.showLevels && sk.level && <i> {'★'.repeat(sk.level)}</i>}
+                </li>
+              ))}
+            </ul>
+          </StaggerGroup>
+        ))}
+      </div>
+    );
+  } else if (block.moduleType === 'projects') {
+    body = <ProjectCarousel title={block.title} entries={featuredFirst(block.entries)} />;
+  } else if (block.moduleType === 'experience') {
+    body = <Timeline entries={featuredFirst(block.entries)} />;
+  } else if (block.moduleType === 'portfolio') {
+    body = (
+      <div className={s.portfolioGrid}>
+        {block.entries.map((p) => (
+          <a key={p.id} className={s.portfolioItem} href={p.links?.[0]?.url || '#'} target="_blank" rel="noopener noreferrer">
+            {p.coverUrl ? <img src={p.coverUrl} alt={p.primary} loading="lazy" /> : <div className={s.coverFallback}><b>{p.primary.slice(0, 2)}</b></div>}
+            <span className={s.portfolioLabel}>{p.primary}</span>
+          </a>
+        ))}
+      </div>
+    );
+  } else {
+    body = (
+      <div className={s.rows}>
+        {block.entries.map((e) => <Row key={e.id} entry={e} />)}
+      </div>
+    );
+  }
+  return (
+    <Section id={block.moduleId} label={label} title={block.title}>
+      {body}
+    </Section>
+  );
+}
+
 function Section({ id, label, title, children }: { id: string; label: string; title: string; children: ReactNode }) {
   return (
     <section className={s.section} id={id}>
@@ -290,11 +291,8 @@ function Section({ id, label, title, children }: { id: string; label: string; ti
   );
 }
 
-function SubHeading({ children }: { children: ReactNode }) {
-  return <h3 className={s.sectionTitle} style={{ fontSize: 20, marginBottom: 8, marginTop: 24 }}>{children}</h3>;
-}
-
-function Reveal({ children, className, stagger, style }: { children: ReactNode; className?: string; stagger?: boolean; style?: React.CSSProperties }) {
+/** 进入视口后给子元素加 .in（技能项的逐个浮现） */
+function StaggerGroup({ children, className }: { children: ReactNode; className: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const [inView, setInView] = useState(false);
   useEffect(() => {
@@ -305,84 +303,267 @@ function Reveal({ children, className, stagger, style }: { children: ReactNode; 
     return () => io.disconnect();
   }, []);
   return (
-    <div ref={ref} className={`${className ?? ''} ${stagger ? s.skillGroup : s.reveal} ${inView ? (stagger ? s.in : s.revealIn) : ''}`} style={style}>
+    <div ref={ref} className={`${className} ${inView ? s.in : ''}`}>
       {children}
     </div>
   );
 }
 
-/* ---------- 项目卡片 ---------- */
-function ProjectCard({ entry, wide }: { entry: Entry; wide: boolean }) {
-  const ref = useRef<HTMLElement>(null);
+/* ============================================================
+   项目轮播
+   - 中间卡片最大最亮，两侧缩小变淡；切换时原中间卡片向左滑动并缩小
+   - 点击中间卡片原位展开详情（不跳页）；Esc / 点击外部 / 焦点离开面板 → 回到轮播
+   - 自动轮播只在用户未交互、未悬停 / 聚焦、区块在视口内、未开减弱动效时进行
+   ============================================================ */
+const AUTOPLAY_MS = 6000;
+
+function ProjectCarousel({ title, entries }: { title: string; entries: Entry[] }) {
+  const [active, setActive] = useState(0);
+  const [detail, setDetail] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [inView, setInView] = useState(true);
+  const interacted = useRef(false);
+  const restoreFocus = useRef(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const detailRef = useRef<HTMLDivElement>(null);
+  const reduced = useReducedMotion();
+  const current = entries[active] ?? entries[0];
+
+  const go = (delta: number) => {
+    interacted.current = true;
+    setActive((i) => (i + delta + entries.length) % entries.length);
+  };
+  const openDetail = () => {
+    interacted.current = true;
+    setDetail(true);
+  };
+  const closeDetail = () => {
+    restoreFocus.current = true;
+    setDetail(false);
+  };
+
+  // 关闭详情后把焦点还给当前卡片，键盘用户可以从这里继续
   useEffect(() => {
-    const el = ref.current;
-    if (!el || window.matchMedia?.('(pointer: coarse)').matches) return;
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-    let raf = 0;
-    const onMove = (e: MouseEvent) => {
-      const r = el.getBoundingClientRect();
-      const x = (e.clientX - r.left) / r.width - 0.5;
-      const y = (e.clientY - r.top) / r.height - 0.5;
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => {
-        el.style.transform = `perspective(1200px) rotateX(${(-y * 3).toFixed(2)}deg) rotateY(${(x * 3).toFixed(2)}deg) translateY(-2px)`;
-      });
-    };
-    const onLeave = () => {
-      cancelAnimationFrame(raf);
-      el.style.transform = '';
-    };
-    el.addEventListener('mousemove', onMove);
-    el.addEventListener('mouseleave', onLeave);
-    return () => {
-      cancelAnimationFrame(raf);
-      el.removeEventListener('mousemove', onMove);
-      el.removeEventListener('mouseleave', onLeave);
-    };
+    if (detail || !restoreFocus.current) return;
+    restoreFocus.current = false;
+    rootRef.current?.querySelector<HTMLElement>(`[data-card="${active}"]`)?.focus();
+  }, [detail, active]);
+
+  useEffect(() => {
+    if (reduced || detail || paused || !inView || entries.length < 2) return;
+    const timer = setInterval(() => {
+      if (interacted.current) {
+        clearInterval(timer);
+        return;
+      }
+      setActive((i) => (i + 1) % entries.length);
+    }, AUTOPLAY_MS);
+    return () => clearInterval(timer);
+  }, [reduced, detail, paused, inView, entries.length]);
+
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([e]) => setInView(e.isIntersecting), { threshold: 0.2 });
+    io.observe(el);
+    return () => io.disconnect();
   }, []);
 
-  const href = entry.links?.[0]?.url;
-  const Tag = href ? 'a' : 'article';
+  // 展开详情：聚焦面板；点击面板外关闭
+  useEffect(() => {
+    if (!detail) return;
+    detailRef.current?.focus();
+    const onDoc = (e: MouseEvent) => {
+      if (detailRef.current && !detailRef.current.contains(e.target as Node)) closeDetail();
+    };
+    document.addEventListener('mousedown', onDoc);
+    return () => document.removeEventListener('mousedown', onDoc);
+  }, [detail]);
+
+  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      go(-1);
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      go(1);
+    } else if (e.key === 'Escape' && detail) {
+      e.preventDefault();
+      closeDetail();
+    }
+  };
+
+  if (entries.length === 0) return null;
+
   return (
-    <Tag
-      // @ts-expect-error polymorphic tag
-      ref={ref}
-      className={`${s.project} ${wide ? s.projectWide : ''} ${s.reveal}`}
-      href={href}
-      target={href ? '_blank' : undefined}
-      rel={href ? 'noopener noreferrer' : undefined}
+    <div
+      ref={rootRef}
+      className={s.carousel}
+      tabIndex={0}
+      role="region"
+      aria-roledescription="轮播"
+      aria-label={title}
+      onKeyDown={onKey}
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={(e) => {
+        const next = e.relatedTarget as Node | null;
+        if (!next || !e.currentTarget.contains(next)) setPaused(false);
+      }}
     >
-      <div className={s.cover}>
-        {entry.coverUrl ? <img src={entry.coverUrl} alt="" loading="lazy" /> : <div className={s.coverFallback}><b>{entry.primary.slice(0, 2)}</b></div>}
-      </div>
-      <div className={s.top}>
-        {entry.period && <span className={s.year}>{entry.period}</span>}
-        {entry.secondary && <span className={s.role}>{entry.secondary}</span>}
-      </div>
-      <h3 className={s.name}>{entry.primary}</h3>
-      {entry.summary && <p className={s.desc}>{entry.summary}</p>}
-      {entry.subprojects && entry.subprojects.length > 0 && (
-        <div className={s.cardSubprojects}>
-          {entry.subprojects.map((sp) => (
-            <div key={sp.id} className={s.cardSub}>
-              <span className={s.cardSubName}>{sp.name}</span>
-              {sp.bullets[0] && <span className={s.cardSubDesc}>{sp.bullets[0]}</span>}
+      {detail ? (
+        <div
+          ref={detailRef}
+          className={`${s.detail} ${current.coverUrl ? '' : s.detailNoCover}`}
+          tabIndex={-1}
+          role="dialog"
+          aria-label={`${current.primary} 详情`}
+          onBlur={(e) => {
+            // 焦点离开面板才收起；点面板内的文字 relatedTarget 为 null，不算离开
+            const next = e.relatedTarget as Node | null;
+            if (next && !e.currentTarget.contains(next)) closeDetail();
+          }}
+        >
+          <button type="button" className={s.detailClose} onClick={closeDetail} aria-label="收起详情">
+            <Icon name="x" size={16} />
+          </button>
+          {current.coverUrl && (
+            <div className={s.detailCover}>
+              <img src={current.coverUrl} alt="" />
             </div>
-          ))}
+          )}
+          <div className={s.detailBody}>
+            <div className={s.detailMeta}>
+              {current.period && <span className={s.year}>{current.period}</span>}
+              {current.secondary && <span className={s.role}>{current.secondary}</span>}
+            </div>
+            <h3 className={s.detailName}>{current.primary}</h3>
+            {current.summary && <p className={s.detailDesc}>{current.summary}</p>}
+            {current.subprojects && current.subprojects.length > 0 && (
+              <div className={s.subprojects}>
+                {current.subprojects.map((sp) => (
+                  <div key={sp.id} className={s.subproject}>
+                    <div className={s.subHead}>
+                      <span className={s.subName}>{sp.name}</span>
+                      {sp.role && <span className={s.subRole}>{sp.role}</span>}
+                      {sp.links.map((l, i) => (
+                        <a key={i} className={s.subLink} href={l.url} target="_blank" rel="noopener noreferrer">
+                          {l.label || l.url.replace(/^https?:\/\//, '')}
+                          <Icon name="external" size={12} />
+                        </a>
+                      ))}
+                    </div>
+                    {sp.tags.length > 0 && (
+                      <div className={s.tlTags}>
+                        {sp.tags.map((t, i) => <span key={i}>{t}</span>)}
+                      </div>
+                    )}
+                    {sp.bullets.length > 0 && (
+                      <ul>
+                        {sp.bullets.map((b, i) => <li key={i}>{b}</li>)}
+                      </ul>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+            {current.tags.length > 0 && (
+              <div className={s.stack}>
+                {current.tags.map((t, i) => <span key={i}>{t}</span>)}
+              </div>
+            )}
+            {current.links && current.links.length > 0 && (
+              <div className={s.detailLinks}>
+                {current.links.map((l, i) => (
+                  <a key={i} href={l.url} target="_blank" rel="noopener noreferrer">
+                    {l.label || l.url.replace(/^https?:\/\//, '')}
+                    <Icon name="external" size={12} />
+                  </a>
+                ))}
+              </div>
+            )}
+            <div className={s.detailNav}>
+              <button type="button" className={s.navBtn} onClick={() => go(-1)} aria-label="上一个项目">
+                <Icon name="chevronUp" size={16} style={{ transform: 'rotate(-90deg)' }} />
+              </button>
+              <span className={s.carouselCount}>{active + 1} / {entries.length}</span>
+              <button type="button" className={s.navBtn} onClick={() => go(1)} aria-label="下一个项目">
+                <Icon name="chevronDown" size={16} style={{ transform: 'rotate(-90deg)' }} />
+              </button>
+              <span className={s.detailHint}>Esc 或点击外部收起</span>
+            </div>
+          </div>
         </div>
+      ) : (
+        <>
+          <div className={s.carouselViewport}>
+            <div className={s.carouselTrack} style={{ '--i': active } as CSSProperties}>
+              {entries.map((p, i) => {
+                const d = Math.abs(i - active);
+                const cls = [s.card, d === 0 && s.cardActive, d === 1 && s.cardNear, d >= 2 && s.cardFar].filter(Boolean).join(' ');
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    data-card={i}
+                    className={cls}
+                    onClick={() => (i === active ? openDetail() : setActive(i))}
+                    aria-current={i === active ? 'true' : undefined}
+                    aria-label={`${i === active ? '查看详情：' : ''}${p.primary}`}
+                  >
+                    <div className={s.cover}>
+                      {p.coverUrl ? <img src={p.coverUrl} alt="" loading="lazy" /> : <div className={s.coverFallback}><b>{p.primary.slice(0, 2)}</b></div>}
+                    </div>
+                    <div className={s.cardBody}>
+                      <div className={s.cardTop}>
+                        {p.period && <span className={s.year}>{p.period}</span>}
+                        {p.secondary && <span className={s.role}>{p.secondary}</span>}
+                      </div>
+                      <span className={s.name}>{p.primary}</span>
+                      {p.summary && <span className={s.desc}>{p.summary}</span>}
+                      {p.subprojects && p.subprojects.length > 0 && (
+                        <span className={s.cardSubs}>
+                          {p.subprojects.map((sp) => <span key={sp.id}>{sp.name}</span>)}
+                        </span>
+                      )}
+                      {p.tags.length > 0 && (
+                        <span className={s.stack}>
+                          {p.tags.slice(0, 6).map((t, k) => <span key={k}>{t}</span>)}
+                        </span>
+                      )}
+                      {i === active && (
+                        <span className={s.cardCta}>点击查看详情<Icon name="chevronDown" size={14} /></span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <div className={s.carouselFoot}>
+            <button type="button" className={s.navBtn} onClick={() => go(-1)} aria-label="上一个项目">
+              <Icon name="chevronUp" size={16} style={{ transform: 'rotate(-90deg)' }} />
+            </button>
+            <div className={s.dots}>
+              {entries.map((p, i) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  aria-label={`第 ${i + 1} 个：${p.primary}`}
+                  aria-current={i === active ? 'true' : undefined}
+                  className={`${s.dot} ${i === active ? s.dotActive : ''}`}
+                  onClick={() => { interacted.current = true; setActive(i); }}
+                />
+              ))}
+            </div>
+            <button type="button" className={s.navBtn} onClick={() => go(1)} aria-label="下一个项目">
+              <Icon name="chevronDown" size={16} style={{ transform: 'rotate(-90deg)' }} />
+            </button>
+          </div>
+        </>
       )}
-      {entry.tags.length > 0 && (
-        <div className={s.stack}>
-          {entry.tags.map((t, i) => <span key={i}>{t}</span>)}
-        </div>
-      )}
-      {href && (
-        <span className={s.link}>
-          {entry.links![0].label || href.replace(/^https?:\/\//, '')}
-          <Icon name="external" size={14} />
-        </span>
-      )}
-    </Tag>
+    </div>
   );
 }
 
@@ -405,7 +586,11 @@ function Timeline({ entries }: { entries: Entry[] }) {
       wrap.querySelectorAll<HTMLElement>('[data-entry]').forEach((el) => {
         if (el.getBoundingClientRect().top < vh * 0.55) next.add(el.dataset.entry!);
       });
-      setLit(next);
+      // 每帧滚动都会进来，集合没变就不要触发重渲染
+      setLit((prev) => {
+        if (prev.size === next.size && [...next].every((x) => prev.has(x))) return prev;
+        return next;
+      });
     };
     const onScroll = () => {
       cancelAnimationFrame(raf);
@@ -476,7 +661,7 @@ function Timeline({ entries }: { entries: Entry[] }) {
   );
 }
 
-/* ---------- 紧凑行 ---------- */
+/* ---------- 紧凑行（教育 / 证书 / 语言 / 自定义） ---------- */
 function Row({ entry }: { entry: Entry }) {
   return (
     <div className={`${s.row} ${s.reveal}`}>
@@ -528,22 +713,9 @@ function Footer({ basics }: { basics: Extract<Block, { kind: 'basics' }> }) {
   );
 }
 
-/* ---------- 全局动效：进度条 + TOC 高亮 + reveal ---------- */
+/* ---------- 全局动效：TOC 高亮 + 区块 reveal ---------- */
 function Animations() {
   useEffect(() => {
-    const progress = (window as unknown as { __progress?: HTMLElement }).__progress;
-    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-
-    const onScroll = () => {
-      if (progress) {
-        const h = document.documentElement;
-        progress.style.transform = `scaleX(${h.scrollTop / (h.scrollHeight - h.clientHeight)})`;
-      }
-    };
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-
-    // reveal
     const reveals = Array.from(document.querySelectorAll<HTMLElement>(`.${s.reveal}`));
     const io = new IntersectionObserver((entries) => {
       entries.forEach((e) => {
@@ -555,7 +727,6 @@ function Animations() {
     }, { threshold: 0.12, rootMargin: '0px 0px -6% 0px' });
     reveals.forEach((el) => io.observe(el));
 
-    // toc
     const tocLinks = Array.from(document.querySelectorAll<HTMLAnchorElement>(`.${s.toc} a`));
     const secIo = new IntersectionObserver((entries) => {
       entries.forEach((e) => {
@@ -564,9 +735,7 @@ function Animations() {
     }, { rootMargin: '-40% 0px -55% 0px' });
     document.querySelectorAll<HTMLElement>('section[id]').forEach((sec) => secIo.observe(sec));
 
-    void reduced;
     return () => {
-      window.removeEventListener('scroll', onScroll);
       io.disconnect();
       secIo.disconnect();
     };

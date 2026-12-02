@@ -1,18 +1,20 @@
 /* A4 纸面预览 */
 
 /**
- * aspect-ratio 给出"至少一页 A4"的高度；overflow 保持 visible，
- * 内容超过一页时纸面随之变高（而不是裁掉），分页交给打印页的 @page。
+ * --s 是纸面的缩放系数：预览 1（420px 宽、10px 基准字号），打印 1.7（A4 满宽、正文约 11pt）。
+ * 纸面内所有字号 / 间距都写成 calc(Npx * var(--s))，不要写死，否则打印时只有容器字号变大、内容不变。
+ * aspect-ratio 给出"至少一页 A4"的高度；overflow 保持 visible，内容超过一页时纸面随之变高。
  */
 .sheetWrap {
+  --s: 1;
   width: 100%;
   max-width: 420px;
   margin: 0 auto;
   background: var(--sheet-bg);
   color: var(--sheet-fg);
   box-shadow: var(--shadow-lg);
-  padding: 32px 30px;
-  font-size: 10px;
+  padding: calc(32px * var(--s)) calc(30px * var(--s));
+  font-size: calc(10px * var(--s));
   line-height: 1.5;
   aspect-ratio: 210 / 297;
   position: relative;
@@ -28,7 +30,7 @@
 }
 
 .section {
-  padding: 7px 0;
+  padding: calc(7px * var(--s)) 0;
   border-bottom: 1px solid color-mix(in oklch, var(--sheet-fg) 10%, transparent);
   transition: background-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
   scroll-margin-top: 12px;
@@ -36,31 +38,31 @@
 .section:last-child { border-bottom: 0; }
 .sectionFocus {
   background: var(--accent-soft);
-  box-shadow: 0 0 0 6px var(--accent-soft);
+  box-shadow: 0 0 0 calc(6px * var(--s)) var(--accent-soft);
   border-radius: 3px;
 }
 
 .sectionTitle {
   font-family: var(--display);
-  font-size: 10px;
+  font-size: calc(10px * var(--s));
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--accent);
-  margin-bottom: 5px;
+  margin-bottom: calc(5px * var(--s));
 }
 
 .header {
   display: grid;
-  grid-template-columns: 46px minmax(0, 1fr);
-  gap: 10px;
+  grid-template-columns: calc(46px * var(--s)) minmax(0, 1fr);
+  gap: calc(10px * var(--s));
   align-items: start;
-  padding-bottom: 10px;
+  padding-bottom: calc(10px * var(--s));
   border-bottom: 2px solid var(--sheet-fg);
 }
 .avatar {
-  width: 46px;
-  height: 46px;
+  width: calc(46px * var(--s));
+  height: calc(46px * var(--s));
   border-radius: 50%;
   background: var(--accent-soft);
   display: grid;
@@ -68,46 +70,46 @@
   font-family: var(--display);
   font-weight: 700;
   color: var(--accent);
-  font-size: 15px;
+  font-size: calc(15px * var(--s));
   overflow: hidden;
 }
 .avatar img { width: 100%; height: 100%; object-fit: cover; }
-.name { font-family: var(--display); font-size: 16px; font-weight: 700; line-height: 1.2; }
-.headline { font-size: 10px; color: color-mix(in oklch, var(--sheet-fg) 70%, transparent); margin-top: 1px; }
-.contact { display: flex; flex-wrap: wrap; gap: 3px 10px; margin-top: 4px; font-size: 8.5px; color: color-mix(in oklch, var(--sheet-fg) 70%, transparent); }
+.name { font-family: var(--display); font-size: calc(16px * var(--s)); font-weight: 700; line-height: 1.2; }
+.headline { font-size: calc(10px * var(--s)); color: color-mix(in oklch, var(--sheet-fg) 70%, transparent); margin-top: calc(1px * var(--s)); }
+.contact { display: flex; flex-wrap: wrap; gap: calc(3px * var(--s)) calc(10px * var(--s)); margin-top: calc(4px * var(--s)); font-size: calc(8.5px * var(--s)); color: color-mix(in oklch, var(--sheet-fg) 70%, transparent); }
 .contact a { color: inherit; text-decoration: none; }
-.summary { font-size: 9px; color: color-mix(in oklch, var(--sheet-fg) 70%, transparent); margin-top: 6px; line-height: 1.55; }
+.summary { font-size: calc(9px * var(--s)); color: color-mix(in oklch, var(--sheet-fg) 70%, transparent); margin-top: calc(6px * var(--s)); line-height: 1.55; }
 
-.entry { margin-bottom: 6px; }
+.entry { margin-bottom: calc(6px * var(--s)); }
 .entry:last-child { margin-bottom: 0; }
-.line1 { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; font-size: 9.5px; }
-.line1 time { font-weight: 400; color: color-mix(in oklch, var(--sheet-fg) 55%, transparent); font-family: var(--font-mono); font-size: 8px; white-space: nowrap; }
-.line2 { display: flex; justify-content: space-between; gap: 8px; color: color-mix(in oklch, var(--sheet-fg) 70%, transparent); font-size: 8.8px; }
-.tags { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 2px; }
-.tags i { font-style: normal; font-size: 7.5px; color: var(--accent); background: var(--accent-soft); padding: 1px 5px; border-radius: 2px; }
-.bullets { list-style: none; margin-top: 3px; }
-.bullets li { position: relative; padding-left: 9px; font-size: 8.8px; color: color-mix(in oklch, var(--sheet-fg) 85%, transparent); }
-.bullets li::before { content: ""; position: absolute; left: 0; top: 6px; width: 3px; height: 3px; border-radius: 50%; background: var(--accent); }
+.line1 { display: flex; justify-content: space-between; gap: calc(8px * var(--s)); font-weight: 600; font-size: calc(9.5px * var(--s)); }
+.line1 time { font-weight: 400; color: color-mix(in oklch, var(--sheet-fg) 55%, transparent); font-family: var(--font-mono); font-size: calc(8px * var(--s)); white-space: nowrap; }
+.line2 { display: flex; justify-content: space-between; gap: calc(8px * var(--s)); color: color-mix(in oklch, var(--sheet-fg) 70%, transparent); font-size: calc(8.8px * var(--s)); }
+.tags { display: flex; flex-wrap: wrap; gap: calc(3px * var(--s)); margin-top: calc(2px * var(--s)); }
+.tags i { font-style: normal; font-size: calc(7.5px * var(--s)); color: var(--accent); background: var(--accent-soft); padding: calc(1px * var(--s)) calc(5px * var(--s)); border-radius: 2px; }
+.bullets { list-style: none; margin-top: calc(3px * var(--s)); }
+.bullets li { position: relative; padding-left: calc(9px * var(--s)); font-size: calc(8.8px * var(--s)); color: color-mix(in oklch, var(--sheet-fg) 85%, transparent); }
+.bullets li::before { content: ""; position: absolute; left: 0; top: calc(6px * var(--s)); width: calc(3px * var(--s)); height: calc(3px * var(--s)); border-radius: 50%; background: var(--accent); }
 
 /* 二级子项目（实习 / 项目经历按项目组织） */
-.subprojects { margin-top: 5px; display: flex; flex-direction: column; gap: 5px; }
-.subproject { padding-left: 8px; border-left: 1.5px solid color-mix(in oklch, var(--accent) 35%, transparent); }
-.subHead { display: flex; align-items: baseline; gap: 5px; flex-wrap: wrap; font-size: 9px; }
+.subprojects { margin-top: calc(5px * var(--s)); display: flex; flex-direction: column; gap: calc(5px * var(--s)); }
+.subproject { padding-left: calc(8px * var(--s)); border-left: calc(1.5px * var(--s)) solid color-mix(in oklch, var(--accent) 35%, transparent); }
+.subHead { display: flex; align-items: baseline; gap: calc(5px * var(--s)); flex-wrap: wrap; font-size: calc(9px * var(--s)); }
 .subName { font-weight: 600; color: var(--sheet-fg); }
 .subRole { color: color-mix(in oklch, var(--sheet-fg) 65%, transparent); }
-.subLink { color: var(--accent); text-decoration: none; margin-left: auto; font-size: 7.5px; }
-.subproject .bullets { margin-top: 2px; }
+.subLink { color: var(--accent); text-decoration: none; margin-left: auto; font-size: calc(7.5px * var(--s)); }
+.subproject .bullets { margin-top: calc(2px * var(--s)); }
 
-.skills { display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 3px 8px; font-size: 8.8px; }
+.skills { display: grid; grid-template-columns: calc(58px * var(--s)) minmax(0, 1fr); gap: calc(3px * var(--s)) calc(8px * var(--s)); font-size: calc(8.8px * var(--s)); }
 .skills b { font-weight: 600; color: color-mix(in oklch, var(--sheet-fg) 70%, transparent); }
-.skills .level { color: var(--accent); font-size: 7.5px; margin-left: 2px; }
+.skills .level { color: var(--accent); font-size: calc(7.5px * var(--s)); margin-left: calc(2px * var(--s)); }
 
-.about p { font-size: 9px; color: color-mix(in oklch, var(--sheet-fg) 80%, transparent); white-space: pre-wrap; }
-.about .traits { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 4px; }
+.about p { font-size: calc(9px * var(--s)); color: color-mix(in oklch, var(--sheet-fg) 80%, transparent); white-space: pre-wrap; }
+.about .traits { display: flex; flex-wrap: wrap; gap: calc(3px * var(--s)); margin-top: calc(4px * var(--s)); }
 
 .emptyHint {
   position: absolute; inset: 0; display: grid; place-items: center;
-  color: color-mix(in oklch, var(--sheet-fg) 40%, transparent); font-size: 11px;
+  color: color-mix(in oklch, var(--sheet-fg) 40%, transparent); font-size: calc(11px * var(--s));
 }
 
 /* 打印：条目 / 子项目 / 页眉不跨页拆开，章节标题不孤悬页尾 */

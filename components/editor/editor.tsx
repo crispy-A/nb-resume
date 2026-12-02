@@ -27,10 +27,14 @@ export function EditorPage({ initialResume }: EditorPageProps) {
   const [activeId, setActiveId] = useState<string | null>(state.content.modules[0]?.id ?? null);
   const [showAddMenu, setShowAddMenu] = useState(false);
   const [zoom, setZoom] = useState(1);
+  /** 窄屏下左栏 / 右栏变成浮层，由顶栏按钮唤出 */
+  const [panel, setPanel] = useState<'nav' | 'preview' | null>(null);
   const mainRef = useRef<HTMLDivElement>(null);
+  const basicsName = (state.content.modules.find((m) => m.type === 'basics')?.items as { name?: string } | undefined)?.name ?? '';
 
   const goTo = (id: string) => {
     setActiveId(id);
+    setPanel(null);
     document.getElementById(`m-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
@@ -88,6 +92,9 @@ export function EditorPage({ initialResume }: EditorPageProps) {
       <header className={e.topbar}>
         <div className={e.topbarLeft}>
           <Link href="/" className={e.logo}>Resu<em>mate</em></Link>
+          <button type="button" className={`${s.btn} ${s.btnGhost} ${s.btnIcon} ${e.mToggleNav}`} onClick={() => setPanel((p) => (p === 'nav' ? null : 'nav'))} aria-label="模块导航" aria-expanded={panel === 'nav'}>
+            <Icon name="lines" />
+          </button>
           <span className={e.crumb}>{viewUrl}</span>
           <input
             className={e.titleInput}
@@ -113,6 +120,9 @@ export function EditorPage({ initialResume }: EditorPageProps) {
           <button type="button" className={`${s.btn} ${s.btnGhost} ${s.btnIcon}`} onClick={editor.undo} disabled={!editor.canUndo} aria-label="撤销" title="撤销 (Ctrl+Z)"><Icon name="undo" /></button>
           <button type="button" className={`${s.btn} ${s.btnGhost} ${s.btnIcon}`} onClick={editor.redo} disabled={!editor.canRedo} aria-label="重做" title="重做 (Ctrl+Shift+Z)"><Icon name="redo" /></button>
           <span className={s.dividerV} />
+          <button type="button" className={`${s.btn} ${s.btnGhost} ${s.btnIcon} ${e.mTogglePreview}`} onClick={() => setPanel((p) => (p === 'preview' ? null : 'preview'))} aria-label="A4 预览" aria-expanded={panel === 'preview'}>
+            <Icon name="file" />
+          </button>
           <a href={viewUrl} target="_blank" rel="noopener noreferrer" className={s.btn}>
             <Icon name="eye" />
             <span className={s.btnLabel}>查看展示页</span>
@@ -126,10 +136,11 @@ export function EditorPage({ initialResume }: EditorPageProps) {
 
       <div className={e.layout}>
         {/* 左栏 */}
-        <aside className={e.nav} aria-label="模块导航">
+        <aside className={`${e.nav} ${panel === 'nav' ? e.navOpen : ''}`} aria-label="模块导航">
           <div className={e.navHead}>
             <span>简历模块</span>
             <span style={{ textTransform: 'none', letterSpacing: 0 }}>{editor.stats.visible}/{editor.stats.modules} 显示</span>
+            <button type="button" className={e.panelClose} onClick={() => setPanel(null)} aria-label="收起模块导航"><Icon name="x" size={14} /></button>
           </div>
           <NavList modules={state.content.modules} activeId={activeId} onSelect={goTo} onToggle={(id) => editor.dispatch({ type: 'TOGGLE_VISIBLE', id })} onMove={(id, to) => editor.dispatch({ type: 'MOVE_MODULE', id, toIndex: to })} />
           <div className={e.navFoot}>
@@ -160,22 +171,24 @@ export function EditorPage({ initialResume }: EditorPageProps) {
             />
           ))}
           <div style={{ padding: '24px 32px 40px' }}>
-            <ThemePicker value={state.theme} onChange={(theme) => editor.dispatch({ type: 'SET_THEME', theme })} />
+            <ThemePicker value={state.theme} onChange={(theme) => editor.dispatch({ type: 'SET_THEME', theme })} sampleName={basicsName} />
           </div>
         </main>
 
         {/* 右栏 */}
-        <aside className={e.preview} aria-label="实时预览">
+        <aside className={`${e.preview} ${panel === 'preview' ? e.previewOpen : ''}`} aria-label="实时预览">
           <div className={e.previewHead}>
             <span>A4 预览</span>
             <div className={e.previewHeadRight}>
               <button type="button" className={e.zoomBtn} onClick={() => setZoom((z) => Math.max(0.7, +(z - 0.1).toFixed(2)))} aria-label="缩小">−</button>
               <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, minWidth: 36, textAlign: 'center' }}>{Math.round(zoom * 100)}%</span>
               <button type="button" className={e.zoomBtn} onClick={() => setZoom((z) => Math.min(1.4, +(z + 0.1).toFixed(2)))} aria-label="放大">+</button>
+              <button type="button" className={e.panelClose} onClick={() => setPanel(null)} aria-label="收起预览"><Icon name="x" size={14} /></button>
             </div>
           </div>
           <div className={e.previewScroll}>
-            <div className={e.previewInner} style={{ transform: `scale(${zoom})` }}>
+            {/* zoom 会真实改变布局尺寸（不像 transform 缩放留空白 / 溢出） */}
+            <div className={e.previewInner} style={{ zoom }}>
               <Sheet content={state.content} focusModuleId={activeId} />
             </div>
           </div>
@@ -219,7 +232,24 @@ function NavList({ modules, activeId, onSelect, onToggle, onMove }: { modules: M
         const isActive = m.id === activeId;
         const cls = [e.navItem, isActive && e.navItemActive, !m.visible && e.navItemHidden, dragging === m.id && e.navItemDragging, dropTarget?.id === m.id && (dropTarget.where === 'before' ? e.navItemDropBefore : e.navItemDropAfter)].filter(Boolean).join(' ');
         return (
-          <div key={m.id} className={cls} draggable data-module={m.id} onClick={() => onSelect(m.id)} onDragStart={() => setDragging(m.id)} onDragOver={(ev) => onDragOver(ev, m.id)}>
+          <div
+            key={m.id}
+            className={cls}
+            draggable
+            data-module={m.id}
+            role="button"
+            tabIndex={0}
+            aria-current={isActive ? 'true' : undefined}
+            onClick={() => onSelect(m.id)}
+            onKeyDown={(ev) => {
+              if (ev.key === 'Enter' || ev.key === ' ') {
+                ev.preventDefault();
+                onSelect(m.id);
+              }
+            }}
+            onDragStart={() => setDragging(m.id)}
+            onDragOver={(ev) => onDragOver(ev, m.id)}
+          >
             <span className={e.navGrip} aria-hidden="true"><Icon name="grip" size={12} strokeWidth={2.4} /></span>
             <span className={e.navIcon}><Icon name={MODULE_ICON[m.type]} size={15} /></span>
             <span className={e.navLabel}>
@@ -347,15 +377,18 @@ function ModuleSection({ module, active, editor, onRemove }: { module: Module; a
 
 /* ---------- 主题选择 ---------- */
 
-function ThemePicker({ value, onChange }: { value: ThemeId; onChange: (t: ThemeId) => void }) {
+function ThemePicker({ value, onChange, sampleName }: { value: ThemeId; onChange: (t: ThemeId) => void; sampleName: string }) {
   return (
     <div>
       <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.12em', color: 'var(--fg-3)', marginBottom: 12 }}>展示页主题</div>
       <div className={e.themeRow}>
         {THEMES.map((t) => (
-          <button key={t.id} type="button" className={`${e.themeCard} ${value === t.id ? e.themeCardActive : ''}`} onClick={() => onChange(t.id)} aria-pressed={value === t.id}>
-            <span className={e.themeSwatches}>
-              {t.swatches.map((c, i) => <span key={i} style={{ background: c }} />)}
+          <button key={t.id} type="button" data-theme={t.id} className={`${e.themeCard} ${value === t.id ? e.themeCardActive : ''}`} onClick={() => onChange(t.id)} aria-pressed={value === t.id} aria-label={`${t.name}：${t.tagline}`}>
+            {/* 迷你 Hero：卡片上挂 data-theme，子树直接复用该主题的 CSS 变量，所见即所得 */}
+            <span className={e.themeMini} aria-hidden="true">
+              <span className={e.themeMiniName}>{sampleName || '你的名字'}</span>
+              <span className={e.themeMiniLine} />
+              <span className={e.themeMiniPills}><i /><i /><i /></span>
             </span>
             <span className={e.themeName}>{t.name}</span>
             <span className={e.themeTagline}>{t.tagline}</span>

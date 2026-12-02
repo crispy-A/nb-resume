@@ -26,8 +26,10 @@
   --dur-base: 250ms;
   --dur-slow: 600ms;
 
-  /* 字体（由 next/font 注入变量名） */
-  --font-serif: var(--font-noto-serif-sc), "Songti SC", "SimSun", Georgia, serif;
+  /* 字体（由 next/font 注入变量名）。
+     next/font/google 只内联 CSS，woff2 在运行时从 fonts.gstatic.com 拉；国内加载不到时中文回落到系统字体，
+     所以回退栈要按平台挑像样的衬线：macOS 宋体 → Windows 华文中宋/思源宋体 → 宋体 */
+  --font-serif: var(--font-noto-serif-sc), "Source Han Serif SC", "Noto Serif CJK SC", "Songti SC", "STZhongsong", "SimSun", Georgia, serif;
   --font-sans: var(--font-inter), var(--font-noto-sans-sc), "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
   --font-mono: var(--font-jetbrains-mono), "SFMono-Regular", Consolas, monospace;
 
@@ -45,13 +47,14 @@
 }
 
 /* ---------- 主题：editorial（暖白衬线） ---------- */
+/* --fg-3 用于日期 / 帮助文字等小字，对 bg 与 bg-elev 都要 ≥ 4.5:1（WCAG AA），四套主题同此约束 */
 [data-theme="editorial"] {
   --bg: var(--gray-50);
   --bg-elev: oklch(1 0 0);
   --bg-muted: var(--gray-100);
   --fg: var(--gray-800);
   --fg-2: var(--gray-600);
-  --fg-3: var(--gray-400);
+  --fg-3: oklch(0.55 0.012 85);
   --line: var(--gray-200);
   --line-strong: var(--gray-300);
   --accent: oklch(0.45 0.12 255);
@@ -77,7 +80,7 @@
   --bg-muted: oklch(0.25 0.02 260);
   --fg: oklch(0.93 0.005 260);
   --fg-2: oklch(0.78 0.01 260);
-  --fg-3: oklch(0.58 0.012 260);
+  --fg-3: oklch(0.61 0.012 260);
   --line: oklch(0.29 0.02 260);
   --line-strong: oklch(0.38 0.02 260);
   --accent: oklch(0.78 0.12 250);
@@ -103,7 +106,7 @@
   --bg-muted: oklch(0.95 0.015 170);
   --fg: oklch(0.22 0.03 180);
   --fg-2: oklch(0.42 0.03 180);
-  --fg-3: oklch(0.62 0.02 180);
+  --fg-3: oklch(0.54 0.025 180);
   --line: oklch(0.9 0.02 170);
   --line-strong: oklch(0.82 0.03 170);
   --accent: oklch(0.55 0.13 170);
@@ -129,7 +132,7 @@
   --bg-muted: oklch(0.95 0.02 350);
   --fg: oklch(0.25 0.03 350);
   --fg-2: oklch(0.45 0.03 350);
-  --fg-3: oklch(0.65 0.02 350);
+  --fg-3: oklch(0.54 0.02 350);
   --line: oklch(0.91 0.025 350);
   --line-strong: oklch(0.84 0.03 350);
   --accent: oklch(0.62 0.18 350);
