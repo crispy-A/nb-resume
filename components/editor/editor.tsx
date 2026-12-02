@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import e from './editor.module.css';
 import s from '@/components/ui/ui.module.css';
@@ -28,9 +28,6 @@ export function EditorPage({ initialResume }: EditorPageProps) {
   const [showAddMenu, setShowAddMenu] = useState(false);
   const [zoom, setZoom] = useState(1);
   const mainRef = useRef<HTMLDivElement>(null);
-
-  const activeModule = useMemo(() => state.content.modules.find((m) => m.id === activeId) ?? null, [state.content.modules, activeId]);
-  void activeModule;
 
   const goTo = (id: string) => {
     setActiveId(id);
@@ -79,7 +76,9 @@ export function EditorPage({ initialResume }: EditorPageProps) {
     if (!m) return;
     if (!confirm(`删除模块「${m.title}」及其所有内容？此操作可用 Ctrl+Z 撤销。`)) return;
     editor.dispatch({ type: 'REMOVE_MODULE', id });
-    if (activeId === id) setActiveId(state.content.modules[0]?.id ?? null);
+    // 用删除后的剩余模块算新的激活项，不能用还没更新的 state
+    const rest = state.content.modules.filter((x) => x.id !== id);
+    if (activeId === id) setActiveId(rest[0]?.id ?? null);
   };
 
   const viewUrl = `/r/${state.slug}`;
@@ -93,17 +92,23 @@ export function EditorPage({ initialResume }: EditorPageProps) {
           <input
             className={e.titleInput}
             value={state.title}
+            maxLength={60}
             onChange={(ev) => editor.dispatch({ type: 'SET_TITLE', title: ev.target.value })}
             aria-label="简历标题"
           />
         </div>
         <div className={e.topbarRight}>
-          <span className={e.saveStatus} data-status={editor.saveStatus} aria-live="polite">
+          {editor.stats.incomplete > 0 && (
+            <span className={`${s.badge} ${s.badgeWarn} ${e.incompleteBadge}`} title="必填项为空的条目不会出现在预览和展示页">
+              {editor.stats.incomplete} 处未完善
+            </span>
+          )}
+          <span className={e.saveStatus} data-status={editor.saveStatus} aria-live="polite" title={editor.saveError ?? undefined}>
             <i className={e.saveDot} />
             {editor.saveStatus === 'idle' && '就绪'}
             {editor.saveStatus === 'saving' && '保存中'}
             {editor.saveStatus === 'saved' && '已保存'}
-            {editor.saveStatus === 'error' && '保存失败'}
+            {editor.saveStatus === 'error' && (editor.saveError ? `保存失败：${editor.saveError}` : '保存失败')}
           </span>
           <button type="button" className={`${s.btn} ${s.btnGhost} ${s.btnIcon}`} onClick={editor.undo} disabled={!editor.canUndo} aria-label="撤销" title="撤销 (Ctrl+Z)"><Icon name="undo" /></button>
           <button type="button" className={`${s.btn} ${s.btnGhost} ${s.btnIcon}`} onClick={editor.redo} disabled={!editor.canRedo} aria-label="重做" title="重做 (Ctrl+Shift+Z)"><Icon name="redo" /></button>

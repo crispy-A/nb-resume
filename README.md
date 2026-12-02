@@ -36,6 +36,8 @@ Next.js 16（App Router · Cache Components · Turbopack）· React 19 · TypeSc
 
 模块级操作：拖拽排序、显示 / 隐藏、重命名、删除（Ctrl+Z 可撤销）。编辑后 800ms 自动保存。
 
+必填字段为空的条目（如刚点「添加一条」还没填公司名）**可以正常保存**，编辑器会标「N 处未完善」并在字段下提示；这些条目不进预览 / 展示页 / 打印页，填好即自动出现。链接没写协议头（`github.com/me`）会在展示时自动补 `https://`。
+
 ## 目录
 
 ```
@@ -89,4 +91,5 @@ Schema 用 Drizzle 定义，迁移到 PostgreSQL 只需换 driver 和 `drizzle.c
 - 单用户模式，无登录。
 - 头像 / 封面 / 作品图用原生 `<img>` 加载任意外部 URL，未走 `next/image` 优化。
 - 展示页对不存在的 slug 返回 HTTP 200 + 客户端 404 页（Next.js Cache Components 流式渲染的预期行为）。
+- A4 预览是连续长纸面（高度至少一页，内容多了随之变长），不模拟分页；分页由打印页按 `@page` 交给浏览器处理。
 - Turbopack 偶发缓存污染导致 CSS Modules 解析为 `undefined`，删 `.next` 重启即可。

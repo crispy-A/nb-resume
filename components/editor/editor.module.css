@@ -28,7 +28,8 @@
 .titleInput:hover { background: var(--bg-muted); }
 .titleInput:focus { border-color: var(--accent); background: var(--bg-elev); }
 
-.saveStatus { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--fg-3); white-space: nowrap; min-width: 72px; justify-content: center; }
+.saveStatus { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--fg-3); white-space: nowrap; min-width: 72px; justify-content: center; max-width: 36vw; overflow: hidden; text-overflow: ellipsis; }
+.incompleteBadge { flex-shrink: 0; }
 .saveStatus[data-status='saving'] { color: var(--fg-2); }
 .saveStatus[data-status='saved'] { color: var(--ok); }
 .saveStatus[data-status='error'] { color: var(--danger); }

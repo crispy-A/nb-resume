@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import s from '@/components/ui/ui.module.css';
 import { Icon } from '@/components/ui/icon';
 import { TagsInput } from '@/components/ui/form';
-import { analyzeBullet } from '@/lib/resume/schema';
+import { BULLET_MAX, analyzeBullet } from '@/lib/resume/schema';
 
 /* ---------- BulletsEditor：要点编辑 + 实时检测 ---------- */
 export function BulletsEditor({ value, onChange, max = 12, placeholder }: { value: string[]; onChange: (v: string[]) => void; max?: number; placeholder?: string }) {
@@ -62,6 +62,7 @@ function BulletRow({ index, text, onChange, onRemove, onEnter, canRemove, placeh
           className="bullet-input"
           rows={1}
           value={text}
+          maxLength={BULLET_MAX}
           placeholder={placeholder ?? '以动词开头，带一个数字，例如：主导 xx 重构，包体积减少 38%'}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={(e) => {
@@ -122,8 +123,8 @@ export function LinksEditor({ value, onChange, max = 5, compact }: { value: Link
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
       {value.map((l, i) => (
         <div key={i} style={{ display: 'grid', gridTemplateColumns: compact ? '90px minmax(0, 1fr) auto' : '100px minmax(0, 1fr) auto', gap: 6, alignItems: 'center' }}>
-          <input className={s.input} value={l.label} placeholder="标签" onChange={(e) => update(i, { label: e.target.value })} aria-label="链接标签" />
-          <input className={s.input} type="url" value={l.url} placeholder="https://" onChange={(e) => update(i, { url: e.target.value })} aria-label="链接地址" />
+          <input className={s.input} value={l.label} maxLength={40} placeholder="标签" onChange={(e) => update(i, { label: e.target.value })} aria-label="链接标签" />
+          <input className={s.input} type="url" value={l.url} maxLength={500} placeholder="https://" onChange={(e) => update(i, { url: e.target.value })} aria-label="链接地址" />
           <button type="button" className={`${s.iconBtn} ${s.iconBtnDanger}`} onClick={() => remove(i)} aria-label="删除链接">
             <Icon name="x" size={14} />
           </button>
@@ -203,11 +204,11 @@ export function SubProjectsEditor({ value, onChange, newId, noun = '项目' }: {
               <div style={{ padding: '12px 14px 14px', borderTop: '1px dashed var(--line)', display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: '12px 16px' }} onClick={(e) => e.stopPropagation()}>
                 <div className={s.field} style={{ gridColumn: '1 / -1' }}>
                   <label className={s.fieldLabel}>{noun}名称</label>
-                  <input className={s.input} value={sp.name} placeholder={noun === '项目' ? '如：审批流前端重构' : ''} onChange={(e) => update(sp.id, { name: e.target.value })} />
+                  <input className={s.input} value={sp.name} maxLength={80} placeholder={noun === '项目' ? '如：审批流前端重构' : ''} onChange={(e) => update(sp.id, { name: e.target.value })} />
                 </div>
                 <div className={s.field}>
                   <label className={s.fieldLabel}>担任角色</label>
-                  <input className={s.input} value={sp.role} placeholder="可选" onChange={(e) => update(sp.id, { role: e.target.value })} />
+                  <input className={s.input} value={sp.role} maxLength={60} placeholder="可选" onChange={(e) => update(sp.id, { role: e.target.value })} />
                 </div>
                 <div className={s.field}>
                   <label className={s.fieldLabel}>技术栈 / 标签</label>

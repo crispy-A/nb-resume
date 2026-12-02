@@ -1,5 +1,5 @@
 import type { Module, ThemeId, ResumeContent } from './schema';
-import { formatPeriod } from './schema';
+import { formatPeriod, isComplete, normalizeUrl } from './schema';
 
 /**
  * 纯函数渲染器：把 ResumeContent 渲染成结构化中间表示（IR），
@@ -73,6 +73,11 @@ export interface AboutBlock extends BlockBase {
 
 export type Block = BasicsBlock | EntryBlock | SkillsBlock | AboutBlock;
 
+/**
+ * 把可见模块转成 IR。
+ * - 只输出"完整"的条目：必填为空的条目在此过滤（编辑器会提示）。
+ * - 所有 URL 经 normalizeUrl 补协议头。
+ */
 export function toBlocks(content: ResumeContent): Block[] {
   const out: Block[] = [];
   for (const m of content.modules) {
@@ -80,19 +85,33 @@ export function toBlocks(content: ResumeContent): Block[] {
     const base = { moduleId: m.id, moduleType: m.type, title: m.title };
     switch (m.type) {
       case 'basics':
-        out.push({ kind: 'basics', ...base, ...m.items });
+        out.push({
+          kind: 'basics',
+          ...base,
+          ...m.items,
+          avatarUrl: normalizeUrl(m.items.avatarUrl),
+          links: m.items.links.filter((l) => l.url).map((l) => ({ label: l.label, url: normalizeUrl(l.url) })),
+        });
         break;
       case 'about':
         out.push({ kind: 'about', ...base, ...m.items });
         break;
       case 'skills':
-        out.push({ kind: 'skills', ...base, ...m.items });
+        out.push({
+          kind: 'skills',
+          ...base,
+          ...m.items,
+          // 没填名字的技能 / 分组不进 IR
+          groups: m.items.groups
+            .map((g) => ({ ...g, skills: g.skills.filter((sk) => sk.name.trim()) }))
+            .filter((g) => g.name.trim() && g.skills.length > 0),
+        });
         break;
       case 'education':
         out.push({
           kind: 'entries',
           ...base,
-          entries: m.items.map((e) => ({
+          entries: m.items.filter((e) => isComplete('education', e)).map((e) => ({
             id: e.id,
             primary: e.school,
             secondary: [e.major, e.degree].filter(Boolean).join(' · '),
@@ -108,13 +127,13 @@ export function toBlocks(content: ResumeContent): Block[] {
         out.push({
           kind: 'entries',
           ...base,
-          entries: m.items.map((e) => ({
+          entries: m.items.filter((e) => isComplete('experience', e)).map((e) => ({
             id: e.id,
             primary: e.org,
             secondary: e.role,
             period: formatPeriod(e.period),
             location: e.location,
-            url: e.url,
+            url: normalizeUrl(e.url),
             tags: e.tags,
             // 兼容：没有子项目但有旧 bullets 时，把所有子项目 bullets 拍平
             bullets: e.subprojects.length === 0 ? [] : e.subprojects.filter((s) => !s.name).flatMap((s) => s.bullets),
@@ -124,7 +143,7 @@ export function toBlocks(content: ResumeContent): Block[] {
               role: s.role,
               tags: s.tags,
               bullets: s.bullets.filter(Boolean),
-              links: s.links.filter((l) => l.url),
+              links: s.links.filter((l) => l.url).map((l) => ({ label: l.label, url: normalizeUrl(l.url) })),
             })),
             featured: e.featured,
           })),
@@ -134,7 +153,7 @@ export function toBlocks(content: ResumeContent): Block[] {
         out.push({
           kind: 'entries',
           ...base,
-          entries: m.items.map((p) => ({
+          entries: m.items.filter((p) => isComplete('projects', p)).map((p) => ({
             id: p.id,
             primary: p.name,
             secondary: p.role,
@@ -147,12 +166,12 @@ export function toBlocks(content: ResumeContent): Block[] {
               role: s.role,
               tags: s.tags,
               bullets: s.bullets.filter(Boolean),
-              links: s.links.filter((l) => l.url),
+              links: s.links.filter((l) => l.url).map((l) => ({ label: l.label, url: normalizeUrl(l.url) })),
             })),
             summary: p.summary,
-            links: p.links.filter((l) => l.url),
+            links: p.links.filter((l) => l.url).map((l) => ({ label: l.label, url: normalizeUrl(l.url) })),
             featured: p.featured,
-            coverUrl: p.coverUrl,
+            coverUrl: normalizeUrl(p.coverUrl),
           })),
         });
         break;
@@ -160,12 +179,12 @@ export function toBlocks(content: ResumeContent): Block[] {
         out.push({
           kind: 'entries',
           ...base,
-          entries: m.items.map((c) => ({
+          entries: m.items.filter((c) => isComplete('credentials', c)).map((c) => ({
             id: c.id,
             primary: c.title,
             secondary: c.issuer,
             period: c.date ? c.date.replace('-', '.') : '',
-            url: c.url,
+            url: normalizeUrl(c.url),
             tags: [],
             bullets: c.description ? [c.description] : [],
           })),
@@ -175,7 +194,7 @@ export function toBlocks(content: ResumeContent): Block[] {
         out.push({
           kind: 'entries',
           ...base,
-          entries: m.items.map((l) => ({
+          entries: m.items.filter((l) => isComplete('languages', l)).map((l) => ({
             id: l.id,
             primary: l.name,
             secondary: l.proficiency,
@@ -190,15 +209,15 @@ export function toBlocks(content: ResumeContent): Block[] {
         out.push({
           kind: 'entries',
           ...base,
-          entries: m.items.map((p) => ({
+          entries: m.items.filter((p) => isComplete('portfolio', p)).map((p) => ({
             id: p.id,
             primary: p.title,
             secondary: p.description,
             period: '',
             tags: [],
             bullets: [],
-            links: p.link ? [{ label: '查看', url: p.link }] : [],
-            coverUrl: p.imageUrl,
+            links: p.link ? [{ label: '查看', url: normalizeUrl(p.link) }] : [],
+            coverUrl: normalizeUrl(p.imageUrl),
           })),
         });
         break;

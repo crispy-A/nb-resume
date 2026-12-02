@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { Inter, Noto_Sans_SC, Noto_Serif_SC, JetBrains_Mono } from 'next/font/google';
+import { ToastHost } from '@/components/ui/form';
 import './globals.css';
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' });
@@ -19,7 +20,10 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
       data-theme="editorial"
       className={`${inter.variable} ${notoSans.variable} ${notoSerif.variable} ${jetbrains.variable}`}
     >
-      <body>{children}</body>
+      <body>
+        {children}
+        <ToastHost />
+      </body>
     </html>
   );
 }

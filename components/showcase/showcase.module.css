@@ -123,7 +123,6 @@
 .sectionHead { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 24px; margin-bottom: 56px; align-items: start; }
 .sectionLabel { font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--fg-3); padding-top: 10px; }
 .sectionTitle { font-family: var(--display); font-size: clamp(28px, 3.6vw, 40px); font-weight: 700; line-height: 1.2; margin: 0; }
-.sectionTitle + p { margin-top: 14px; color: var(--fg-2); max-width: 560px; }
 
 .reveal { opacity: 0; transform: translateY(24px); transition: opacity 700ms var(--ease-out), transform 700ms var(--ease-out); }
 .revealIn { opacity: 1; transform: translateY(0); }

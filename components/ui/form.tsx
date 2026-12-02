@@ -4,7 +4,17 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import s from './ui.module.css';
 
 /* ---------- Field ---------- */
-export function Field({ label, required, help, children, className }: { label?: string; required?: boolean; help?: ReactNode; children: ReactNode; className?: string }) {
+interface FieldProps {
+  label?: string;
+  required?: boolean;
+  help?: ReactNode;
+  /** 校验提示；有则显示在 help 的位置（warn 色） */
+  error?: string;
+  children: ReactNode;
+  className?: string;
+}
+
+export function Field({ label, required, help, error, children, className }: FieldProps) {
   return (
     <div className={`${s.field} ${className ?? ''}`}>
       {label && (
@@ -14,13 +24,30 @@ export function Field({ label, required, help, children, className }: { label?: 
         </label>
       )}
       {children}
-      {help && <span className={s.fieldHelp}>{help}</span>}
+      {error ? (
+        <span className={s.fieldError}>{error}</span>
+      ) : (
+        help && <span className={s.fieldHelp}>{help}</span>
+      )}
     </div>
   );
 }
 
-/* ---------- TagsInput ---------- */
-export function TagsInput({ value, onChange, placeholder = '输入后回车添加', max = 30 }: { value: string[]; onChange: (v: string[]) => void; placeholder?: string; max?: number }) {
+/* ---------- TagsInput */
+export function TagsInput({
+  value,
+  onChange,
+  placeholder = '输入后回车添加',
+  max = 30,
+  /** 单个标签长度上限，与 schema.ts 的 TagSchema 一致 */
+  maxLength = 30,
+}: {
+  value: string[];
+  onChange: (v: string[]) => void;
+  placeholder?: string;
+  max?: number;
+  maxLength?: number;
+}) {
   const [draft, setDraft] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -58,6 +85,7 @@ export function TagsInput({ value, onChange, placeholder = '输入后回车添�
         ref={inputRef}
         className={s.tagsInput}
         value={draft}
+        maxLength={maxLength}
         placeholder={value.length === 0 ? placeholder : ''}
         onChange={(e) => setDraft(e.target.value)}
         onKeyDown={(e) => {

@@ -71,6 +71,7 @@
 .fieldLabel .req { color: var(--danger); }
 .fieldHelp { font-size: 11px; color: var(--fg-3); display: flex; gap: 8px; align-items: center; }
 .fieldHelp code { font-family: var(--font-mono); font-size: 10px; background: var(--bg-muted); border: 1px solid var(--line); padding: 1px 5px; border-radius: 3px; }
+.fieldError { font-size: 11px; color: var(--warn); display: flex; gap: 8px; align-items: center; }
 
 .formGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 20px; }
 .formGrid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 20px; }

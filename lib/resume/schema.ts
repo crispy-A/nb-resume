@@ -4,6 +4,11 @@
  * 一个 Resume = 有序的 Module 列表。
  * 每个 Module 有固定 type，type 决定 items 的字段 schema。
  * 所有类型定义与 zod schema 同源，保证 API 入口校验与前端类型一致。
+ *
+ * "可保存" 与 "可展示" 是两层约束：
+ * - 可保存（本文件的 schema）：用户可编辑的文本字段不设 min(1)，URL 不强制合法，
+ *   保证编辑中途（刚点「添加一条」、链接还没敲完）自动保存不会被校验拦下。
+ * - 可展示（REQUIRED_FIELDS / isComplete）：必填为空的条目不进预览 / 展示 / 打印，编辑器会提示。
  */
 import { z } from 'zod';
 
@@ -20,18 +25,22 @@ export type DateRange = z.infer<typeof DateRangeSchema>;
 
 export const LinkSchema = z.object({
   label: z.string().max(40).default(''),
-  url: z.string().url().or(z.literal('')).default(''),
+  /** 存用户原文；展示时经 normalizeUrl 补协议头 */
+  url: z.string().max(500).default(''),
 });
 export type Link = z.infer<typeof LinkSchema>;
 
 export const TagSchema = z.string().trim().min(1).max(30);
 export const TagListSchema = z.array(TagSchema).max(30).default([]);
 
+/** 单条要点的长度上限，编辑器输入框用同一常量限制 */
+export const BULLET_MAX = 300;
+
 /* ---------- 各模块 items schema ---------- */
 
 /** 个人信息：单例模块 */
 export const BasicsSchema = z.object({
-  name: z.string().min(1).max(30),
+  name: z.string().max(30),
   headline: z.string().max(60).default(''),
   summary: z.string().max(300).default(''),
   location: z.string().max(40).default(''),
@@ -52,7 +61,7 @@ export const SubProjectSchema = z.object({
   role: z.string().max(60).default(''),
   summary: z.string().max(200).default(''),
   tags: TagListSchema,
-  bullets: z.array(z.string().max(300)).max(12).default([]),
+  bullets: z.array(z.string().max(BULLET_MAX)).max(12).default([]),
   links: z.array(LinkSchema).max(3).default([]),
 });
 export type SubProject = z.infer<typeof SubProjectSchema>;
@@ -77,7 +86,7 @@ export const ExperienceItemSchema = z.preprocess(
   upgradeToSubprojects,
   z.object({
     id: z.string().min(1),
-    org: z.string().min(1).max(60),
+    org: z.string().max(60),
     role: z.string().max(60).default(''),
     location: z.string().max(40).default(''),
     period: DateRangeSchema,
@@ -94,7 +103,7 @@ export const ProjectItemSchema = z.preprocess(
   upgradeToSubprojects,
   z.object({
     id: z.string().min(1),
-    name: z.string().min(1).max(80),
+    name: z.string().max(80),
     role: z.string().max(60).default(''),
     period: DateRangeSchema,
     summary: z.string().max(300).default(''),
@@ -109,7 +118,7 @@ export type ProjectItem = z.infer<typeof ProjectItemSchema>;
 
 export const EducationItemSchema = z.object({
   id: z.string().min(1),
-  school: z.string().min(1).max(80),
+  school: z.string().max(80),
   degree: z.string().max(20).default(''),
   major: z.string().max(60).default(''),
   period: DateRangeSchema,
@@ -121,13 +130,13 @@ export type EducationItem = z.infer<typeof EducationItemSchema>;
 
 /** 技能：分组，每组若干技能，可选等级 1-5 */
 export const Skill = z.object({
-  name: z.string().min(1).max(30),
+  name: z.string().max(30),
   level: z.number().int().min(1).max(5).optional(),
   note: z.string().max(60).default(''),
 });
 export const SkillGroupSchema = z.object({
   id: z.string().min(1),
-  name: z.string().min(1).max(30),
+  name: z.string().max(30),
   skills: z.array(Skill).max(20).default([]),
 });
 export type SkillGroup = z.infer<typeof SkillGroupSchema>;
@@ -141,7 +150,7 @@ export type Skills = z.infer<typeof SkillsSchema>;
 /** 证书 / 荣誉 / 获奖 */
 export const CredentialItemSchema = z.object({
   id: z.string().min(1),
-  title: z.string().min(1).max(80),
+  title: z.string().max(80),
   issuer: z.string().max(60).default(''),
   date: isoDate.optional(),
   url: z.string().max(300).default(''),
@@ -162,8 +171,8 @@ export type CustomItem = z.infer<typeof CustomItemSchema>;
 /** 作品集：图片 + 标题 + 链接 */
 export const PortfolioItemSchema = z.object({
   id: z.string().min(1),
-  title: z.string().min(1).max(80),
-  imageUrl: z.string().min(1).max(500),
+  title: z.string().max(80),
+  imageUrl: z.string().max(500),
   link: z.string().max(300).default(''),
   description: z.string().max(200).default(''),
 });
@@ -172,7 +181,7 @@ export type PortfolioItem = z.infer<typeof PortfolioItemSchema>;
 /** 语言 */
 export const LanguageItemSchema = z.object({
   id: z.string().min(1),
-  name: z.string().min(1).max(30),
+  name: z.string().max(30),
   proficiency: z.string().max(30).default(''),
   level: z.number().int().min(1).max(5).optional(),
 });
@@ -335,6 +344,48 @@ export function createModule<T extends ModuleType>(type: T, title?: string): Mod
 export function formatDate(v: string): string {
   const parts = v.split('-');
   return parts.join('.');
+}
+
+/** 用户可能只填 github.com/me：展示 / 打印时补 https://；空值原样返回 */
+export function normalizeUrl(u: string): string {
+  const v = u.trim();
+  if (!v) return '';
+  if (/^[a-z][a-z0-9+.-]*:/i.test(v)) return v; // 已带协议（http:、mailto: 等）
+  return `https://${v}`;
+}
+
+/** 发布态必填字段：编辑时允许为空，但为空的条目不进预览 / 展示 / 打印 */
+const REQUIRED_FIELDS: Partial<Record<ModuleType, readonly string[]>> = {
+  basics: ['name'],
+  education: ['school'],
+  experience: ['org'],
+  projects: ['name'],
+  credentials: ['title'],
+  languages: ['name'],
+  portfolio: ['title', 'imageUrl'],
+};
+
+/** 条目中仍为空的必填字段名；空数组表示完整。非必填类型恒为完整 */
+export function missingRequired(moduleType: ModuleType, item: unknown): string[] {
+  const fields = REQUIRED_FIELDS[moduleType];
+  if (!fields || !item || typeof item !== 'object') return [];
+  const o = item as Record<string, unknown>;
+  return fields.filter((f) => typeof o[f] !== 'string' || !(o[f] as string).trim());
+}
+
+export function isComplete(moduleType: ModuleType, item: unknown): boolean {
+  return missingRequired(moduleType, item).length === 0;
+}
+
+/** 整份简历里必填未填的条目数（basics 算一条） */
+export function countIncomplete(content: ResumeContent): number {
+  let n = 0;
+  for (const m of content.modules) {
+    if (Array.isArray(m.items)) {
+      for (const it of m.items) if (!isComplete(m.type, it)) n++;
+    } else if (!isComplete(m.type, m.items)) n++;
+  }
+  return n;
 }
 
 /** 时间范围展示：两端精度不同时统一到月；同月省略月份前缀 */

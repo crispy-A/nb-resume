@@ -1,5 +1,9 @@
 /* A4 纸面预览 */
 
+/**
+ * aspect-ratio 给出"至少一页 A4"的高度；overflow 保持 visible，
+ * 内容超过一页时纸面随之变高（而不是裁掉），分页交给打印页的 @page。
+ */
 .sheetWrap {
   width: 100%;
   max-width: 420px;
@@ -11,15 +15,15 @@
   font-size: 10px;
   line-height: 1.5;
   aspect-ratio: 210 / 297;
-  overflow: hidden;
   position: relative;
   transition: background-color var(--dur-base) var(--ease-out), color var(--dur-base) var(--ease-out);
 }
 
+/* min-height 而不是 height：至少撑满一页，内容多了跟着变高（否则内容会溢出到纸面外） */
 .sheet {
   display: flex;
   flex-direction: column;
-  height: 100%;
+  min-height: 100%;
   gap: 0;
 }
 
@@ -104,4 +108,11 @@
 .emptyHint {
   position: absolute; inset: 0; display: grid; place-items: center;
   color: color-mix(in oklch, var(--sheet-fg) 40%, transparent); font-size: 11px;
+}
+
+/* 打印：条目 / 子项目 / 页眉不跨页拆开，章节标题不孤悬页尾 */
+@media print {
+  .header, .entry, .subproject { break-inside: avoid; }
+  .sectionTitle { break-after: avoid; }
+  .sheetWrap { break-inside: auto; }
 }

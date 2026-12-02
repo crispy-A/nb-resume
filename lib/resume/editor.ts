@@ -1,13 +1,13 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import type { ZodError } from 'zod';
 import type { Module, ModuleType, Resume, ResumeContent, ThemeId } from './schema';
-import { createModule, createId, MODULE_META, ResumeContentSchema } from './schema';
+import { createModule, createId, MODULE_META, ResumeContentSchema, countIncomplete } from './schema';
 
 /* ---------- actions ---------- */
 
 export type EditorAction =
-  | { type: 'LOAD'; resume: Resume }
   | { type: 'MARK_SAVED' }
   | { type: 'SET_TITLE'; title: string }
   | { type: 'SET_THEME'; theme: ThemeId }
@@ -62,9 +62,6 @@ function withHistory(state: EditorState, nextContent: ResumeContent): EditorStat
 
 export function editorReducer(state: EditorState, action: EditorAction): EditorState {
   switch (action.type) {
-    case 'LOAD':
-      return { ...initEditor(action.resume), dirty: true, past: state.past, future: state.future };
-
     case 'MARK_SAVED':
       return { ...state, dirty: false };
 
@@ -170,9 +167,24 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
 
 export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 
+/** 把校验 / 接口错误压成一行给用户看的话 */
+function describeIssue(issue: { path: PropertyKey[]; message: string }): string {
+  return `${issue.path.map(String).join('.')}: ${issue.message}`;
+}
+
+function describeHttpError(status: number, body: unknown): string {
+  const b = body as { error?: string; message?: string; issues?: { path: PropertyKey[]; message: string }[] } | null;
+  if (b?.error === 'MOJIBAKE_DETECTED') return b.message ?? '内容疑似编码损坏，已拒绝写入';
+  if (b?.error === 'INVALID_INPUT' && b.issues?.[0]) return describeIssue(b.issues[0]);
+  if (status === 404) return '简历不存在（可能已被删除）';
+  return `服务端返回 ${status}`;
+}
+
 export function useEditor(initialResume: Resume) {
   const [state, dispatch] = useReducer(editorReducer, initialResume, initEditor);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
+  /** 保存失败原因，显示在顶栏（title 里是全文） */
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -190,22 +202,37 @@ export function useEditor(initialResume: Resume) {
       const current = latest.current;
       const parsed = ResumeContentSchema.safeParse(current.content);
       if (!parsed.success) {
+        const err: ZodError = parsed.error;
         setSaveStatus('error');
+        setSaveError(err.issues[0] ? describeIssue(err.issues[0]) : '内容校验未通过');
         return;
       }
       setSaveStatus('saving');
+      setSaveError(null);
+      // 记录本次要保存的快照：请求期间若有新编辑，完成后不能把 dirty 清掉，
+      // 否则新内容要等下一次按键才会再触发保存
+      const snapshot = current;
       try {
         const res = await fetch(`/api/resumes/${current.id}`, {
           method: 'PATCH',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ title: current.title, theme: current.theme, content: parsed.data }),
+          body: JSON.stringify({ title: snapshot.title, theme: snapshot.theme, content: parsed.data }),
         });
-        if (!res.ok) throw new Error(`save failed ${res.status}`);
-        setSaveStatus('saved');
+        if (!res.ok) {
+          const body = await res.json().catch(() => null);
+          throw new Error(describeHttpError(res.status, body));
+        }
         setLastSavedAt(new Date());
-        dispatch({ type: 'MARK_SAVED' });
-      } catch {
+        const now = latest.current;
+        const unchanged = now.content === snapshot.content && now.title === snapshot.title && now.theme === snapshot.theme;
+        // 有新编辑：保持 dirty，effect 已经为最新内容排好下一次保存，状态继续显示"保存中"
+        if (unchanged) {
+          setSaveStatus('saved');
+          dispatch({ type: 'MARK_SAVED' });
+        }
+      } catch (e) {
         setSaveStatus('error');
+        setSaveError(e instanceof Error ? e.message : '网络错误');
       }
     }, 800);
     return () => {
@@ -240,7 +267,13 @@ export function useEditor(initialResume: Resume) {
       else if (m.type === 'skills') items += m.items.groups.reduce((n, g) => n + g.skills.length, 0);
       else if (m.items && typeof m.items === 'object') items += 1;
     }
-    return { modules: state.content.modules.length, items, visible: state.content.modules.filter((m) => m.visible).length };
+    return {
+      modules: state.content.modules.length,
+      items,
+      visible: state.content.modules.filter((m) => m.visible).length,
+      /** 必填未填的条目数（这些条目不会出现在预览 / 展示页） */
+      incomplete: countIncomplete(state.content),
+    };
   }, [state.content]);
 
   const updateModuleItems = useCallback((id: string, updater: (prev: unknown) => unknown) => {
@@ -261,6 +294,7 @@ export function useEditor(initialResume: Resume) {
     state,
     dispatch,
     saveStatus,
+    saveError,
     lastSavedAt,
     canUndo: state.past.length > 0,
     canRedo: state.future.length > 0,

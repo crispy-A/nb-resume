@@ -35,12 +35,20 @@ export function Showcase({ resume }: ShowcaseProps) {
 
   const featuredExperience = experience?.kind === 'entries' ? experience.entries : [];
 
+  const hasAbout = about?.kind === 'about' && !!(about.body || about.traits.length > 0);
+  // 条目可能因必填未填被 toBlocks 过滤掉，所以要看到条目而不是只看到 Block
+  const hasBackground =
+    [education, credentials, languages].some((b) => b?.kind === 'entries' && b.entries.length > 0) ||
+    customs.some((c) => c.kind === 'entries' && c.entries.length > 0);
+
+  // 与下方 JSX 的区块顺序一致，供 TOC 使用
   const sectionIds = [
     allProjects.length && 'projects',
     featuredExperience.length && 'experience',
-    skills && 'skills',
-    (education || credentials || languages) && 'background',
-    portfolio && 'portfolio',
+    skills?.kind === 'skills' && skills.groups.length > 0 && 'skills',
+    hasBackground && 'background',
+    hasAbout && 'about',
+    portfolio?.kind === 'entries' && portfolio.entries.length > 0 && 'portfolio',
     'contact',
   ].filter(Boolean) as string[];
 
@@ -55,7 +63,7 @@ export function Showcase({ resume }: ShowcaseProps) {
         {basics?.kind === 'basics' && <Hero basics={basics} />}
         <main>
           {allProjects.length > 0 && projects?.kind === 'entries' && (
-            <Section id="projects" label="Projects" title="精选项目" intro={projects.title !== '项目经历' ? undefined : '从 0 到 1 的低代码引擎，以及被多个业务线接入的设计系统。'}>
+            <Section id="projects" label="Projects" title="精选项目">
               <div className={s.projects}>
                 {allProjects.map((p, i) => <ProjectCard key={p.id} entry={p} wide={i === 0 && allProjects.length > 1} />)}
               </div>
@@ -69,7 +77,7 @@ export function Showcase({ resume }: ShowcaseProps) {
           )}
 
           {skills?.kind === 'skills' && skills.groups.length > 0 && (
-            <Section id="skills" label="Skills" title="技能矩阵" intro="不画进度条。用项目证明熟练度，比「精通 90%」更可信。">
+            <Section id="skills" label="Skills" title="技能矩阵">
               <div className={s.skills}>
                 {skills.groups.map((g) => (
                   <Reveal key={g.id} className={s.skillGroup} stagger>
@@ -89,7 +97,7 @@ export function Showcase({ resume }: ShowcaseProps) {
             </Section>
           )}
 
-          {(education || credentials || languages || customs.length > 0) && (
+          {hasBackground && (
             <Section id="background" label="Background" title="教育与其他">
               {education?.kind === 'entries' && education.entries.length > 0 && (
                 <SubHeading>{education.title}</SubHeading>
@@ -126,7 +134,7 @@ export function Showcase({ resume }: ShowcaseProps) {
             </Section>
           )}
 
-          {about?.kind === 'about' && (about.body || about.traits.length > 0) && (
+          {hasAbout && about?.kind === 'about' && (
             <Section id="about" label="About" title={about.title}>
               {about.body && <p className={s.aboutBody}>{about.body}</p>}
               {about.traits.length > 0 && (
@@ -268,14 +276,13 @@ function Typewriter({ items }: { items: string[] }) {
 }
 
 /* ---------- 区块外壳 ---------- */
-function Section({ id, label, title, intro, children }: { id: string; label: string; title: string; intro?: string; children: ReactNode }) {
+function Section({ id, label, title, children }: { id: string; label: string; title: string; children: ReactNode }) {
   return (
     <section className={s.section} id={id}>
       <div className={`${s.sectionHead} ${s.reveal}`}>
         <div className={s.sectionLabel}>{label}</div>
         <div>
           <h2 className={s.sectionTitle}>{title}</h2>
-          {intro && <p>{intro}</p>}
         </div>
       </div>
       {children}
@@ -489,12 +496,20 @@ function Row({ entry }: { entry: Entry }) {
 
 /* ---------- 页脚 ---------- */
 function Footer({ basics }: { basics: Extract<Block, { kind: 'basics' }> }) {
+  // 文案只从数据推导（求职状态 / 邮箱），不写死任何示例句子
+  const cta = basics.openToWork ? '正在寻找新的机会。' : '欢迎联系。';
   return (
     <footer className={s.footer} id="contact">
       <div className={`${s.footerInner} ${s.reveal}`}>
         <h2 className={s.footerCta}>
-          正在寻找能够深入业务的团队。<br />
-          {basics.email && <>如果你在招人，<a href={`mailto:${basics.email}`}>发封邮件</a>。</>}
+          {cta}
+          {basics.email && (
+            <>
+              <br />
+              <a href={`mailto:${basics.email}`}>发封邮件</a>
+              {basics.openToWork && '，聊聊你的团队。'}
+            </>
+          )}
         </h2>
         <div className={s.footerLinks}>
           {basics.links.filter((l) => l.url).map((l, i) => (
