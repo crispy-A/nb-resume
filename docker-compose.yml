@@ -1,0 +1,20 @@
+# 自托管部署：docker compose up -d --build
+# 后台口令必须设置（否则 compose 直接拒绝启动）：在当前 shell export，或放到同目录的 .env 里
+services:
+  resumate:
+    build: .
+    image: resumate:latest
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?请在环境变量或 .env 中设置 ADMIN_PASSWORD（后台管理口令）}
+    volumes:
+      # 简历数据库在这个目录里；备份它就够了
+      - ./data:/app/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3

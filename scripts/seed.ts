@@ -1,16 +1,15 @@
 /**
- * 初始化数据库：运行迁移 + 若无简历则写入一份默认简历。
- * 用法: npm run db:seed
+ * 写入示例简历（slug=kexin）。表结构不用管：服务启动时会自动迁移（instrumentation.ts），
+ * 这里也会先跑一遍迁移，保证在没启过服务的新环境里直接可用。
+ * 已有简历时不写入。用法: npm run db:seed
  */
-import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
-import { resolve } from 'node:path';
-import { db } from '@/db';
 import { createResume, listResumes } from '@/lib/resume/repo';
+import { runMigrations } from '@/db/migrate';
 import { buildDefaultContent } from '@/lib/resume/default-content';
 
 async function main() {
   console.log('[seed] running migrations...');
-  migrate(db, { migrationsFolder: resolve(process.cwd(), 'db/migrations') });
+  runMigrations();
 
   const existing = await listResumes();
   if (existing.length > 0) {

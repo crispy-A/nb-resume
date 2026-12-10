@@ -1,0 +1,215 @@
+// 端到端冒烟测试：起一个 headless Chromium/Edge，对一个"正在运行的实例"走一遍
+// 鉴权 → 编辑 → 自动保存 → 导出 / 导入 → 公开页。
+//
+// 用法：
+//   SMOKE_BASE=http://localhost:3000 ADMIN_PASSWORD=xxx npm run smoke
+//
+// 约定（别去掉）：
+// - 只新建、修改、删除自己创建的那一份简历（slug 以 smoke- 开头），不动任何已有数据
+// - 目标不是本机地址时必须显式 SMOKE_ALLOW_REMOTE=1，避免误打到线上实例
+// - 浏览器路径默认是 Windows 的 Edge，其它环境用 SMOKE_BROWSER 指定可执行文件
+import { spawn } from 'node:child_process';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const BASE = (process.env.SMOKE_BASE ?? 'http://localhost:3000').replace(/\/$/, '');
+const PASSWORD = process.env.ADMIN_PASSWORD ?? '';
+const BROWSER = process.env.SMOKE_BROWSER ?? 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
+/** 与 lib/auth/session.ts 保持一致 */
+const SESSION_COOKIE = 'resumate_session';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+let failed = 0;
+function check(name, actual, expected) {
+  const ok = JSON.stringify(actual) === JSON.stringify(expected);
+  if (!ok) failed++;
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${ok ? '' : `\n      expected ${JSON.stringify(expected)}\n      actual   ${JSON.stringify(actual)}`}`);
+}
+
+const base = new URL(BASE);
+if (!['localhost', '127.0.0.1', '[::1]'].includes(base.hostname) && process.env.SMOKE_ALLOW_REMOTE !== '1') {
+  console.error(`拒绝运行：${BASE} 不是本机地址。确认要打到远程实例请设置 SMOKE_ALLOW_REMOTE=1。`);
+  process.exit(2);
+}
+if (!existsSync(BROWSER)) {
+  console.error(`找不到浏览器：${BROWSER}。用 SMOKE_BROWSER 指定 Chromium / Edge / Chrome 的可执行文件。`);
+  process.exit(2);
+}
+
+/** 带 cookie 的请求封装：登录后所有调用自动带上会话 */
+let cookie = null;
+async function call(path, { method = 'GET', body, headers = {}, redirect = 'manual' } = {}) {
+  const res = await fetch(BASE + path, {
+    method,
+    redirect,
+    headers: { ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...(cookie ? { cookie } : {}), ...headers },
+    body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
+  });
+  const text = await res.text();
+  let json = null;
+  try { json = JSON.parse(text); } catch { /* 不是 JSON */ }
+  return { status: res.status, headers: res.headers, text, json };
+}
+
+async function api() {
+  const health = await call('/api/health');
+  check('健康检查 200 且数据库可用', [health.status, health.json?.ok, health.json?.db], [200, true, 'ok']);
+  const authRequired = Boolean(health.json?.auth?.required);
+
+  if (authRequired) {
+    check('未登录：接口返回 401', (await call('/api/resumes')).status, 401);
+    const home = await call('/');
+    check('未登录：后台首页跳转到登录页', [home.status, home.headers.get('location')?.startsWith('/login')], [307, true]);
+    check('公开页不受影响：登录页 200', (await call('/login')).status, 200);
+    if (!PASSWORD) {
+      console.error('实例需要登录，但没有提供 ADMIN_PASSWORD。');
+      process.exit(2);
+    }
+    check('错误口令被拒绝', (await call('/api/auth/login', { method: 'POST', body: { password: `${PASSWORD}-wrong` } })).status, 401);
+    const login = await call('/api/auth/login', { method: 'POST', body: { password: PASSWORD } });
+    const setCookie = login.headers.getSetCookie?.()[0] ?? login.headers.get('set-cookie') ?? '';
+    cookie = setCookie.split(';')[0];
+    check('正确口令登录成功并下发会话 cookie', [login.status, cookie.startsWith(`${SESSION_COOKIE}=`)], [200, true]);
+    check('带会话访问接口 200', (await call('/api/resumes')).status, 200);
+    // CSRF：跨站 Origin 的改写请求必须被拒
+    const forbidden = await call('/api/resumes', { method: 'POST', body: { title: 'x' }, headers: { origin: 'https://evil.example' } });
+    check('跨站 Origin 的写请求被拒绝', forbidden.status, 403);
+  } else {
+    console.log('（实例未开启登录，跳过鉴权相关检查）');
+  }
+  return authRequired;
+}
+
+async function createSmokeResume() {
+  const slug = `smoke-${Date.now().toString(36)}`;
+  const created = await call('/api/resumes', { method: 'POST', body: { title: '冒烟测试', slug } });
+  check('新建测试简历 201', created.status, 201);
+  return created.json.resume;
+}
+
+async function roundtrip(resume) {
+  const file = await call(`/api/resumes/${resume.id}/export`);
+  check('导出 JSON：200 + 附件头', [file.status, /attachment/.test(file.headers.get('content-disposition') ?? ''), file.json?.format], [200, true, 'resumate']);
+  const imported = await call('/api/resumes/import', { method: 'POST', body: file.text });
+  check('导入导出的 JSON：新建一份、slug 被占用时自动改名', [imported.status, imported.json?.slugChanged, imported.json?.resume?.slug !== resume.slug], [201, true, true]);
+  const bad = await call('/api/resumes/import', { method: 'POST', body: '{"hello":"world"}' });
+  check('导入无关 JSON：400 且给出中文原因', [bad.status, /文件格式不符/.test(bad.json?.message ?? '')], [400, true]);
+  return imported.json?.resume;
+}
+
+async function browser(resume, authRequired) {
+  const profile = mkdtempSync(join(tmpdir(), 'resumate-smoke-'));
+  const port = 9800 + Math.floor(Math.random() * 300);
+  const edge = spawn(BROWSER, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--disable-extensions',
+    `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--window-size=1440,900', 'about:blank'], { stdio: 'ignore' });
+  try {
+    let targets;
+    for (let i = 0; i < 40; i++) { try { targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); break; } catch { await sleep(250); } }
+    const ws = new WebSocket(targets.find((t) => t.type === 'page').webSocketDebuggerUrl);
+    await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+    let id = 0; const pending = new Map(); const errors = [];
+    ws.onmessage = (ev) => {
+      const m = JSON.parse(ev.data);
+      if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
+      if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+      if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') errors.push(m.params.args.map((a) => a.value ?? a.description).join(' '));
+      if (m.method === 'Page.javascriptDialogOpening') { void send('Page.handleJavaScriptDialog', { accept: true }); }
+    };
+    const send = (method, params = {}) => new Promise((res) => { const i = ++id; pending.set(i, res); ws.send(JSON.stringify({ id: i, method, params })); });
+    const ev = async (expression) => {
+      const r = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+      if (r.result?.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails));
+      return r.result.result.value;
+    };
+    const waitFor = async (expr, timeout = 20000) => {
+      const t0 = Date.now();
+      while (Date.now() - t0 < timeout) {
+        // 页面正在跳转时 CDP 求值会抛 "Execution context was destroyed"，属于瞬时状态，下一轮再试
+        try {
+          if (await ev(expr)) return true;
+        } catch {
+          /* 导航中 */
+        }
+        await sleep(150);
+      }
+      return false;
+    };
+    await send('Runtime.enable'); await send('Page.enable');
+    if (cookie) {
+      const [name, value] = cookie.split('=');
+      await send('Network.enable');
+      await send('Network.setCookie', { name, value, url: BASE });
+    }
+
+    // 编辑器：输入 → 自动保存 → 落库；连续输入一次撤销
+    await send('Page.navigate', { url: `${BASE}/edit/${resume.id}` });
+    check('编辑器加载出模块', await waitFor(`document.querySelectorAll('section[id^="m-"]').length >= 1`, 60000), true);
+    await sleep(1500);
+    await ev(`window.__set = (el, v) => { Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value').set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); };
+      window.__sec = (t) => [...document.querySelectorAll('section[id^="m-"]')].find(s => s.querySelector('h2')?.textContent.trim() === t);
+      window.__sheetName = () => document.querySelector('[data-sheet] section > div:first-child > div:nth-child(2) > div:first-child')?.textContent;
+      window.__status = () => document.querySelector('[data-status]')?.dataset.status; 1`);
+    const nameInput = `window.__sec('个人信息').querySelector('input')`;
+    const originalName = await ev(`${nameInput}.value`);
+    const typed = await ev(`(async () => { const el = ${nameInput}; for (const n of ['冒', '冒烟', '冒烟测', '冒烟测试']) { window.__set(el, n); await new Promise(r => setTimeout(r, 100)); } return el.value; })()`);
+    check('编辑器输入生效并同步到预览', [typed, await ev('window.__sheetName()')], ['冒烟测试', '冒烟测试']);
+    check('自动保存到达"已保存"', await waitFor(`window.__status() === 'saved'`), true);
+    check('保存后库里是输入的值', (await call(`/api/resumes/${resume.id}`)).json?.resume?.content?.modules?.find((m) => m.type === 'basics')?.items?.name, '冒烟测试');
+    await ev(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true })); 1`);
+    check('连续输入一次 Ctrl+Z 全部撤回', await ev(`${nameInput}.value`), originalName);
+    check('顶栏有导出入口', await ev(`!!document.querySelector('a[aria-label="导出 JSON"]')`), true);
+    check(authRequired ? '开启登录时顶栏有退出按钮' : '免登录时不显示退出按钮', await ev(`!!document.querySelector('button[aria-label="退出登录"]')`), authRequired);
+
+    // 后台首页（已登录）：简历列表真的渲染出来；编辑器里的 logo 链接会按会话预取这一页，
+    // 这条路径只有在登录态下才走得到
+    await send('Page.navigate', { url: `${BASE}/` });
+    check('后台首页（已登录）渲染出简历列表', await waitFor(`document.body.textContent.includes('导入 JSON') && document.body.textContent.includes('冒烟测试')`, 60000), true);
+
+    // 公开页
+    await send('Page.navigate', { url: `${BASE}/r/${resume.slug}` });
+    await waitFor(`document.readyState === 'complete' && !!document.querySelector('h1')`, 60000);
+    // 撤销后的内容也会自动保存；展示页读的是库里最新的值
+    check('公开页能打开这份简历', await ev(`document.body.textContent.includes('你的名字') || document.body.textContent.includes('冒烟测试')`), true);
+    // Cache Components 下 404 在流式渲染开始后才判定，HTTP 状态可能是 200 也可能是 404，页面文案才是稳定的断言
+    const missing = await call(`/r/no-such-resume-${Date.now()}`);
+    check('不存在的简历给出 404 页面', [[200, 404].includes(missing.status), /这份简历不存在/.test(missing.text)], [true, true]);
+    check('全程无浏览器控制台错误', errors, []);
+    ws.close();
+    // 可选：把服务端日志交给脚本检查（SMOKE_SERVER_LOG=路径）。按会话预取触发的"预渲染期不稳定值"
+    // 这类错误只在服务端日志里出现，浏览器侧完全看不到
+    if (process.env.SMOKE_SERVER_LOG) {
+      const { readFileSync } = await import('node:fs');
+      const log = readFileSync(process.env.SMOKE_SERVER_LOG, 'utf8');
+      check('服务端日志无 Error / unstable value', /unstable value|Error:|⨯/.test(log), false);
+    }
+  } finally {
+    edge.kill();
+    try { rmSync(profile, { recursive: true, force: true }); } catch { /* 浏览器句柄未释放时留给系统清理 */ }
+  }
+}
+
+async function main() {
+  console.log(`smoke → ${BASE}`);
+  const authRequired = await api();
+  const resume = await createSmokeResume();
+  let imported = null;
+  try {
+    imported = await roundtrip(resume);
+    await browser(resume, authRequired);
+  } finally {
+    if (imported?.id) await call(`/api/resumes/${imported.id}`, { method: 'DELETE' });
+    await call(`/api/resumes/${resume.id}`, { method: 'DELETE' });
+    const left = (await call('/api/resumes')).json?.resumes?.some((r) => r.slug.startsWith('smoke-')) ?? true;
+    check('测试数据已清理', left, false);
+  }
+  if (authRequired) {
+    const loggedOut = await call('/api/auth/logout', { method: 'POST' });
+    cookie = null;
+    check('退出登录后接口回到 401', [(await call('/api/resumes')).status, loggedOut.status], [401, 200]);
+  }
+  console.log(failed === 0 ? '\nALL PASS' : `\n${failed} FAILED`);
+  process.exit(failed === 0 ? 0 : 1);
+}
+
+main().catch((e) => { console.error('SMOKE CRASHED', e); process.exit(1); });

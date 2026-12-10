@@ -211,6 +211,7 @@ function describeHttpError(status: number, body: unknown): string {
   const b = body as { error?: string; message?: string; issues?: { path: PropertyKey[]; message: string }[] } | null;
   if (b?.error === 'MOJIBAKE_DETECTED') return b.message ?? '内容疑似编码损坏，已拒绝写入';
   if (b?.error === 'INVALID_INPUT' && b.issues?.[0]) return describeIssue(b.issues[0]);
+  if (status === 401) return '未登录或登录已过期，请刷新页面重新登录';
   if (status === 404) return '简历不存在（可能已被删除）';
   return `服务端返回 ${status}`;
 }

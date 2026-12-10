@@ -44,6 +44,9 @@ const paths: Record<string, string> = {
   sparkle: 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z',
   file: 'M6 2h8l5 5v15H6zM14 2v5h5M9 13h6M9 17h6',
   calendar: 'M4 5h16v16H4zM8 3v4M16 3v4M4 10h16',
+  logout: 'M10 17l5-5-5-5M15 12H4M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4',
+  upload: 'M12 16V4M7 9l5-5 5 5M4 20h16',
+  lock: 'M6 11V8a6 6 0 0 1 12 0v3M5 11h14v10H5z',
 };
 
 export type IconName = keyof typeof paths;

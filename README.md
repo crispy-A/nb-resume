@@ -1,19 +1,57 @@
 # ResuMate · 模块化简历
 
-面向互联网行业的简历编辑与展示工具。一份 JSON 数据源，三种呈现：编辑器实时预览、公开展示页、A4 打印页。
+面向互联网行业的简历编辑与展示工具，**自托管、单用户**：每个人部署自己的实例，数据在自己的服务器上。一份 JSON 数据源，三种呈现：编辑器实时预览、公开展示页、A4 打印页。
 
-## 快速开始
+## 快速开始（本地开发）
 
 ```bash
 npm install
-npm run db:seed   # 首次：建表 + 写入示例简历（slug=kexin）
-npm run dev       # http://localhost:3000
+cp .env.example .env        # 只需要 DATABASE_PATH；ADMIN_PASSWORD 在开发环境可以留空
+npm run db:seed             # 可选：写入一份示例简历（slug=kexin）。表结构不用管，服务启动时自动迁移
+npm run dev                 # http://localhost:3000
 ```
 
-- `/` 简历列表
-- `/edit/[id]` 编辑器（左栏模块导航 / 中栏编辑 / 右栏 A4 预览）
-- `/r/[slug]` 展示页（可切换主题）
-- `/r/[slug]/print` 打印 / 导出 PDF
+| 路由 | 说明 | 访问 |
+|---|---|---|
+| `/` | 后台：简历列表、新建、导入 JSON、退出登录 | 需登录 |
+| `/edit/[id]` | 编辑器（左栏模块导航 / 中栏编辑 / 右栏 A4 预览） | 需登录 |
+| `/r/[slug]` | 展示页（可切换主题） | 公开 |
+| `/r/[slug]/print` | 打印 / 导出 PDF | 公开 |
+| `/login` | 输入管理口令 | 公开 |
+| `/api/health` | 探活与部署自检（含数据库、口令配置状态） | 公开 |
+
+其余 `/api/*` 全部需要登录。
+
+## 访问控制
+
+没有账号体系，只有一个管理口令 `ADMIN_PASSWORD`（环境变量）：
+
+- 会话是一个 HttpOnly 的签名 cookie（`<过期时间>.<HMAC>`，7 天），签名密钥由口令派生——**改口令即让所有已登录会话失效**，不需要额外的 secret 或会话存储。
+- 两道闸：`proxy.ts` 做乐观拦截（未登录的页面跳 `/login?next=…`，接口回 401，跨站 Origin 的写请求回 403）；每个 Route Handler 和后台页面在贴近数据的地方再校验一次（`lib/auth/guard.ts`），matcher 配错也不会漏数据。
+- 登录接口按来源 IP 限速（15 分钟 10 次失败），另有一个全局桶兜底；状态在进程内存里，重启清零。真正的暴力破解防护应放在反向代理层（nginx `limit_req` / fail2ban）。
+- **生产环境（`next start` / Docker）没设 `ADMIN_PASSWORD` 时"失败即关闭"**：后台与写接口一律拒绝，登录页会给出配置指引；开发环境（`next dev`）留空则免登录。
+- 经反向代理做 HTTPS 终止时，请求头 `x-forwarded-proto: https` 会让会话 cookie 带上 `Secure`。
+
+## 导入 / 导出
+
+- 编辑器顶栏「导出 JSON」下载整份简历（`<slug>.resumate.json`：`{ format, version, exportedAt, resume }`），用来备份或搬家。
+- 后台首页「导入 JSON」把文件变成一份**新**简历（永不覆盖已有的）；slug 被占用时自动换一个。也接受裸的 Resume 对象；旧格式（子项目之前的平铺 `bullets`）在解析时自动升级。
+- 备份 = 备份数据库文件（见下）。
+
+## 部署（Docker + SQLite）
+
+```bash
+export ADMIN_PASSWORD='一串足够长的口令'
+docker compose up -d --build     # http://localhost:3000；数据卷挂在 ./data
+```
+
+- 镜像是多阶段构建的 standalone 产物（`.next/standalone` + `public` + `.next/static` + `db/migrations`），以非 root 用户运行，内置健康检查。
+- **启动即迁移**：`instrumentation.ts` 在服务开始处理请求前把 `db/migrations` 里未应用的迁移跑一遍（幂等）；`next build` 阶段不碰数据库，所以构建机不需要数据卷，`ADMIN_PASSWORD` 也是运行时才读。
+- 环境变量：`ADMIN_PASSWORD`（必填）、`DATABASE_PATH`（默认 `/app/data/resumes.db`）、`PORT` / `HOSTNAME`。
+- 前面建议挂一层反向代理（nginx / Caddy）做 TLS 与请求限制。应用已带 `X-Accel-Buffering: no`，nginx 不用额外关缓冲；展示页是流式渲染的。
+- 备份：`data/` 目录（`resumes.db` 及其 `-wal` / `-shm`）。
+
+不用 Docker 时等价的三步：`npm run build`，把 `public/`、`.next/static/`、`db/migrations/` 拷进 `.next/standalone/`，然后 `ADMIN_PASSWORD=… node .next/standalone/server.js`（或直接 `next start`）。
 
 ## 技术栈
 
@@ -41,23 +79,38 @@ Next.js 16（App Router · Cache Components · Turbopack）· React 19 · TypeSc
 ## 目录
 
 ```
-app/                    路由
-  api/resumes/          GET 列表 / POST 新建；[id] GET / PATCH / DELETE
+proxy.ts                后台访问控制（乐观拦截：页面跳转 / 接口 401 / 跨站写请求 403）
+instrumentation.ts      服务启动钩子：跑迁移、提醒口令配置
+app/
+  page.tsx              后台首页（简历列表）
+  login/                登录页
   edit/[id]/            编辑器页
   r/[slug]/             展示页 + print/ 打印页
+  error.tsx · global-error.tsx · not-found.tsx   错误 / 404 兜底
+  api/resumes/          需登录：GET 列表 / POST 新建；[id] GET / PATCH / DELETE；[id]/export 导出；import 导入
+  api/auth/             login / logout
+  api/health/           探活（公开）
 components/
   editor/               编辑器（模块导航、10 种编辑器、主题选择）
   resume/sheet.tsx      A4 纸面（预览与打印共用）
   showcase/             展示页（动效、主题切换）
+  auth/                 退出登录
   ui/                   Icon、表单控件、Toast
-db/                     Drizzle schema + migrations
+lib/auth/               session（令牌、口令校验）· throttle（登录限速）· guard（请求期校验）
 lib/resume/
   schema.ts             所有类型、Zod schema、模块元信息、要点分析器
   render.ts             ResumeContent → Block IR（三种视图共用）
   editor.ts             useEditor：reducer、undo/redo、自动保存
-  repo.ts               数据访问
+  repo.ts               数据访问（读操作经 io() 排除出构建期预渲染）
+  portable.ts           导出 / 导入格式
   default-content.ts    新建简历的默认模板
-scripts/seed.ts         迁移 + 示例数据
+db/                     Drizzle schema + migrations + migrate.ts
+tests/                  node:test 单元 / 集成测试（npm test）
+scripts/
+  seed.ts               写入示例简历
+  smoke.mjs             端到端冒烟（headless 浏览器，见下）
+  check-encoding / fix-mojibake / README.md   编码事故相关工具与约定
+Dockerfile · docker-compose.yml · .github/workflows/ci.yml
 data/resumes.db         SQLite（已 gitignore）
 ```
 
@@ -67,11 +120,30 @@ SQLite 文件位于 `data/resumes.db`，路径由 `.env` 的 `DATABASE_PATH` 控
 
 ```bash
 npm run db:generate    # 修改 db/schema.ts 后生成迁移
-npm run db:seed        # 执行迁移（幂等；无数据时写入示例）
+npm run db:seed        # 执行迁移（幂等）+ 无简历时写入示例
 npm run db:studio      # Drizzle Studio 查看数据
 ```
 
-Schema 用 Drizzle 定义，迁移到 PostgreSQL 只需换 driver 和 `drizzle.config.ts` 的 dialect。
+迁移在服务启动时自动应用（开发与生产都是），不需要手动跑。Schema 用 Drizzle 定义，迁移到 PostgreSQL 只需换 driver 和 `drizzle.config.ts` 的 dialect。
+
+## 测试与 CI
+
+```bash
+npm run typecheck
+npm run lint           # eslint（next core-web-vitals + typescript）
+npm test               # node:test：schema / IR / reducer / 会话 / 导入导出 / 数据访问（临时 SQLite）
+npm run smoke          # 端到端：需要一个正在运行的实例
+```
+
+`npm run smoke` 用 headless Edge（其它系统用 `SMOKE_BROWSER` 指定浏览器）对一个运行中的实例走一遍：鉴权（未登录跳转、401、跨站 403、登录、退出）→ 新建 → 编辑 → 自动保存落库 → 撤销 → 导出 / 导入 → 公开页。它只新建和删除自己创建的 `smoke-*` 简历；目标不是本机地址时要求显式 `SMOKE_ALLOW_REMOTE=1`。
+
+```bash
+SMOKE_BASE=http://localhost:3000 ADMIN_PASSWORD=… npm run smoke
+```
+
+GitHub Actions（`.github/workflows/ci.yml`）在 push / PR 时跑 typecheck → lint → test → build，构建不需要数据库。
+
+改 Next 相关代码前先读 `node_modules/next/dist/docs/`（见 `AGENTS.md`），这一版和旧认知有不少出入（proxy 取代 middleware、错误边界用 `retry()`、`io()` 等）。
 
 ## 主题
 
@@ -102,9 +174,10 @@ Schema 用 Drizzle 定义，迁移到 PostgreSQL 只需换 driver 和 `drizzle.c
 
 ## 已知限制
 
-- 单用户模式，无登录。
-- 头像 / 封面 / 作品图用原生 `<img>` 加载任意外部 URL，未走 `next/image` 优化。
+- 保存即公开：没有草稿 / 发布两态，编辑中的中间状态对访问展示页的人可见。
+- 头像 / 封面 / 作品图用原生 `<img>` 加载外部 URL，未走 `next/image`，也不能上传。
 - `next/font/google` 只内联 CSS，woff2 在运行时从 Google 拉；境内网络下中文字体会回落到系统字体（回退栈见 `globals.css`），要彻底解决需用 `next/font/local` 自托管子集。
-- 展示页对不存在的 slug 返回 HTTP 200 + 客户端 404 页（Next.js Cache Components 流式渲染的预期行为）。
-- A4 预览是连续长纸面（高度至少一页，内容多了随之变长），不模拟分页；分页由打印页按 `@page` 交给浏览器处理。
+- PDF 依赖浏览器打印：预览是连续长纸面，不模拟分页，也不知道是否超出一页。
+- 没有设置 CSP（Next 的内联脚本与行内样式需要 nonce 或放行）。
+- 展示页对不存在的 slug 在流式渲染开始后才判定 404，因此可能返回 HTTP 200 + 404 页面（Next.js Cache Components 的预期行为）。
 - Turbopack 偶发缓存污染导致 CSS Modules 解析为 `undefined`，删 `.next` 重启即可。

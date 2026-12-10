@@ -24,6 +24,8 @@
 .logo em { font-style: normal; color: var(--accent); }
 .tagline { color: var(--fg-3); margin: 8px 0 0; font-size: 15px; }
 
+.actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+
 .primary {
   display: inline-flex;
   align-items: center;
@@ -41,6 +43,26 @@
 }
 .primary:hover { filter: brightness(1.08); transform: translateY(-1px); }
 .primary:disabled { opacity: 0.6; transform: none; }
+
+.secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 20px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--bg-elev);
+  color: var(--fg);
+  font-weight: 500;
+  font-size: 15px;
+  white-space: nowrap;
+  transition: border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+}
+.secondary:hover { border-color: var(--accent); color: var(--accent); transform: translateY(-1px); }
+.secondary:disabled { opacity: 0.6; transform: none; }
+
+.fileInput { display: none; }
 
 .empty {
   text-align: center;

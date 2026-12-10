@@ -11,6 +11,7 @@ import { useEditor, type Editor } from '@/lib/resume/editor';
 import { MODULE_META, type Module, type ModuleType, type Resume, type ThemeId } from '@/lib/resume/schema';
 import { THEMES } from '@/lib/resume/render';
 import { toast } from '@/components/ui/form';
+import { LogoutButton } from '@/components/auth/logout-button';
 
 const MODULE_ICON: Record<ModuleType, IconName> = {
   basics: 'user', about: 'quote', education: 'cap', experience: 'briefcase', projects: 'code',
@@ -19,9 +20,11 @@ const MODULE_ICON: Record<ModuleType, IconName> = {
 
 interface EditorPageProps {
   initialResume: Resume;
+  /** 部署配置了口令时显示"退出登录"；开发模式免登录时不显示 */
+  authRequired?: boolean;
 }
 
-export function EditorPage({ initialResume }: EditorPageProps) {
+export function EditorPage({ initialResume, authRequired = false }: EditorPageProps) {
   const editor = useEditor(initialResume);
   const { state } = editor;
   const [activeId, setActiveId] = useState<string | null>(state.content.modules[0]?.id ?? null);
@@ -123,6 +126,17 @@ export function EditorPage({ initialResume }: EditorPageProps) {
           <button type="button" className={`${s.btn} ${s.btnGhost} ${s.btnIcon} ${e.mTogglePreview}`} onClick={() => setPanel((p) => (p === 'preview' ? null : 'preview'))} aria-label="A4 预览" aria-expanded={panel === 'preview'}>
             <Icon name="file" />
           </button>
+          {/* 导出走浏览器直接下载（同源带 cookie），不经过编辑器状态 */}
+          <a
+            href={`/api/resumes/${state.id}/export`}
+            download={`${state.slug}.resumate.json`}
+            className={`${s.btn} ${s.btnGhost} ${s.btnIcon}`}
+            title="导出 JSON（备份或迁移到另一个实例）"
+            aria-label="导出 JSON"
+          >
+            <Icon name="download" />
+          </a>
+          {authRequired && <LogoutButton />}
           <a href={viewUrl} target="_blank" rel="noopener noreferrer" className={s.btn}>
             <Icon name="eye" />
             <span className={s.btnLabel}>查看展示页</span>

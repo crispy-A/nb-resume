@@ -1,16 +1,21 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { listResumes, createResume, SlugTaken } from '@/lib/resume/repo';
+import { requireAdminApi } from '@/lib/auth/guard';
 import { CreateResumeInputSchema } from '@/lib/resume/schema';
 import { buildDefaultContent } from '@/lib/resume/default-content';
 
-/** GET /api/resumes → 列表 */
+/** GET /api/resumes → 列表（后台接口，需登录） */
 export async function GET() {
+  const denied = await requireAdminApi();
+  if (denied) return denied;
   const rows = await listResumes();
   return NextResponse.json({ resumes: rows });
 }
 
 /** POST /api/resumes → 新建（预填默认模板） */
 export async function POST(req: NextRequest) {
+  const denied = await requireAdminApi();
+  if (denied) return denied;
   const body = await req.json().catch(() => ({}));
   const parsed = CreateResumeInputSchema.safeParse(body);
   if (!parsed.success) {

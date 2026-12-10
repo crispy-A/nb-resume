@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getResumeById, updateResume, deleteResume, MojibakeDetected, SlugTaken } from '@/lib/resume/repo';
+import { requireAdminApi } from '@/lib/auth/guard';
 import { UpdateResumeInputSchema } from '@/lib/resume/schema';
 
 type Ctx = { params: Promise<{ id: string }> };
 
-/** GET /api/resumes/:id */
+/** GET /api/resumes/:id（后台接口，需登录；公开内容请走页面 /r/[slug]） */
 export async function GET(_req: NextRequest, ctx: Ctx) {
+  const denied = await requireAdminApi();
+  if (denied) return denied;
   const { id } = await ctx.params;
   const resume = await getResumeById(id);
   if (!resume) return NextResponse.json({ error: 'NOT_FOUND' }, { status: 404 });
@@ -14,6 +17,8 @@ export async function GET(_req: NextRequest, ctx: Ctx) {
 
 /** PATCH /api/resumes/:id → 部分更新（title / slug / theme / content 任意组合） */
 export async function PATCH(req: NextRequest, ctx: Ctx) {
+  const denied = await requireAdminApi();
+  if (denied) return denied;
   const { id } = await ctx.params;
   const body = await req.json().catch(() => null);
   const parsed = UpdateResumeInputSchema.safeParse(body);
@@ -42,6 +47,8 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
 
 /** DELETE /api/resumes/:id */
 export async function DELETE(_req: NextRequest, ctx: Ctx) {
+  const denied = await requireAdminApi();
+  if (denied) return denied;
   const { id } = await ctx.params;
   await deleteResume(id);
   return NextResponse.json({ ok: true });

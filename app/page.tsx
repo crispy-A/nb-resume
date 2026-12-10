@@ -1,10 +1,19 @@
 import Link from 'next/link';
 import { Suspense } from 'react';
+import { io } from 'next/cache';
+import { isAuthRequired } from '@/lib/auth/session';
+import { requireAdminPage } from '@/lib/auth/guard';
 import { listResumes } from '@/lib/resume/repo';
 import { Icon } from '@/components/ui/icon';
+import { LogoutButton } from '@/components/auth/logout-button';
 import { NewResumeButton } from './new-button';
+import { ImportButton } from './import-button';
 import s from './page.module.css';
 
+/**
+ * 后台首页：简历列表。整页在登录态后面（proxy 拦截 + ResumeList 内再校验一次）；
+ * 公开的简历页在 /r/[slug]。
+ */
 export default function HomePage() {
   return (
     <main className={s.page}>
@@ -13,7 +22,9 @@ export default function HomePage() {
           <h1 className={s.logo}>Resu<em>mate</em></h1>
           <p className={s.tagline}>面向互联网行业的模块化简历编辑与展示</p>
         </div>
-        <NewResumeButton />
+        <Suspense fallback={null}>
+          <DashboardActions />
+        </Suspense>
       </header>
       <Suspense fallback={<div className={s.empty}>加载中…</div>}>
         <ResumeList />
@@ -22,7 +33,20 @@ export default function HomePage() {
   );
 }
 
+async function DashboardActions() {
+  // 读取"是否需要登录"属于运行期配置，io() 让它不进静态壳
+  await io();
+  return (
+    <div className={s.actions}>
+      <ImportButton />
+      <NewResumeButton />
+      {isAuthRequired() && <LogoutButton />}
+    </div>
+  );
+}
+
 async function ResumeList() {
+  await requireAdminPage();
   const resumes = await listResumes();
   if (resumes.length === 0) {
     return (

@@ -1,4 +1,5 @@
 import { eq } from 'drizzle-orm';
+import { io } from 'next/cache';
 import { db, resumes } from '@/db';
 import { ResumeContentSchema, ResumeSchema, createId, type Resume, type ResumeContent, type ThemeId } from './schema';
 export class ResumeNotFound extends Error {
@@ -50,6 +51,9 @@ export interface ResumeListItem {
 }
 
 export async function listResumes(): Promise<ResumeListItem[]> {
+  // better-sqlite3 是同步驱动，查询在构建期预渲染时会直接执行并可能被烤进静态壳；
+  // io() 让这一段只在真实请求时运行（见 Next 文档 io() / connection()）
+  await io();
   const rows = await db.select().from(resumes).all();
   return rows
     .map((r) => ({
@@ -63,11 +67,13 @@ export async function listResumes(): Promise<ResumeListItem[]> {
 }
 
 export async function getResumeById(id: string): Promise<Resume | null> {
+  await io();
   const row = await db.select().from(resumes).where(eq(resumes.id, id)).get();
   return row ? toResume(row) : null;
 }
 
 export async function getResumeBySlug(slug: string): Promise<Resume | null> {
+  await io();
   const row = await db.select().from(resumes).where(eq(resumes.slug, slug)).get();
   return row ? toResume(row) : null;
 }
