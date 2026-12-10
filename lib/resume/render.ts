@@ -1,5 +1,5 @@
 import type { Module, ThemeId, ResumeContent } from './schema';
-import { formatPeriod, isComplete, normalizeUrl } from './schema';
+import { formatDate, formatPeriod, isComplete, normalizeUrl } from './schema';
 
 /**
  * 纯函数渲染器：把 ResumeContent 渲染成结构化中间表示（IR），
@@ -73,10 +73,17 @@ export interface AboutBlock extends BlockBase {
 
 export type Block = BasicsBlock | EntryBlock | SkillsBlock | AboutBlock;
 
+/** 非空要点：编辑器里留空的行不进 IR，否则纸面 / 时间轴会出现空行 */
+const nonEmpty = (bullets: string[]) => bullets.filter((b) => b.trim());
+
+/** 补协议头后仍有效的链接（空 URL、不安全协议都剔除） */
+const validLinks = (links: { label: string; url: string }[]) =>
+  links.map((l) => ({ label: l.label, url: normalizeUrl(l.url) })).filter((l) => l.url);
+
 /**
  * 把可见模块转成 IR。
  * - 只输出"完整"的条目：必填为空的条目在此过滤（编辑器会提示）。
- * - 所有 URL 经 normalizeUrl 补协议头。
+ * - 所有 URL 经 normalizeUrl 补协议头，不安全的协议（javascript: 等）被丢弃。
  */
 export function toBlocks(content: ResumeContent): Block[] {
   const out: Block[] = [];
@@ -90,7 +97,7 @@ export function toBlocks(content: ResumeContent): Block[] {
           ...base,
           ...m.items,
           avatarUrl: normalizeUrl(m.items.avatarUrl),
-          links: m.items.links.filter((l) => l.url).map((l) => ({ label: l.label, url: normalizeUrl(l.url) })),
+          links: validLinks(m.items.links),
         });
         break;
       case 'about':
@@ -135,15 +142,15 @@ export function toBlocks(content: ResumeContent): Block[] {
             location: e.location,
             url: normalizeUrl(e.url),
             tags: e.tags,
-            // 兼容：没有子项目但有旧 bullets 时，把所有子项目 bullets 拍平
-            bullets: e.subprojects.length === 0 ? [] : e.subprojects.filter((s) => !s.name).flatMap((s) => s.bullets),
+            // 没填子项目名的子项目 = 直接写在经历下的要点，拍平到条目本身
+            bullets: nonEmpty(e.subprojects.filter((s) => !s.name).flatMap((s) => s.bullets)),
             subprojects: e.subprojects.filter((s) => s.name).map((s) => ({
               id: s.id,
               name: s.name,
               role: s.role,
               tags: s.tags,
-              bullets: s.bullets.filter(Boolean),
-              links: s.links.filter((l) => l.url).map((l) => ({ label: l.label, url: normalizeUrl(l.url) })),
+              bullets: nonEmpty(s.bullets),
+              links: validLinks(s.links),
             })),
             featured: e.featured,
           })),
@@ -159,17 +166,17 @@ export function toBlocks(content: ResumeContent): Block[] {
             secondary: p.role,
             period: formatPeriod(p.period),
             tags: p.tags,
-            bullets: p.subprojects.length === 0 ? [] : p.subprojects.filter((s) => !s.name).flatMap((s) => s.bullets),
+            bullets: nonEmpty(p.subprojects.filter((s) => !s.name).flatMap((s) => s.bullets)),
             subprojects: p.subprojects.filter((s) => s.name).map((s) => ({
               id: s.id,
               name: s.name,
               role: s.role,
               tags: s.tags,
-              bullets: s.bullets.filter(Boolean),
-              links: s.links.filter((l) => l.url).map((l) => ({ label: l.label, url: normalizeUrl(l.url) })),
+              bullets: nonEmpty(s.bullets),
+              links: validLinks(s.links),
             })),
             summary: p.summary,
-            links: p.links.filter((l) => l.url).map((l) => ({ label: l.label, url: normalizeUrl(l.url) })),
+            links: validLinks(p.links),
             featured: p.featured,
             coverUrl: normalizeUrl(p.coverUrl),
           })),
@@ -183,7 +190,7 @@ export function toBlocks(content: ResumeContent): Block[] {
             id: c.id,
             primary: c.title,
             secondary: c.issuer,
-            period: c.date ? c.date.replace('-', '.') : '',
+            period: c.date ? formatDate(c.date) : '',
             url: normalizeUrl(c.url),
             tags: [],
             bullets: c.description ? [c.description] : [],
@@ -209,23 +216,26 @@ export function toBlocks(content: ResumeContent): Block[] {
         out.push({
           kind: 'entries',
           ...base,
-          entries: m.items.filter((p) => isComplete('portfolio', p)).map((p) => ({
-            id: p.id,
-            primary: p.title,
-            secondary: p.description,
-            period: '',
-            tags: [],
-            bullets: [],
-            links: p.link ? [{ label: '查看', url: normalizeUrl(p.link) }] : [],
-            coverUrl: normalizeUrl(p.imageUrl),
-          })),
+          entries: m.items.filter((p) => isComplete('portfolio', p)).map((p) => {
+            const link = normalizeUrl(p.link);
+            return {
+              id: p.id,
+              primary: p.title,
+              secondary: p.description,
+              period: '',
+              tags: [],
+              bullets: [],
+              links: link ? [{ label: '查看', url: link }] : [],
+              coverUrl: normalizeUrl(p.imageUrl),
+            };
+          }),
         });
         break;
       case 'custom':
         out.push({
           kind: 'entries',
           ...base,
-          entries: m.items.map((c) => ({
+          entries: m.items.filter((c) => isComplete('custom', c)).map((c) => ({
             id: c.id,
             primary: c.title,
             secondary: c.subtitle,

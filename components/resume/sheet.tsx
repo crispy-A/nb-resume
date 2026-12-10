@@ -6,34 +6,31 @@ interface SheetProps {
   content: ResumeContent;
   focusModuleId?: string | null;
   className?: string;
-  /** 是否在区块上加 data-module 便于外部滚动定位 */
-  navigable?: boolean;
 }
 
 /**
  * A4 纸面：编辑器右栏预览 + 打印页共用。
  * 纯展示，无交互，可作为 Server Component。
  */
-export function Sheet({ content, focusModuleId, className, navigable }: SheetProps) {
+export function Sheet({ content, focusModuleId, className }: SheetProps) {
   const blocks = toBlocks(content);
   return (
     <div className={`${s.sheetWrap} ${className ?? ''}`} data-sheet>
       {blocks.length === 0 && <div className={s.emptyHint}>从左侧添加模块开始</div>}
       <div className={s.sheet}>
         {blocks.map((b) => (
-          <BlockView key={b.moduleId} block={b} focused={b.moduleId === focusModuleId} navigable={navigable} />
+          <BlockView key={b.moduleId} block={b} focused={b.moduleId === focusModuleId} />
         ))}
       </div>
     </div>
   );
 }
 
-function BlockView({ block, focused, navigable }: { block: Block; focused: boolean; navigable?: boolean }) {
+function BlockView({ block, focused }: { block: Block; focused: boolean }) {
   const cls = `${s.section} ${focused ? s.sectionFocus : ''}`;
-  const attrs = navigable ? { 'data-module': block.moduleId, id: `sheet-${block.moduleId}` } : {};
   if (block.kind === 'basics') {
     return (
-      <section className={cls} {...attrs}>
+      <section className={cls}>
         <div className={s.header}>
           <div className={s.avatar}>{block.avatarUrl ? <img src={block.avatarUrl} alt="" /> : block.name.slice(0, 1)}</div>
           <div>
@@ -55,7 +52,7 @@ function BlockView({ block, focused, navigable }: { block: Block; focused: boole
   }
   if (block.kind === 'about') {
     return (
-      <section className={cls} {...attrs}>
+      <section className={cls}>
         <h3 className={s.sectionTitle}>{block.title}</h3>
         <div className={s.about}>
           {block.body && <p>{block.body}</p>}
@@ -70,7 +67,7 @@ function BlockView({ block, focused, navigable }: { block: Block; focused: boole
   }
   if (block.kind === 'skills') {
     return (
-      <section className={cls} {...attrs}>
+      <section className={cls}>
         <h3 className={s.sectionTitle}>{block.title}</h3>
         <div className={s.skills}>
           {block.groups.map((g) => (
@@ -94,7 +91,7 @@ function BlockView({ block, focused, navigable }: { block: Block; focused: boole
   }
   // entries
   return (
-    <section className={cls} {...attrs}>
+    <section className={cls}>
       <h3 className={s.sectionTitle}>{block.title}</h3>
       {block.entries.map((e) => (
         <div key={e.id} className={s.entry}>

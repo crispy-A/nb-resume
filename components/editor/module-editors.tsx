@@ -58,7 +58,7 @@ function BasicsEditor({ module, editor }: EditorProps & { module: Extract<Module
       <Field label="姓名" required error={requiredHint(b, 'name')}>
         <input className={s.input} value={b.name} maxLength={30} onChange={(e) => set({ name: e.target.value })} />
       </Field>
-      <Field label="求职头衔" required help="展示页 Hero 主标题下方的一行字">
+      <Field label="求职头衔" help="展示页 Hero 主标题下方的一行字">
         <input className={s.input} value={b.headline} maxLength={60} onChange={(e) => set({ headline: e.target.value })} />
       </Field>
       <Field label="一句话简介" className={s.spanFull} help={`${b.summary.length} / 300 字，建议 80 字以内`}>
@@ -227,7 +227,7 @@ function ItemFields({ variant, item, onChange, editor }: { variant: ListVariant;
       return (
         <div className={`${s.formGrid} ${s.formGrid3}`}>
           <Field label="公司 / 组织" required error={requiredHint(e, 'org')}><input className={s.input} value={e.org} maxLength={60} onChange={(ev) => set({ org: ev.target.value })} /></Field>
-          <Field label="职位" required><input className={s.input} value={e.role} maxLength={60} onChange={(ev) => set({ role: ev.target.value })} /></Field>
+          <Field label="职位"><input className={s.input} value={e.role} maxLength={60} onChange={(ev) => set({ role: ev.target.value })} /></Field>
           <Field label="地点"><input className={s.input} value={e.location} maxLength={40} onChange={(ev) => set({ location: ev.target.value })} /></Field>
           <Field label="开始"><DatePicker value={e.period.start} onChange={(v) => set({ period: { ...e.period, start: v ?? '' } })} precision={precisionOf(e.period.start)} /></Field>
           <Field label="结束"><DatePicker value={e.period.end} onChange={(v) => set({ period: { ...e.period, end: v } })} allowNow precision={precisionOf(e.period.end)} /></Field>
@@ -301,10 +301,11 @@ function ItemFields({ variant, item, onChange, editor }: { variant: ListVariant;
       const c = item as Extract<Module, { type: 'custom' }>['items'][number];
       return (
         <div className={s.formGrid}>
-          <Field label="标题" required><input className={s.input} value={c.title} maxLength={80} onChange={(ev) => set({ title: ev.target.value })} /></Field>
+          <Field label="标题" required error={requiredHint(c, 'title')}><input className={s.input} value={c.title} maxLength={80} onChange={(ev) => set({ title: ev.target.value })} /></Field>
           <Field label="副标题"><input className={s.input} value={c.subtitle} maxLength={80} onChange={(ev) => set({ subtitle: ev.target.value })} /></Field>
           <Field label="开始"><DatePicker value={c.period?.start ?? null} onChange={(v) => set({ period: v ? { ...(c.period ?? { end: null }), start: v } : c.period })} placeholder="可选" precision={precisionOf(c.period?.start)} /></Field>
-          <Field label="结束"><DatePicker value={c.period?.end ?? null} onChange={(v) => set({ period: c.period ? { ...c.period, end: v } : c.period })} allowNow placeholder="可选" precision={precisionOf(c.period?.end)} /></Field>
+          {/* period 整体可选：没有开始时间时不把空的结束当成"至今"；先选结束也能生效（开始留空） */}
+          <Field label="结束"><DatePicker value={c.period?.end ?? null} onChange={(v) => set({ period: c.period ? { ...c.period, end: v } : v ? { start: '', end: v } : undefined })} allowNow={!!c.period?.start} placeholder="可选" precision={precisionOf(c.period?.end)} /></Field>
           <Field label="正文" className={s.spanFull}><textarea className={s.textarea} rows={3} maxLength={1000} value={c.body} onChange={(ev) => set({ body: ev.target.value })} /></Field>
         </div>
       );

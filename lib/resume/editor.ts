@@ -33,9 +33,13 @@ export interface EditorState {
   dirty: boolean;
   past: ResumeContent[];
   future: ResumeContent[];
+  /** 最近一次内容改动的来源：module 非空表示条目内编辑，用于把连续输入合并成一步撤销 */
+  lastEdit: { module: string | null; at: number } | null;
 }
 
 const HISTORY_LIMIT = 50;
+/** 同一模块内、间隔不超过这个时长的编辑合并为一步撤销，否则每个按键都占一条历史 */
+const COALESCE_MS = 1000;
 
 export function initEditor(resume: Resume): EditorState {
   return {
@@ -47,16 +51,26 @@ export function initEditor(resume: Resume): EditorState {
     dirty: false,
     past: [],
     future: [],
+    lastEdit: null,
   };
 }
 
-function withHistory(state: EditorState, nextContent: ResumeContent): EditorState {
+/**
+ * 应用一次内容改动并记录历史。
+ * - module = null：结构性操作（增删 / 排序 / 显隐 / 重命名），总是压一条新快照。
+ * - module = 模块 id：条目内编辑；与上一次是同一模块且间隔 ≤ COALESCE_MS 时不压栈，并入同一步。
+ */
+function withHistory(state: EditorState, nextContent: ResumeContent, module: string | null): EditorState {
+  const at = Date.now();
+  const last = state.lastEdit;
+  const merged = module !== null && last?.module === module && at - last.at <= COALESCE_MS;
   return {
     ...state,
     content: nextContent,
-    past: [...state.past.slice(-HISTORY_LIMIT + 1), state.content],
+    past: merged ? state.past : [...state.past.slice(-HISTORY_LIMIT + 1), state.content],
     future: [],
     dirty: true,
+    lastEdit: { module, at },
   };
 }
 
@@ -72,10 +86,10 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       return { ...state, theme: action.theme, dirty: true };
 
     case 'UPDATE_MODULE_LIST':
-      return withHistory(state, { ...state.content, modules: action.modules });
+      return withHistory(state, { ...state.content, modules: action.modules }, null);
 
     case 'REMOVE_MODULE':
-      return withHistory(state, { ...state.content, modules: state.content.modules.filter((m) => m.id !== action.id) });
+      return withHistory(state, { ...state.content, modules: state.content.modules.filter((m) => m.id !== action.id) }, null);
 
     case 'MOVE_MODULE': {
       const modules = [...state.content.modules];
@@ -83,54 +97,70 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       if (from < 0) return state;
       const [moved] = modules.splice(from, 1);
       modules.splice(action.toIndex, 0, moved);
-      return withHistory(state, { ...state.content, modules });
+      return withHistory(state, { ...state.content, modules }, null);
     }
 
     case 'TOGGLE_VISIBLE':
-      return {
-        ...state,
-        content: { ...state.content, modules: state.content.modules.map((m) => (m.id === action.id ? { ...m, visible: !m.visible } : m)) },
-        dirty: true,
-      };
+      return withHistory(
+        state,
+        { ...state.content, modules: state.content.modules.map((m) => (m.id === action.id ? { ...m, visible: !m.visible } : m)) },
+        null,
+      );
 
     case 'RENAME_MODULE':
-      return {
-        ...state,
-        content: { ...state.content, modules: state.content.modules.map((m) => (m.id === action.id ? { ...m, title: action.title } : m)) },
-        dirty: true,
-      };
+      return withHistory(
+        state,
+        { ...state.content, modules: state.content.modules.map((m) => (m.id === action.id ? { ...m, title: action.title } : m)) },
+        null,
+      );
 
     case 'UPDATE_ITEMS':
-      return withHistory(state, {
-        ...state.content,
-        modules: state.content.modules.map((m) => (m.id === action.id ? ({ ...m, items: action.items } as Module) : m)),
-      });
+      return withHistory(
+        state,
+        {
+          ...state.content,
+          modules: state.content.modules.map((m) => (m.id === action.id ? ({ ...m, items: action.items } as Module) : m)),
+        },
+        action.id,
+      );
 
     case 'UPDATE_ITEMS_FN': {
       const target = state.content.modules.find((m) => m.id === action.id);
       if (!target) return state;
-      return withHistory(state, {
-        ...state.content,
-        modules: state.content.modules.map((m) => (m.id === action.id ? ({ ...m, items: action.updater(m.items) } as Module) : m)),
-      });
+      return withHistory(
+        state,
+        {
+          ...state.content,
+          modules: state.content.modules.map((m) => (m.id === action.id ? ({ ...m, items: action.updater(m.items) } as Module) : m)),
+        },
+        action.id,
+      );
     }
 
     case 'ADD_ITEM': {
       const target = state.content.modules.find((m) => m.id === action.id);
       if (!target || !Array.isArray(target.items)) return state;
-      return withHistory(state, {
-        ...state.content,
-        modules: state.content.modules.map((m) => (m.id === action.id ? ({ ...m, items: [...(m.items as unknown[]), action.item] } as Module) : m)),
-      });
+      return withHistory(
+        state,
+        {
+          ...state.content,
+          modules: state.content.modules.map((m) => (m.id === action.id ? ({ ...m, items: [...(m.items as unknown[]), action.item] } as Module) : m)),
+        },
+        null,
+      );
     }
 
     case 'REMOVE_ITEM':
-      return withHistory(state, {
-        ...state.content,
-        modules: state.content.modules.map((m) =>
-          m.id === action.id && Array.isArray(m.items) ? ({ ...m, items: (m.items as { id: string }[]).filter((i) => i.id !== action.itemId) } as Module) : m,
-        ),
-      });
+      return withHistory(
+        state,
+        {
+          ...state.content,
+          modules: state.content.modules.map((m) =>
+            m.id === action.id && Array.isArray(m.items) ? ({ ...m, items: (m.items as { id: string }[]).filter((i) => i.id !== action.itemId) } as Module) : m,
+          ),
+        },
+        null,
+      );
 
     case 'MOVE_ITEM': {
       const target = state.content.modules.find((m) => m.id === action.id);
@@ -140,22 +170,27 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       const swapWith = idx + action.dir;
       if (idx < 0 || swapWith < 0 || swapWith >= items.length) return state;
       [items[idx], items[swapWith]] = [items[swapWith], items[idx]];
-      return withHistory(state, {
-        ...state.content,
-        modules: state.content.modules.map((m) => (m.id === action.id ? ({ ...m, items } as Module) : m)),
-      });
+      return withHistory(
+        state,
+        {
+          ...state.content,
+          modules: state.content.modules.map((m) => (m.id === action.id ? ({ ...m, items } as Module) : m)),
+        },
+        null,
+      );
     }
 
     case 'UNDO': {
       if (state.past.length === 0) return state;
       const prev = state.past[state.past.length - 1];
-      return { ...state, content: prev, past: state.past.slice(0, -1), future: [state.content, ...state.future].slice(0, HISTORY_LIMIT), dirty: true };
+      // 撤销后的下一次编辑必须新开一步，不能并进撤销前的那一步
+      return { ...state, content: prev, past: state.past.slice(0, -1), future: [state.content, ...state.future].slice(0, HISTORY_LIMIT), dirty: true, lastEdit: null };
     }
 
     case 'REDO': {
       if (state.future.length === 0) return state;
       const [next, ...rest] = state.future;
-      return { ...state, content: next, future: rest, past: [...state.past, state.content].slice(-HISTORY_LIMIT), dirty: true };
+      return { ...state, content: next, future: rest, past: [...state.past, state.content].slice(-HISTORY_LIMIT), dirty: true, lastEdit: null };
     }
 
     default:
@@ -187,6 +222,10 @@ export function useEditor(initialResume: Resume) {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** 保存串行化：有请求在途时不发第二个，两次 PATCH 乱序返回会让旧内容覆盖新内容 */
+  const inFlight = useRef(false);
+  /** 在途期间又到了保存时机：当前请求完成后立刻再存一次 */
+  const rerun = useRef(false);
 
   // 在 effect 中同步最新 state 给异步保存逻辑使用（避免渲染期写 ref）
   const latest = useRef(state);
@@ -194,51 +233,69 @@ export function useEditor(initialResume: Resume) {
     latest.current = state;
   }, [state]);
 
+  const save = useCallback(async () => {
+    if (inFlight.current) {
+      rerun.current = true;
+      return;
+    }
+    inFlight.current = true;
+    try {
+      // 循环而不是递归：在途期间又到了保存时机（rerun）就紧接着再存一次，请求始终串行
+      do {
+        rerun.current = false;
+        const current = latest.current;
+        if (!current.dirty) continue;
+        const parsed = ResumeContentSchema.safeParse(current.content);
+        if (!parsed.success) {
+          const err: ZodError = parsed.error;
+          setSaveStatus('error');
+          setSaveError(err.issues[0] ? describeIssue(err.issues[0]) : '内容校验未通过');
+          continue;
+        }
+        setSaveStatus('saving');
+        setSaveError(null);
+        // 记录本次要保存的快照：请求期间若有新编辑，完成后不能把 dirty 清掉，
+        // 否则新内容要等下一次按键才会再触发保存
+        const snapshot = current;
+        try {
+          const res = await fetch(`/api/resumes/${current.id}`, {
+            method: 'PATCH',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ title: snapshot.title, theme: snapshot.theme, content: parsed.data }),
+          });
+          if (!res.ok) {
+            const body = await res.json().catch(() => null);
+            throw new Error(describeHttpError(res.status, body));
+          }
+          setLastSavedAt(new Date());
+          const now = latest.current;
+          const unchanged = now.content === snapshot.content && now.title === snapshot.title && now.theme === snapshot.theme;
+          // 有新编辑：保持 dirty，状态继续显示"保存中"；新内容由防抖 effect 重新排期，或在途期间已排期则走 rerun
+          if (unchanged) {
+            setSaveStatus('saved');
+            dispatch({ type: 'MARK_SAVED' });
+          }
+        } catch (e) {
+          setSaveStatus('error');
+          setSaveError(e instanceof Error ? e.message : '网络错误');
+        }
+      } while (rerun.current);
+    } finally {
+      inFlight.current = false;
+    }
+  }, []);
+
   /** 防抖自动保存 */
   useEffect(() => {
     if (!state.dirty) return;
     if (saveTimer.current) clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(async () => {
-      const current = latest.current;
-      const parsed = ResumeContentSchema.safeParse(current.content);
-      if (!parsed.success) {
-        const err: ZodError = parsed.error;
-        setSaveStatus('error');
-        setSaveError(err.issues[0] ? describeIssue(err.issues[0]) : '内容校验未通过');
-        return;
-      }
-      setSaveStatus('saving');
-      setSaveError(null);
-      // 记录本次要保存的快照：请求期间若有新编辑，完成后不能把 dirty 清掉，
-      // 否则新内容要等下一次按键才会再触发保存
-      const snapshot = current;
-      try {
-        const res = await fetch(`/api/resumes/${current.id}`, {
-          method: 'PATCH',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ title: snapshot.title, theme: snapshot.theme, content: parsed.data }),
-        });
-        if (!res.ok) {
-          const body = await res.json().catch(() => null);
-          throw new Error(describeHttpError(res.status, body));
-        }
-        setLastSavedAt(new Date());
-        const now = latest.current;
-        const unchanged = now.content === snapshot.content && now.title === snapshot.title && now.theme === snapshot.theme;
-        // 有新编辑：保持 dirty，effect 已经为最新内容排好下一次保存，状态继续显示"保存中"
-        if (unchanged) {
-          setSaveStatus('saved');
-          dispatch({ type: 'MARK_SAVED' });
-        }
-      } catch (e) {
-        setSaveStatus('error');
-        setSaveError(e instanceof Error ? e.message : '网络错误');
-      }
+    saveTimer.current = setTimeout(() => {
+      void save();
     }, 800);
     return () => {
       if (saveTimer.current) clearTimeout(saveTimer.current);
     };
-  }, [state.content, state.title, state.theme, state.dirty]);
+  }, [state.content, state.title, state.theme, state.dirty, save]);
 
   const undo = useCallback(() => dispatch({ type: 'UNDO' }), []);
   const redo = useCallback(() => dispatch({ type: 'REDO' }), []);

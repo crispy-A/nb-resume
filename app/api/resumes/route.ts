@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { listResumes, createResume } from '@/lib/resume/repo';
+import { listResumes, createResume, SlugTaken } from '@/lib/resume/repo';
 import { CreateResumeInputSchema } from '@/lib/resume/schema';
 import { buildDefaultContent } from '@/lib/resume/default-content';
 
@@ -16,11 +16,19 @@ export async function POST(req: NextRequest) {
   if (!parsed.success) {
     return NextResponse.json({ error: 'INVALID_INPUT', issues: parsed.error.issues }, { status: 400 });
   }
-  const created = await createResume({
-    title: parsed.data.title,
-    slug: parsed.data.slug,
-    theme: parsed.data.theme,
-    content: buildDefaultContent(),
-  });
+  let created: Awaited<ReturnType<typeof createResume>>;
+  try {
+    created = await createResume({
+      title: parsed.data.title,
+      slug: parsed.data.slug,
+      theme: parsed.data.theme,
+      content: buildDefaultContent(),
+    });
+  } catch (e) {
+    if (e instanceof SlugTaken) {
+      return NextResponse.json({ error: 'SLUG_TAKEN', slug: e.slug }, { status: 409 });
+    }
+    throw e;
+  }
   return NextResponse.json({ resume: created }, { status: 201 });
 }

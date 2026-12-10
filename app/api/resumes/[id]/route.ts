@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getResumeById, updateResume, deleteResume, MojibakeDetected } from '@/lib/resume/repo';
+import { getResumeById, updateResume, deleteResume, MojibakeDetected, SlugTaken } from '@/lib/resume/repo';
 import { UpdateResumeInputSchema } from '@/lib/resume/schema';
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -29,6 +29,9 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
         { error: 'MOJIBAKE_DETECTED', message: `内容疑似编码损坏（UTF-8 被按 Latin-1 解码），已拒绝写入。位置：${e.path}`, path: e.path, sample: e.sample },
         { status: 422 },
       );
+    }
+    if (e instanceof SlugTaken) {
+      return NextResponse.json({ error: 'SLUG_TAKEN', slug: e.slug }, { status: 409 });
     }
     if (e instanceof Error && e.message.includes('not found')) {
       return NextResponse.json({ error: 'NOT_FOUND' }, { status: 404 });

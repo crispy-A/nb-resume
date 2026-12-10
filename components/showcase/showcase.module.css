@@ -3,6 +3,9 @@
 .page {
   min-height: 100vh;
   position: relative;
+  /* 自己铺背景：首屏 <html> 还是默认主题，不能露出 body 的底色 */
+  background: var(--bg);
+  color: var(--fg);
 }
 
 /* 阅读进度 */

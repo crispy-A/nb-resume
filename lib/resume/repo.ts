@@ -7,6 +7,13 @@ export class ResumeNotFound extends Error {
   }
 }
 
+/** 新建 / 改 slug 时撞上已有 slug（表上有唯一索引，这里提前给出可读的错误而不是 500） */
+export class SlugTaken extends Error {
+  constructor(public readonly slug: string) {
+    super(`Slug "${slug}" is already taken`);
+  }
+}
+
 /**
  * 检测典型的 UTF-8 → Latin-1 双重编码（mojibake）。
  * 特征：一个 Latin-1 补充区字符紧跟一个或多个 C1 控制字符（U+0080–U+009F），
@@ -68,6 +75,7 @@ export async function getResumeBySlug(slug: string): Promise<Resume | null> {
 export async function createResume(input: { title: string; slug?: string; theme?: ThemeId; content?: ResumeContent }): Promise<Resume> {
   const id = createId('r');
   const slug = input.slug ?? uniqueSlug();
+  if (input.slug && (await getResumeBySlug(slug))) throw new SlugTaken(slug);
   const content = ResumeContentSchema.parse(input.content ?? { modules: [] });
   await db.insert(resumes).values({
     id,
@@ -82,6 +90,7 @@ export async function createResume(input: { title: string; slug?: string; theme?
 export async function updateResume(id: string, patch: Partial<Pick<Resume, 'title' | 'slug' | 'theme' | 'content'>>): Promise<Resume> {
   const row = await db.select().from(resumes).where(eq(resumes.id, id)).get();
   if (!row) throw new ResumeNotFound(id);
+  if (patch.slug && patch.slug !== row.slug && (await getResumeBySlug(patch.slug))) throw new SlugTaken(patch.slug);
   const next = {
     title: patch.title ?? row.title,
     slug: patch.slug ?? row.slug,

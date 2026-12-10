@@ -61,12 +61,14 @@ export function Showcase({ resume }: ShowcaseProps) {
   const printUrl = `/r/${resume.slug}/print`;
 
   const [theme, setTheme] = useState<ThemeId>(resume.theme);
+  // 根节点带 data-theme：首屏（SSR 的 HTML）就按简历主题渲染，不必等水合后才换肤；
+  // <html> 上的主题仍在 effect 里同步，让 body 背景等页面外的部分跟着变
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
 
   return (
-    <div className={s.page}>
+    <div className={s.page} data-theme={theme}>
       <ProgressBar />
       <Toolbar theme={theme} onTheme={setTheme} printUrl={printUrl} />
       <Toc items={sections.map((b) => ({ id: b.moduleId, label: b.title }))} />

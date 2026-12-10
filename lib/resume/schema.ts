@@ -346,11 +346,18 @@ export function formatDate(v: string): string {
   return parts.join('.');
 }
 
-/** 用户可能只填 github.com/me：展示 / 打印时补 https://；空值原样返回 */
+/** 展示 / 打印时放行的协议；javascript: / data: 等一律丢弃，用户填的链接不能变成可执行脚本 */
+const SAFE_SCHEMES = new Set(['http', 'https', 'mailto', 'tel']);
+
+/**
+ * 用户可能只填 github.com/me：展示 / 打印时补 https://；空值原样返回。
+ * 已带协议头的只放行 SAFE_SCHEMES，其余返回空串，调用方据此不渲染链接 / 图片。
+ */
 export function normalizeUrl(u: string): string {
   const v = u.trim();
   if (!v) return '';
-  if (/^[a-z][a-z0-9+.-]*:/i.test(v)) return v; // 已带协议（http:、mailto: 等）
+  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(v);
+  if (scheme) return SAFE_SCHEMES.has(scheme[1].toLowerCase()) ? v : '';
   return `https://${v}`;
 }
 
@@ -363,6 +370,7 @@ const REQUIRED_FIELDS: Partial<Record<ModuleType, readonly string[]>> = {
   credentials: ['title'],
   languages: ['name'],
   portfolio: ['title', 'imageUrl'],
+  custom: ['title'],
 };
 
 /** 条目中仍为空的必填字段名；空数组表示完整。非必填类型恒为完整 */
@@ -396,9 +404,13 @@ export function formatPeriod(p: DateRange): string {
   // 混合精度：天级降为月级，避免 "2021.03 – 2028.06.01" 这种不对称
   const start = startHasDay && endHasDay ? p.start : p.start.slice(0, 7);
   const end = p.end ? (startHasDay && endHasDay ? p.end : p.end.slice(0, 7)) : null;
-  const endLabel = end ?? '至今';
+  const endLabel = end ? formatDate(end) : '至今';
   const [sy, sm, sd] = start.split('-');
-  if (!sd) return `${sy}.${sm} – ${endLabel}`;
+  if (!sd) {
+    // 月精度：起止同月只写一次（"2026.12"），否则 "2026.12 – 2026-12"
+    if (end && end.slice(0, 4) === sy && end.slice(5, 7) === sm) return `${sy}.${sm}`;
+    return `${sy}.${sm} – ${endLabel}`;
+  }
   const [ey, em, ed] = end!.split('-');
   const endText = sy === ey ? (sm === em ? ed : `${em}.${ed}`) : formatDate(end!);
   return `${sy}.${sm}.${sd} – ${endText}`;
