@@ -3,7 +3,7 @@
  * 这里也会先跑一遍迁移，保证在没启过服务的新环境里直接可用。
  * 已有简历时不写入。用法: npm run db:seed
  */
-import { createResume, listResumes } from '@/lib/resume/repo';
+import { createResume, listResumes, publishResume } from '@/lib/resume/repo';
 import { runMigrations } from '@/db/migrate';
 import { buildDefaultContent } from '@/lib/resume/default-content';
 
@@ -24,7 +24,9 @@ async function main() {
     theme: 'editorial',
     content: buildDefaultContent(),
   });
-  console.log(`[seed] created "${r.title}" (slug=${r.slug}, modules=${r.content.modules.length})`);
+  // 示例直接发布，/r/kexin 开箱即可访问；新建的简历默认是未发布的草稿
+  await publishResume(r.id, r.content);
+  console.log(`[seed] created "${r.title}" (slug=${r.slug}, modules=${r.content.modules.length}) and published it`);
 }
 
 main()

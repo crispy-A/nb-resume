@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { listResumes, createResume, SlugTaken } from '@/lib/resume/repo';
 import { requireAdminApi } from '@/lib/auth/guard';
 import { CreateResumeInputSchema } from '@/lib/resume/schema';
-import { buildDefaultContent } from '@/lib/resume/default-content';
+import { buildBlankContent, buildDefaultContent } from '@/lib/resume/default-content';
 
 /** GET /api/resumes → 列表（后台接口，需登录） */
 export async function GET() {
@@ -12,7 +12,7 @@ export async function GET() {
   return NextResponse.json({ resumes: rows });
 }
 
-/** POST /api/resumes → 新建（预填默认模板） */
+/** POST /api/resumes → 新建。template = sample（预填示例，默认）或 blank（模块齐全、内容留空） */
 export async function POST(req: NextRequest) {
   const denied = await requireAdminApi();
   if (denied) return denied;
@@ -27,7 +27,7 @@ export async function POST(req: NextRequest) {
       title: parsed.data.title,
       slug: parsed.data.slug,
       theme: parsed.data.theme,
-      content: buildDefaultContent(),
+      content: parsed.data.template === 'blank' ? buildBlankContent() : buildDefaultContent(),
     });
   } catch (e) {
     if (e instanceof SlugTaken) {

@@ -42,12 +42,28 @@ function assertNoMojibake(value: unknown, path = '$'): void {
   }
 }
 
+export interface Publication {
+  /** 最近一次发布的时间；null = 从未发布，展示页与打印页对外返回 404 */
+  publishedAt: Date | null;
+  /** 草稿相对已发布快照是否有改动（从未发布时恒为 true） */
+  hasUnpublishedChanges: boolean;
+}
+
 export interface ResumeListItem {
   id: string;
   title: string;
   slug: string;
   theme: ThemeId;
   updatedAt: Date;
+  publication: Publication;
+}
+
+function publicationOf(row: typeof resumes.$inferSelect): Publication {
+  return {
+    publishedAt: row.publishedAt,
+    // content 与 published_content 入库前都过了同一个 zod schema，键序一致，可直接比字符串
+    hasUnpublishedChanges: row.publishedContent === null || JSON.stringify(row.content) !== JSON.stringify(row.publishedContent),
+  };
 }
 
 export async function listResumes(): Promise<ResumeListItem[]> {
@@ -62,8 +78,65 @@ export async function listResumes(): Promise<ResumeListItem[]> {
       slug: r.slug,
       theme: r.theme as ThemeId,
       updatedAt: r.updatedAt,
+      publication: publicationOf(r),
     }))
     .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
+}
+
+/** 后台 / 编辑器用的草稿视图：草稿内容 + 发布状态 */
+export interface ResumeDraft {
+  resume: Resume;
+  publication: Publication;
+  /** 已发布的内容快照（null = 从未发布） */
+  publishedContent: ResumeContent | null;
+}
+
+export async function getResumeDraft(id: string): Promise<ResumeDraft | null> {
+  await io();
+  const row = await db.select().from(resumes).where(eq(resumes.id, id)).get();
+  if (!row) return null;
+  const resume = toResume(row);
+  return {
+    resume,
+    publication: publicationOf(row),
+    publishedContent: row.publishedContent ? ResumeContentSchema.parse(row.publishedContent) : null,
+  };
+}
+
+/**
+ * 发布：把传入的快照同时写成草稿和已发布内容。
+ * 快照由调用方（编辑器）带上，而不是读库——自动保存有防抖，读库会漏掉最后一次输入。
+ */
+export async function publishResume(id: string, content: ResumeContent): Promise<ResumeDraft> {
+  await io();
+  const row = await db.select().from(resumes).where(eq(resumes.id, id)).get();
+  if (!row) throw new ResumeNotFound(id);
+  const parsed = ResumeContentSchema.parse(content);
+  assertNoMojibake(parsed, 'content');
+  await db.update(resumes).set({ content: parsed, publishedContent: parsed, publishedAt: new Date(), updatedAt: new Date() }).where(eq(resumes.id, id));
+  return (await getResumeDraft(id))!;
+}
+
+/** 对外可见的版本：已发布的内容快照。从未发布（或 slug 不存在）返回 null */
+export async function getPublishedBySlug(slug: string): Promise<Resume | null> {
+  await io();
+  const row = await db.select().from(resumes).where(eq(resumes.slug, slug)).get();
+  return row?.publishedContent ? publishedView(row) : null;
+}
+
+/** 首页索引用：所有已发布的简历，按最近更新倒序 */
+export async function listPublished(): Promise<Resume[]> {
+  await io();
+  const rows = await db.select().from(resumes).all();
+  return rows
+    .filter((r) => r.publishedContent !== null)
+    .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())
+    .map(publishedView);
+}
+
+/** 标题与主题读当前值（即时生效），内容读已发布快照 */
+function publishedView(row: typeof resumes.$inferSelect): Resume {
+  return ResumeSchema.parse({ id: row.id, title: row.title, slug: row.slug, theme: row.theme, content: row.publishedContent });
 }
 
 export async function getResumeById(id: string): Promise<Resume | null> {

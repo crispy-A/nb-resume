@@ -4,10 +4,10 @@ import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Icon } from '@/components/ui/icon';
 import { toast } from '@/components/ui/form';
-import s from './page.module.css';
+import s from './admin.module.css';
 
 /** 导入导出的 JSON：服务端总是新建一份简历，成功后直接进编辑器 */
-export function ImportButton() {
+export function ImportButton({ className = s.secondary, label }: { className?: string; label?: string }) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const [loading, setLoading] = useState(false);
@@ -44,9 +44,9 @@ export function ImportButton() {
           e.target.value = '';
         }}
       />
-      <button type="button" className={s.secondary} disabled={loading} onClick={() => inputRef.current?.click()}>
+      <button type="button" className={className} disabled={loading} onClick={() => inputRef.current?.click()}>
         <Icon name="upload" size={16} />
-        {loading ? '导入中…' : '导入 JSON'}
+        {loading ? '导入中…' : label ?? '导入 JSON'}
       </button>
     </>
   );

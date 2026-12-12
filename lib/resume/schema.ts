@@ -301,6 +301,8 @@ export const CreateResumeInputSchema = z.object({
   title: z.string().min(1).max(60).default('我的简历'),
   slug: z.string().min(1).max(60).regex(/^[a-z0-9-]+$/).optional(),
   theme: z.enum(THEME_IDS).default('editorial'),
+  /** sample：预填示例内容；blank：模块齐全但字段留空 */
+  template: z.enum(['sample', 'blank']).default('sample'),
 });
 export type CreateResumeInput = z.infer<typeof CreateResumeInputSchema>;
 

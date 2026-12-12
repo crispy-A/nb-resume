@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { editorReducer, initEditor, type EditorAction, type EditorState } from '../lib/resume/editor';
+import { editorReducer, initEditor, canonicalJson, type EditorAction, type EditorState } from '../lib/resume/editor';
 import { buildDefaultContent } from '../lib/resume/default-content';
 import type { Resume } from '../lib/resume/schema';
 
@@ -91,4 +91,45 @@ test('历史快照上限 50，且能一路撤回到初始状态', () => {
     for (let i = 0; i < 50; i++) s = editorReducer(s, { type: 'UNDO' });
     assert.deepEqual(s.content, resume.content);
   });
+});
+
+test('发布基线：从未发布恒为"有修改"；发布后内容一致；改了就标记；撤销回原样后恢复一致', () => {
+  // 从未发布
+  const fresh = initEditor(resume);
+  assert.equal(fresh.publishedJson, null);
+  assert.equal(fresh.publishedAt, null);
+
+  // 已发布且内容没动 → 规范化后的当前内容 == 基线
+  const publishedAt = new Date('2026-12-10T08:00:00.000Z');
+  let s = initEditor(resume, { publishedAt, publishedContent: resume.content });
+  assert.equal(s.publishedAt, publishedAt);
+  assert.equal(canonicalJson(s.content), s.publishedJson);
+
+  // 改内容 → 不一致
+  s = editorReducer(s, setName('另一个名字'));
+  assert.notEqual(canonicalJson(s.content), s.publishedJson);
+
+  // 撤销回原样 → 又一致（对象是新的，但规范化后的 JSON 相同）
+  s = editorReducer(s, { type: 'UNDO' });
+  assert.equal(canonicalJson(s.content), s.publishedJson);
+
+  // 发布：基线换成刚发布的内容
+  s = editorReducer(s, setName('第三个名字'));
+  s = editorReducer(s, { type: 'MARK_PUBLISHED', publishedAt: new Date('2026-12-11T00:00:00.000Z'), publishedJson: canonicalJson(s.content)! });
+  assert.equal(canonicalJson(s.content), s.publishedJson);
+  assert.equal(s.publishedAt?.toISOString(), '2026-12-11T00:00:00.000Z');
+});
+
+test('发布之后的输入新开一步撤销：不会和发布前的连续输入并成一步', () => {
+  let s = initEditor(resume);
+  withFakeClock((advance) => {
+    s = editorReducer(s, setName('甲'));
+    s = editorReducer(s, { type: 'MARK_PUBLISHED', publishedAt: new Date(), publishedJson: canonicalJson(s.content)! });
+    // 距上一次输入还不到 1s：没有发布这一下的话会并进同一步
+    advance(200);
+    s = editorReducer(s, setName('乙'));
+  });
+  assert.equal(s.past.length, 2);
+  s = editorReducer(s, { type: 'UNDO' });
+  assert.equal(nameOf(s), '甲', '一次 Ctrl+Z 只撤掉发布之后的那一步');
 });

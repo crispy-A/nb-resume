@@ -2,7 +2,7 @@ import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 import { isAuthRequired } from '@/lib/auth/session';
 import { requireAdminPage } from '@/lib/auth/guard';
-import { getResumeById } from '@/lib/resume/repo';
+import { getResumeDraft } from '@/lib/resume/repo';
 import { EditorPage } from '@/components/editor/editor';
 
 interface EditPageProps {
@@ -21,7 +21,7 @@ async function EditorLoader({ params }: { params: Promise<{ id: string }> }) {
   // proxy 已在前面拦过一次；这里贴近数据再校验，proxy 的 matcher 配错也不会漏
   await requireAdminPage();
   const { id } = await params;
-  const resume = await getResumeById(id);
-  if (!resume) notFound();
-  return <EditorPage initialResume={resume} authRequired={isAuthRequired()} />;
+  const draft = await getResumeDraft(id);
+  if (!draft) notFound();
+  return <EditorPage initialResume={draft.resume} publication={draft.publication} publishedContent={draft.publishedContent} authRequired={isAuthRequired()} />;
 }

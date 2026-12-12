@@ -8,7 +8,7 @@ import { Icon, type IconName } from '@/components/ui/icon';
 import { Sheet } from '@/components/resume/sheet';
 import { ModuleEditor, ADDABLE_TYPES } from './module-editors';
 import { useEditor, type Editor } from '@/lib/resume/editor';
-import { MODULE_META, type Module, type ModuleType, type Resume, type ThemeId } from '@/lib/resume/schema';
+import { MODULE_META, type Module, type ModuleType, type Resume, type ResumeContent, type ThemeId } from '@/lib/resume/schema';
 import { THEMES } from '@/lib/resume/render';
 import { toast } from '@/components/ui/form';
 import { LogoutButton } from '@/components/auth/logout-button';
@@ -20,12 +20,16 @@ const MODULE_ICON: Record<ModuleType, IconName> = {
 
 interface EditorPageProps {
   initialResume: Resume;
+  /** 发布状态（见 lib/resume/repo.ts 的 Publication）：publishedAt 为 null 表示从未发布 */
+  publication?: { publishedAt: Date | null; hasUnpublishedChanges: boolean };
+  /** 已发布的内容快照，用来判断"有没有未发布的修改" */
+  publishedContent?: ResumeContent | null;
   /** 部署配置了口令时显示"退出登录"；开发模式免登录时不显示 */
   authRequired?: boolean;
 }
 
-export function EditorPage({ initialResume, authRequired = false }: EditorPageProps) {
-  const editor = useEditor(initialResume);
+export function EditorPage({ initialResume, publication, publishedContent = null, authRequired = false }: EditorPageProps) {
+  const editor = useEditor(initialResume, { publishedAt: publication?.publishedAt ?? null, publishedContent });
   const { state } = editor;
   const [activeId, setActiveId] = useState<string | null>(state.content.modules[0]?.id ?? null);
   const [showAddMenu, setShowAddMenu] = useState(false);
@@ -69,6 +73,18 @@ export function EditorPage({ initialResume, authRequired = false }: EditorPagePr
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, [state.dirty]);
 
+  // 发布成功 / 失败给一条 toast。打开页面时 publishedAt 可能已有值，第一次 effect 跳过
+  const lastPublishedAt = useRef(editor.state.publishedAt);
+  useEffect(() => {
+    if (editor.state.publishedAt !== lastPublishedAt.current) {
+      lastPublishedAt.current = editor.state.publishedAt;
+      toast('已发布，展示页已更新');
+    }
+  }, [editor.state.publishedAt]);
+  useEffect(() => {
+    if (editor.publishError) toast(editor.publishError);
+  }, [editor.publishError]);
+
   const addModule = (type: ModuleType) => {
     const id = editor.addModule(type);
     setShowAddMenu(false);
@@ -89,12 +105,16 @@ export function EditorPage({ initialResume, authRequired = false }: EditorPagePr
   };
 
   const viewUrl = `/r/${state.slug}`;
+  // 有未发布的修改时，"查看"和"打印"都走草稿预览（需登录），发布前先看到将要发布的样子
+  const viewHref = editor.hasUnpublishedChanges ? `${viewUrl}?draft=1` : viewUrl;
+  const printHref = editor.hasUnpublishedChanges ? `/r/${state.slug}/print?draft=1` : `/r/${state.slug}/print`;
+  const publishedOnce = editor.state.publishedAt !== null;
 
   return (
     <div className={e.app}>
       <header className={e.topbar}>
         <div className={e.topbarLeft}>
-          <Link href="/" className={e.logo}>Resu<em>mate</em></Link>
+          <Link href="/admin" className={e.logo} title="返回后台">Resu<em>mate</em></Link>
           <button type="button" className={`${s.btn} ${s.btnGhost} ${s.btnIcon} ${e.mToggleNav}`} onClick={() => setPanel((p) => (p === 'nav' ? null : 'nav'))} aria-label="模块导航" aria-expanded={panel === 'nav'}>
             <Icon name="lines" />
           </button>
@@ -137,11 +157,34 @@ export function EditorPage({ initialResume, authRequired = false }: EditorPagePr
             <Icon name="download" />
           </a>
           {authRequired && <LogoutButton />}
-          <a href={viewUrl} target="_blank" rel="noopener noreferrer" className={s.btn}>
+          {/* 发布只针对内容；标题与主题的改动即时生效，不需要发布 */}
+          {editor.publishError && (
+            <span className={e.saveStatus} data-status="error" title={editor.publishError}>发布失败：{editor.publishError}</span>
+          )}
+          <button
+            type="button"
+            className={`${s.btn} ${editor.hasUnpublishedChanges ? s.btnPrimary : s.btnGhost}`}
+            onClick={editor.publish}
+            disabled={editor.publishing || !editor.hasUnpublishedChanges}
+            aria-label="发布"
+            title={
+              !editor.hasUnpublishedChanges
+                ? '已发布：展示页与这里一致'
+                : publishedOnce
+                  ? '有未发布的修改：把当前内容发布到展示页'
+                  : '还没发布过：发布后展示页才会对访客可见'
+            }
+          >
+            <Icon name={editor.hasUnpublishedChanges ? 'upload' : 'check'} />
+            <span className={s.btnLabel}>
+              {editor.publishing ? '发布中…' : editor.hasUnpublishedChanges ? (publishedOnce ? '发布修改' : '发布') : '已发布'}
+            </span>
+          </button>
+          <a href={viewHref} target="_blank" rel="noopener noreferrer" className={s.btn}>
             <Icon name="eye" />
-            <span className={s.btnLabel}>查看展示页</span>
+            <span className={s.btnLabel}>{editor.hasUnpublishedChanges ? '预览草稿' : '查看展示页'}</span>
           </a>
-          <a href={`/r/${state.slug}/print`} target="_blank" rel="noopener noreferrer" className={`${s.btn} ${s.btnPrimary}`}>
+          <a href={printHref} target="_blank" rel="noopener noreferrer" className={`${s.btn} ${s.btnGhost}`}>
             <Icon name="print" />
             <span className={s.btnLabel}>打印 / PDF</span>
           </a>

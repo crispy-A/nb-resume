@@ -20,9 +20,9 @@ export default function LoginPage({ searchParams }: LoginProps) {
   );
 }
 
-/** 只允许站内相对路径，防止 ?next=//evil.com 这类开放跳转 */
+/** 只允许站内相对路径，防止 ?next=//evil.com 这类开放跳转；登录后默认回后台 */
 function safeNext(next?: string): string {
-  return next && next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/login') ? next : '/';
+  return next && next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/login') ? next : '/admin';
 }
 
 async function Gate({ params }: { params: Promise<{ next?: string }> }) {

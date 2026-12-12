@@ -90,3 +90,60 @@ test('编码防线：疑似 UTF-8 被按 Latin-1 解码的内容拒绝写入', a
   assert.equal((await repo.getResumeById(r.id))?.title, '编码测试', '被拒绝的写入不落库');
   await repo.deleteResume(r.id);
 });
+
+const withName = (content: ReturnType<typeof buildDefaultContent>, name: string) => ({
+  modules: content.modules.map((m) => (m.type === 'basics' ? { ...m, items: { ...m.items, name } } : m)),
+});
+const nameOf = (content: { modules: { type: string; items: unknown }[] }) => (content.modules.find((m) => m.type === 'basics')!.items as { name: string }).name;
+
+test('草稿与发布：未发布时对外不可见；发布后展示页读快照，之后的编辑不影响它', async () => {
+  const content = buildDefaultContent();
+  const r = await repo.createResume({ title: '发布测试', slug: 'pub', content });
+
+  // 从未发布
+  let draft = (await repo.getResumeDraft(r.id))!;
+  assert.equal(draft.publication.publishedAt, null);
+  assert.equal(draft.publication.hasUnpublishedChanges, true);
+  assert.equal(draft.publishedContent, null);
+  assert.equal(await repo.getPublishedBySlug('pub'), null, '未发布 → 展示页拿不到');
+  assert.deepEqual(await repo.listPublished(), []);
+
+  // 发布
+  const published = await repo.publishResume(r.id, r.content);
+  assert.ok(published.publication.publishedAt instanceof Date);
+  assert.equal(published.publication.hasUnpublishedChanges, false);
+  assert.ok((await repo.getPublishedBySlug('pub'))!, '发布后对外可见');
+  assert.equal((await repo.listPublished()).length, 1);
+
+  // 再编辑：草稿变了，已发布版本不变
+  await repo.updateResume(r.id, { content: withName(content, '草稿里的新名字') });
+  assert.equal(nameOf((await repo.getPublishedBySlug('pub'))!.content), '陈可欣', '已发布版本不受草稿影响');
+  draft = (await repo.getResumeDraft(r.id))!;
+  assert.equal(nameOf(draft.resume.content), '草稿里的新名字', '编辑器读草稿');
+  assert.equal(draft.publication.hasUnpublishedChanges, true);
+  assert.equal((await repo.listResumes())[0].publication.hasUnpublishedChanges, true, '后台列表也带这个状态');
+
+  // 把内容改回原样：与已发布快照一致 → 不再提示"有未发布的修改"
+  await repo.updateResume(r.id, { content });
+  assert.equal((await repo.getResumeDraft(r.id))!.publication.hasUnpublishedChanges, false, '改回原样后与已发布一致');
+
+  // 改标题 / 主题不算内容改动（它们即时生效，不经过发布）
+  await repo.updateResume(r.id, { title: '只改标题', theme: 'sakura' });
+  assert.equal((await repo.getResumeDraft(r.id))!.publication.hasUnpublishedChanges, false);
+  assert.equal((await repo.getPublishedBySlug('pub'))!.theme, 'sakura', '主题改动对外即时生效');
+
+  // 发布不存在的简历 → ResumeNotFound
+  await assert.rejects(repo.publishResume('no-such-id', content), (e: unknown) => e instanceof repo.ResumeNotFound);
+  await repo.deleteResume(r.id);
+});
+
+test('空白模板：常用模块齐全、能通过校验，必填项留空', async () => {
+  const { buildBlankContent } = await import('../lib/resume/default-content');
+  const blank = buildBlankContent();
+  const types = blank.modules.map((m) => m.type);
+  for (const t of ['basics', 'education', 'experience', 'projects', 'skills']) assert.ok(types.includes(t as never), `缺少模块 ${t}`);
+  const r = await repo.createResume({ title: '空白', slug: 'blank', content: blank });
+  assert.equal(nameOf(r.content), '');
+  assert.equal(await repo.getPublishedBySlug('blank'), null, '新建的简历默认未发布');
+  await repo.deleteResume(r.id);
+});

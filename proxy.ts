@@ -4,8 +4,9 @@ import { SESSION_COOKIE, isAuthRequired, verifySessionToken } from '@/lib/auth/s
 /**
  * 后台访问控制（乐观检查）
  * ------------------------
- * 保护范围：后台首页 `/`、编辑器 `/edit/*`、全部接口 `/api/*`。
- * 公开的内容页 `/r/*`、登录页和下面这几个接口不经过校验。
+ * 保护范围：后台 `/admin`、编辑器 `/edit/*`、全部接口 `/api/*`；另外把未登录访问的
+ * 草稿预览 `/r/*?draft=1` 拦成 307。公开的首页 `/`、展示页 `/r/*`、登录页，
+ * 以及下面这几个接口不经过校验。
  *
  * 这里只看签名 cookie 是否有效，不做数据访问；真正的鉴权边界在各 Route Handler 和
  * 页面里（lib/auth/guard.ts），即使 matcher 配错也不会把数据暴露出去。
@@ -38,7 +39,15 @@ export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   if (PUBLIC_API.has(pathname)) return NextResponse.next();
 
-  const isProtectedPage = pathname === '/' || pathname.startsWith('/edit/');
+  // 草稿预览（?draft=1）挂在公开路由上，但只有登录后能看。页面里的校验发生在流式渲染开始之后，
+  // 访客拿到的会是 200 + 客户端跳转；在这里先拦一道，给出真正的 307，登录后还能跳回草稿页。
+  // 这只是乐观拦截，页面里仍会再校验一次（lib/auth/guard.ts）。
+  if (pathname.startsWith('/r/') && request.nextUrl.searchParams.get('draft') === '1' && isAuthRequired() && !verifySessionToken(request.cookies.get(SESSION_COOKIE)?.value)) {
+    const next = pathname + request.nextUrl.search;
+    return NextResponse.redirect(new URL(`/login?next=${encodeURIComponent(next)}`, request.nextUrl));
+  }
+
+  const isProtectedPage = pathname === '/admin' || pathname.startsWith('/admin/') || pathname.startsWith('/edit/');
   const isApi = pathname.startsWith('/api/');
   if (!isProtectedPage && !isApi) return NextResponse.next();
 
@@ -62,6 +71,6 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // `/:path?` 只是为了命中根路径；其余单段路径在函数里直接放行
-  matcher: ['/:path?', '/edit/:path*', '/api/:path*'],
+  // /r/* 只为了给未登录的 ?draft=1 一个真正的 307；其余 /r/* 请求在函数里直接放行
+  matcher: ['/admin/:path*', '/edit/:path*', '/api/:path*', '/r/:path*'],
 };

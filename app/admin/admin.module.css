@@ -22,7 +22,11 @@
   line-height: 1.1;
 }
 .logo em { font-style: normal; color: var(--accent); }
+.logo { text-decoration: none; color: inherit; }
+.logo:hover em { text-decoration: underline; }
 .tagline { color: var(--fg-3); margin: 8px 0 0; font-size: 15px; }
+.homeLink { color: var(--accent); text-decoration: none; }
+.homeLink:hover { text-decoration: underline; }
 
 .actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 
@@ -124,6 +128,26 @@
   transition: border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
 }
 .link:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+
+/* 发布状态：未发布 / 有未发布的修改的卡片，左侧用一条细线提醒 */
+.cardHead { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.card[data-state='draft'] { border-left: 3px solid var(--warn); }
+.card[data-state='changed'] { border-left: 3px solid color-mix(in oklch, var(--warn) 45%, var(--line)); }
+.cardActions { flex-wrap: wrap; }
+
+/* 首启引导 */
+.onboard { display: flex; flex-direction: column; gap: 28px; }
+.onboardTitle { font-family: var(--display); font-size: 26px; font-weight: 700; margin: 0 0 8px; }
+.onboardHint { margin: 0; color: var(--fg-2); font-size: 14px; line-height: 1.7; }
+.onboardGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 20px; }
+.choice {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 10px;
+  padding: 24px 22px 22px; text-align: left;
+  border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--bg-elev);
+}
+.choiceTitle { font-family: var(--display); font-size: 19px; font-weight: 700; margin: 0; }
+.choiceText { margin: 0; color: var(--fg-2); font-size: 13.5px; line-height: 1.7; flex: 1; }
+.choice button { height: 38px; font-size: 14px; }
 
 @media (max-width: 600px) {
   .page { padding: 32px 20px 60px; }

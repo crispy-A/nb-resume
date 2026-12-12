@@ -35,6 +35,14 @@
 }
 .link:hover { border-color: var(--line-strong); }
 .hint { font-size: 12px; color: var(--fg-3); }
+.draftTag {
+  font-size: 12px;
+  color: var(--warn);
+  border: 1px solid color-mix(in oklch, var(--warn) 45%, transparent);
+  border-radius: 999px;
+  padding: 3px 10px;
+  white-space: nowrap;
+}
 
 .paper {
   max-width: 860px;

@@ -9,6 +9,8 @@ services:
       - "3000:3000"
     environment:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?请在环境变量或 .env 中设置 ADMIN_PASSWORD（后台管理口令）}
+      # 后台里"更新于 / 发布于"按这个时区显示
+      TZ: ${TZ:-Asia/Shanghai}
     volumes:
       # 简历数据库在这个目录里；备份它就够了
       - ./data:/app/data

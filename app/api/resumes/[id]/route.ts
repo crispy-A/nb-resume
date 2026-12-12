@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getResumeById, updateResume, deleteResume, MojibakeDetected, SlugTaken } from '@/lib/resume/repo';
+import { getResumeDraft, updateResume, deleteResume, MojibakeDetected, SlugTaken } from '@/lib/resume/repo';
 import { requireAdminApi } from '@/lib/auth/guard';
 import { UpdateResumeInputSchema } from '@/lib/resume/schema';
 
@@ -10,9 +10,9 @@ export async function GET(_req: NextRequest, ctx: Ctx) {
   const denied = await requireAdminApi();
   if (denied) return denied;
   const { id } = await ctx.params;
-  const resume = await getResumeById(id);
-  if (!resume) return NextResponse.json({ error: 'NOT_FOUND' }, { status: 404 });
-  return NextResponse.json({ resume });
+  const draft = await getResumeDraft(id);
+  if (!draft) return NextResponse.json({ error: 'NOT_FOUND' }, { status: 404 });
+  return NextResponse.json({ resume: draft.resume, publication: draft.publication });
 }
 
 /** PATCH /api/resumes/:id → 部分更新（title / slug / theme / content 任意组合） */

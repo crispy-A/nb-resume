@@ -1,6 +1,16 @@
 import { createModule, type ResumeContent } from './schema';
 
 /**
+ * 空白起点：最常用的几个模块都在、字段留空，第一次用的人照着填即可。
+ * basics 的 name 留空 → 编辑器立刻提示"1 处未完善"，顺带教会用户"必填项"这件事。
+ */
+export function buildBlankContent(): ResumeContent {
+  const basics = createModule('basics');
+  basics.items.name = '';
+  return { modules: [basics, createModule('education'), createModule('experience'), createModule('projects'), createModule('skills')] };
+}
+
+/**
  * 默认模板：新建简历时预填的结构（含示例内容，用户可改可删）。
  * 也用于 seed 脚本初始化数据库。
  */

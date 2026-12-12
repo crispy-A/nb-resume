@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
+import Link from 'next/link';
 import s from './showcase.module.css';
 import { Icon } from '@/components/ui/icon';
 import { toBlocks, THEMES, type Block, type Entry } from '@/lib/resume/render';
@@ -8,6 +9,8 @@ import type { ModuleType, Resume, ThemeId } from '@/lib/resume/schema';
 
 interface ShowcaseProps {
   resume: Resume;
+  /** 草稿预览（仅登录后可达）：底部挂提示条，"打印"也指向草稿的打印页 */
+  draft?: boolean;
 }
 
 /** 各模块在展示页上的英文小标签 */
@@ -52,13 +55,13 @@ function useReducedMotion(): boolean {
   return reduced;
 }
 
-export function Showcase({ resume }: ShowcaseProps) {
+export function Showcase({ resume, draft = false }: ShowcaseProps) {
   const blocks = useMemo(() => toBlocks(resume.content), [resume.content]);
   const basics = blocks.find((b) => b.kind === 'basics');
   // 除 basics 外按编辑器里的模块顺序渲染，标题用模块自己的标题
   const sections = blocks.filter(isSectionBlock).filter(hasContent);
   const projects = sections.find((b) => b.kind === 'entries' && b.moduleType === 'projects');
-  const printUrl = `/r/${resume.slug}/print`;
+  const printUrl = draft ? `/r/${resume.slug}/print?draft=1` : `/r/${resume.slug}/print`;
 
   const [theme, setTheme] = useState<ThemeId>(resume.theme);
   // 根节点带 data-theme：首屏（SSR 的 HTML）就按简历主题渲染，不必等水合后才换肤；
@@ -70,6 +73,12 @@ export function Showcase({ resume }: ShowcaseProps) {
   return (
     <div className={s.page} data-theme={theme}>
       <ProgressBar />
+      {draft && (
+        <div className={s.draftBanner} role="status">
+          <span>草稿预览 · 访客看到的是已发布的版本</span>
+          <Link className={s.draftLink} href={`/edit/${resume.id}`}>返回编辑</Link>
+        </div>
+      )}
       <Toolbar theme={theme} onTheme={setTheme} printUrl={printUrl} />
       <Toc items={sections.map((b) => ({ id: b.moduleId, label: b.title }))} />
       <Animations />

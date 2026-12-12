@@ -1,0 +1,77 @@
+/* 公开首页：已发布简历的索引。只有一份时页面内直接跳转，不会渲染到这里 */
+
+.page {
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 56px 32px 48px;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 28px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 44px;
+}
+.logo {
+  font-family: var(--display);
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1;
+  text-decoration: none;
+  color: inherit;
+}
+.logo em { font-style: normal; color: var(--accent); }
+.adminLink { font-size: 13px; color: var(--fg-3); text-decoration: none; }
+.adminLink:hover { color: var(--accent); }
+
+.status { text-align: center; color: var(--fg-3); padding: 60px 0; }
+
+.empty {
+  text-align: center;
+  padding: 32px 20px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.emptyTitle { font-family: var(--display); font-size: 26px; font-weight: 700; margin: 0; }
+.emptyHint { color: var(--fg-2); font-size: 14px; line-height: 1.8; margin: 0; }
+.link { color: var(--accent); text-decoration: none; padding: 0 2px; }
+.link:hover { text-decoration: underline; }
+
+.grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 20px;
+}
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  height: 100%;
+  padding: 26px 24px 22px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--bg-elev);
+  text-decoration: none;
+  color: inherit;
+  transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+}
+.card:hover { border-color: var(--accent); box-shadow: var(--shadow-md); transform: translateY(-2px); }
+.cardTitle { font-family: var(--display); font-size: 22px; font-weight: 700; }
+.cardMeta { color: var(--fg-2); font-size: 14px; line-height: 1.6; }
+.cardCta { margin-top: 14px; color: var(--accent); font-size: 13px; }
+
+.footer { margin: auto 0 0; padding-top: 48px; color: var(--fg-3); font-size: 12px; text-align: center; }
+
+@media (max-width: 600px) {
+  .page { padding: 32px 20px 40px; }
+}

@@ -59,9 +59,9 @@ async function api() {
 
   if (authRequired) {
     check('未登录：接口返回 401', (await call('/api/resumes')).status, 401);
-    const home = await call('/');
-    check('未登录：后台首页跳转到登录页', [home.status, home.headers.get('location')?.startsWith('/login')], [307, true]);
-    check('公开页不受影响：登录页 200', (await call('/login')).status, 200);
+    const admin = await call('/admin');
+    check('未登录：后台 /admin 跳转到登录页', [admin.status, admin.headers.get('location')?.startsWith('/login')], [307, true]);
+    check('公开页不受影响：站点首页 200、登录页 200', [(await call('/')).status, (await call('/login')).status], [200, 200]);
     if (!PASSWORD) {
       console.error('实例需要登录，但没有提供 ADMIN_PASSWORD。');
       process.exit(2);
@@ -85,7 +85,11 @@ async function createSmokeResume() {
   const slug = `smoke-${Date.now().toString(36)}`;
   const created = await call('/api/resumes', { method: 'POST', body: { title: '冒烟测试', slug } });
   check('新建测试简历 201', created.status, 201);
-  return created.json.resume;
+  const resume = created.json.resume;
+  // 新建的是未发布的草稿：对外不可见（Cache Components 下 404 的 HTTP 状态可能是 200，文案才稳定）
+  const page = await call(`/r/${slug}`);
+  check('未发布的简历对外不可见', [[200, 404].includes(page.status), /这份简历不存在/.test(page.text)], [true, true]);
+  return resume;
 }
 
 async function roundtrip(resume) {
@@ -161,16 +165,68 @@ async function browser(resume, authRequired) {
     check('顶栏有导出入口', await ev(`!!document.querySelector('a[aria-label="导出 JSON"]')`), true);
     check(authRequired ? '开启登录时顶栏有退出按钮' : '免登录时不显示退出按钮', await ev(`!!document.querySelector('button[aria-label="退出登录"]')`), authRequired);
 
-    // 后台首页（已登录）：简历列表真的渲染出来；编辑器里的 logo 链接会按会话预取这一页，
-    // 这条路径只有在登录态下才走得到
-    await send('Page.navigate', { url: `${BASE}/` });
-    check('后台首页（已登录）渲染出简历列表', await waitFor(`document.body.textContent.includes('导入 JSON') && document.body.textContent.includes('冒烟测试')`, 60000), true);
+    // 发布：从未发布 → 发布 → 访客可见；再编辑不外泄；撤销回原样后恢复"已发布"
+    const pubBtn = `document.querySelector('button[aria-label="发布"]')`;
+    const type = (value) => ev(`(async () => { const el = ${nameInput}; for (const n of ${JSON.stringify([...value].map((_, i, a) => a.slice(0, i + 1).join('')))}) { window.__set(el, n); await new Promise(r => setTimeout(r, 100)); } return el.value; })()`);
+    /** 不带会话访问，模拟访客。原始 HTML 里姓名是逐字 <b> 动画节点，查不到连续字符串，所以看 <title>（取自已发布内容） */
+    const asVisitor = async (path) => {
+      const r = await fetch(BASE + path, { redirect: 'manual' });
+      const text = await r.text();
+      return { status: r.status, location: r.headers.get('location') ?? '', text, title: text.match(/<title>([^<]*)<\/title>/)?.[1] ?? '' };
+    };
+    /** 直接问数据库。顶栏的"已保存"可能还是上一轮留下的，拿它当"这次已落库"的依据会假通过 */
+    const waitForDb = async (name) => {
+      const t0 = Date.now();
+      while (Date.now() - t0 < 10000) {
+        const current = (await call(`/api/resumes/${resume.id}`)).json?.resume?.content?.modules?.find((m) => m.type === 'basics')?.items?.name;
+        if (current === name) return true;
+        await sleep(200);
+      }
+      return false;
+    };
+    check('从未发布的简历：发布按钮可用', [await ev(`${pubBtn}?.disabled`), await ev(`${pubBtn}?.textContent.includes('发布')`)], [false, true]);
+    await type('冒烟测试');
+    check('编辑内容已自动保存落库', await waitForDb('冒烟测试'), true);
+    await ev(`${pubBtn}.click(); 1`);
+    check('点击发布后按钮变为"已发布"', await waitFor(`${pubBtn}?.disabled && ${pubBtn}?.textContent.includes('已发布')`), true);
+    const published = await asVisitor(`/r/${resume.slug}`);
+    check('发布后：访客能看到刚发布的内容', [published.status, published.title.includes('冒烟测试')], [200, true]);
 
-    // 公开页
+    await ev(`window.__set(${nameInput}, '冒烟测试改'); 1`);
+    check('发布后再编辑：按钮变为"发布修改"', await waitFor(`!${pubBtn}?.disabled && ${pubBtn}?.textContent.includes('发布修改')`), true);
+    await ev(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true })); 1`);
+    check('撤销回已发布的内容后：按钮恢复"已发布"', await waitFor(`${pubBtn}?.disabled && ${pubBtn}?.textContent.includes('已发布')`), true);
+    await ev(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true })); 1`);
+    check('重做后又是"发布修改"', await waitFor(`!${pubBtn}?.disabled && ${pubBtn}?.textContent.includes('发布修改')`), true);
+
+    // 防抖窗口内（800ms）用站内链接离开编辑器：最后的输入不能丢。
+    // 站内 <Link> 导航不触发 beforeunload，只能靠卸载时立刻保存
+    await ev(`window.__set(${nameInput}, '冒烟测试终稿'); document.querySelector('header a[href="/admin"]').click(); 1`);
+    check('防抖窗口内用站内链接跳走，输入也没丢', [await waitFor(`location.pathname === '/admin'`, 60000), await waitForDb('冒烟测试终稿')], [true, true]);
+    // 后台页面可能先于那次"卸载保存"渲染出来，重新加载后再看发布状态
+    await send('Page.navigate', { url: `${BASE}/admin` });
+    check('后台 /admin 渲染出简历列表和"有未发布的修改"', await waitFor(`document.body.textContent.includes('导入 JSON') && document.body.textContent.includes('冒烟测试') && document.body.textContent.includes('有未发布的修改')`, 60000), true);
+
+    const afterEdit = await asVisitor(`/r/${resume.slug}`);
+    check('未发布的修改不会漏给访客', [afterEdit.title.includes('冒烟测试'), afterEdit.title.includes('冒烟测试终稿')], [true, false]);
+    if (authRequired) {
+      const denied = await asVisitor(`/r/${resume.slug}?draft=1`);
+      check('访客打不开草稿预览：307 跳登录页', [denied.status, denied.location.startsWith('/login')], [307, true]);
+    }
+
+    // 草稿预览（登录态）与公开页看的是同一份简历的两个版本
+    await send('Page.navigate', { url: `${BASE}/r/${resume.slug}?draft=1` });
+    check('草稿预览显示未发布的修改，并带提示条', await waitFor(`document.body.textContent.includes('冒烟测试终稿') && document.body.textContent.includes('草稿预览')`, 60000), true);
     await send('Page.navigate', { url: `${BASE}/r/${resume.slug}` });
-    await waitFor(`document.readyState === 'complete' && !!document.querySelector('h1')`, 60000);
-    // 撤销后的内容也会自动保存；展示页读的是库里最新的值
-    check('公开页能打开这份简历', await ev(`document.body.textContent.includes('你的名字') || document.body.textContent.includes('冒烟测试')`), true);
+    await waitFor(`document.readyState === 'complete' && !!document.querySelector('h1') && document.body.textContent.includes('冒烟测试')`, 60000);
+    check('公开页只显示已发布的版本', await ev(`!document.body.textContent.includes('冒烟测试终稿') && !document.body.textContent.includes('草稿预览')`), true);
+
+    // 站点首页是公开的：只有一份已发布的简历时直接跳到它，多份则是索引页
+    await send('Page.navigate', { url: `${BASE}/` });
+    check('首页 / 公开可访问：跳到唯一的简历，或显示索引', await waitFor(`location.pathname.startsWith('/r/') || document.body.textContent.includes('查看简历')`, 60000), true);
+    const home = await asVisitor('/');
+    check('访客访问首页不是登录页', [/\/login/.test(home.location), home.status === 200 || home.status === 307], [false, true]);
+
     // Cache Components 下 404 在流式渲染开始后才判定，HTTP 状态可能是 200 也可能是 404，页面文案才是稳定的断言
     const missing = await call(`/r/no-such-resume-${Date.now()}`);
     check('不存在的简历给出 404 页面', [[200, 404].includes(missing.status), /这份简历不存在/.test(missing.text)], [true, true]);

@@ -7,20 +7,36 @@
 ```bash
 npm install
 cp .env.example .env        # 只需要 DATABASE_PATH；ADMIN_PASSWORD 在开发环境可以留空
-npm run db:seed             # 可选：写入一份示例简历（slug=kexin）。表结构不用管，服务启动时自动迁移
+npm run db:seed             # 可选：写入一份已发布的示例简历（slug=kexin）。表结构不用管，服务启动时自动迁移
 npm run dev                 # http://localhost:3000
 ```
 
+第一次打开且库里没有简历时，后台 `/admin` 是首启引导：从示例模板开始 / 从空白开始 / 导入 JSON。装依赖时如果本机没有 Python 和 C++ 工具链而报 `node-gyp` 错误，加 `--ignore-scripts` 即可（better-sqlite3 自带预编译二进制，npm ≥ 11 会多此一举地触发源码编译，见 Dockerfile 里的说明）。
+
 | 路由 | 说明 | 访问 |
 |---|---|---|
-| `/` | 后台：简历列表、新建、导入 JSON、退出登录 | 需登录 |
-| `/edit/[id]` | 编辑器（左栏模块导航 / 中栏编辑 / 右栏 A4 预览） | 需登录 |
-| `/r/[slug]` | 展示页（可切换主题） | 公开 |
-| `/r/[slug]/print` | 打印 / 导出 PDF | 公开 |
+| `/` | 站点首页：只有一份已发布的简历时直接跳到它，多份则是索引页 | 公开 |
+| `/admin` | 后台：简历列表（含发布状态）、新建、导入 JSON、退出登录；一份简历都没有时是首启引导 | 需登录 |
+| `/edit/[id]` | 编辑器（左栏模块导航 / 中栏编辑 / 右栏 A4 预览），顶栏「发布」 | 需登录 |
+| `/r/[slug]` | 展示页（可切换主题），只显示**已发布**的版本 | 公开 |
+| `/r/[slug]?draft=1` | 草稿预览：看编辑中、还没发布的样子 | 需登录 |
+| `/r/[slug]/print` | 打印 / 导出 PDF（同样加 `?draft=1` 预览草稿） | 公开 |
 | `/login` | 输入管理口令 | 公开 |
 | `/api/health` | 探活与部署自检（含数据库、口令配置状态） | 公开 |
 
 其余 `/api/*` 全部需要登录。
+
+## 草稿与发布
+
+编辑器里改的是**草稿**，展示页和打印页读的是**最近一次发布的快照**：
+
+- 新建的简历默认未发布，对外是 404；点顶栏「发布」后才可见。之后每次改动都会提示「有未发布的修改」，按钮变成「发布修改」。
+- 没发布的改动不会漏给访客：想先看效果，用「预览草稿」（`?draft=1`，需要登录，页面底部有提示条）。
+- **发布只针对内容**。标题和主题属于外观，改动即时生效，不需要发布。
+- 发布带的是编辑器当前的内容（而不是读库），所以自动保存防抖里的最后几个字也在里面；发布请求和自动保存走同一条串行队列，不会互相覆盖。
+- 把内容改回和已发布版本一样，提示会自动消失（两边都过同一个 schema 再比较）。
+- 从旧版本升级：加发布功能之前就存在的简历，迁移时会自动回填为"已发布"，对外可见性不变。
+- 导出文件里带发布快照，导入到新实例后保持已发布，不用再点一次。
 
 ## 访问控制
 
@@ -34,8 +50,8 @@ npm run dev                 # http://localhost:3000
 
 ## 导入 / 导出
 
-- 编辑器顶栏「导出 JSON」下载整份简历（`<slug>.resumate.json`：`{ format, version, exportedAt, resume }`），用来备份或搬家。
-- 后台首页「导入 JSON」把文件变成一份**新**简历（永不覆盖已有的）；slug 被占用时自动换一个。也接受裸的 Resume 对象；旧格式（子项目之前的平铺 `bullets`）在解析时自动升级。
+- 编辑器顶栏「导出 JSON」下载整份简历（`<slug>.resumate.json`：`{ format, version, exportedAt, resume, published }`），用来备份或搬家；已发布快照也在里面。
+- 后台「导入 JSON」把文件变成一份**新**简历（永不覆盖已有的）；slug 被占用时自动换一个。也接受裸的 Resume 对象；旧格式（子项目之前的平铺 `bullets`）和没有发布快照的旧导出文件都能导入。
 - 备份 = 备份数据库文件（见下）。
 
 ## 部署（Docker + SQLite）
@@ -47,9 +63,9 @@ docker compose up -d --build     # http://localhost:3000；数据卷挂在 ./dat
 
 - 镜像是多阶段构建的 standalone 产物（`.next/standalone` + `public` + `.next/static` + `db/migrations`），以非 root 用户运行，内置健康检查。
 - **启动即迁移**：`instrumentation.ts` 在服务开始处理请求前把 `db/migrations` 里未应用的迁移跑一遍（幂等）；`next build` 阶段不碰数据库，所以构建机不需要数据卷，`ADMIN_PASSWORD` 也是运行时才读。
-- 环境变量：`ADMIN_PASSWORD`（必填）、`DATABASE_PATH`（默认 `/app/data/resumes.db`）、`PORT` / `HOSTNAME`。
+- 环境变量：`ADMIN_PASSWORD`（必填）、`DATABASE_PATH`（默认 `/app/data/resumes.db`）、`PORT` / `HOSTNAME`、`TZ`（后台里"更新于 / 发布于"按时区显示，compose 默认 `Asia/Shanghai`）。
 - 前面建议挂一层反向代理（nginx / Caddy）做 TLS 与请求限制。应用已带 `X-Accel-Buffering: no`，nginx 不用额外关缓冲；展示页是流式渲染的。
-- 备份：`data/` 目录（`resumes.db` 及其 `-wal` / `-shm`）。
+- 备份：`data/` 目录（`resumes.db` 及其 `-wal` / `-shm`）。升级镜像后首次启动会自动跑迁移。
 
 不用 Docker 时等价的三步：`npm run build`，把 `public/`、`.next/static/`、`db/migrations/` 拷进 `.next/standalone/`，然后 `ADMIN_PASSWORD=… node .next/standalone/server.js`（或直接 `next start`）。
 
@@ -82,12 +98,13 @@ Next.js 16（App Router · Cache Components · Turbopack）· React 19 · TypeSc
 proxy.ts                后台访问控制（乐观拦截：页面跳转 / 接口 401 / 跨站写请求 403）
 instrumentation.ts      服务启动钩子：跑迁移、提醒口令配置
 app/
-  page.tsx              后台首页（简历列表）
+  page.tsx              站点首页（公开：唯一的已发布简历直接跳转，否则索引）
+  admin/                后台：简历列表、新建、导入、首启引导（onboarding.tsx）
   login/                登录页
   edit/[id]/            编辑器页
-  r/[slug]/             展示页 + print/ 打印页
+  r/[slug]/             展示页 + print/ 打印页（?draft=1 草稿预览）
   error.tsx · global-error.tsx · not-found.tsx   错误 / 404 兜底
-  api/resumes/          需登录：GET 列表 / POST 新建；[id] GET / PATCH / DELETE；[id]/export 导出；import 导入
+  api/resumes/          需登录：GET 列表 / POST 新建；[id] GET / PATCH / DELETE；[id]/publish 发布；[id]/export 导出；import 导入
   api/auth/             login / logout
   api/health/           探活（公开）
 components/
@@ -100,10 +117,10 @@ lib/auth/               session（令牌、口令校验）· throttle（登录�
 lib/resume/
   schema.ts             所有类型、Zod schema、模块元信息、要点分析器
   render.ts             ResumeContent → Block IR（三种视图共用）
-  editor.ts             useEditor：reducer、undo/redo、自动保存
-  repo.ts               数据访问（读操作经 io() 排除出构建期预渲染）
+  editor.ts             useEditor：reducer、undo/redo、自动保存与发布（同一条串行队列）
+  repo.ts               数据访问（草稿 / 已发布快照；读操作经 io() 排除出构建期预渲染）
   portable.ts           导出 / 导入格式
-  default-content.ts    新建简历的默认模板
+  default-content.ts    新建简历的模板（示例 sample / 空白 blank）
 db/                     Drizzle schema + migrations + migrate.ts
 tests/                  node:test 单元 / 集成测试（npm test）
 scripts/
@@ -131,15 +148,18 @@ npm run db:studio      # Drizzle Studio 查看数据
 ```bash
 npm run typecheck
 npm run lint           # eslint（next core-web-vitals + typescript）
-npm test               # node:test：schema / IR / reducer / 会话 / 导入导出 / 数据访问（临时 SQLite）
+npm test               # node:test：schema / IR / reducer / 会话 / 导入导出 / 数据访问 / 升级迁移（临时 SQLite）
 npm run smoke          # 端到端：需要一个正在运行的实例
 ```
 
-`npm run smoke` 用 headless Edge（其它系统用 `SMOKE_BROWSER` 指定浏览器）对一个运行中的实例走一遍：鉴权（未登录跳转、401、跨站 403、登录、退出）→ 新建 → 编辑 → 自动保存落库 → 撤销 → 导出 / 导入 → 公开页。它只新建和删除自己创建的 `smoke-*` 简历；目标不是本机地址时要求显式 `SMOKE_ALLOW_REMOTE=1`。
+`npm run smoke` 用 headless Edge（其它系统用 `SMOKE_BROWSER` 指定浏览器）对一个运行中的实例走一遍：鉴权（未登录跳转、401、跨站 403、登录、退出）→ 新建（未发布不可见）→ 编辑 → 自动保存落库 → 撤销 → 发布 → 访客可见 → 再编辑不外泄 → 草稿预览 → 导出 / 导入 → 后台 → 首页 → 公开页。它只新建和删除自己创建的 `smoke-*` 简历；目标不是本机地址时要求显式 `SMOKE_ALLOW_REMOTE=1`。
 
 ```bash
 SMOKE_BASE=http://localhost:3000 ADMIN_PASSWORD=… npm run smoke
+SMOKE_SERVER_LOG=/path/to/server.log npm run smoke    # 可选：顺带断言服务端日志里没有 Error
 ```
+
+浏览器侧完全看不到的错误（比如 Cache Components 下预渲染期读到不稳定值）只会出现在服务端日志里，所以把日志交给 `SMOKE_SERVER_LOG` 一起检查更可靠。
 
 GitHub Actions（`.github/workflows/ci.yml`）在 push / PR 时跑 typecheck → lint → test → build，构建不需要数据库。
 
@@ -174,10 +194,10 @@ GitHub Actions（`.github/workflows/ci.yml`）在 push / PR 时跑 typecheck →
 
 ## 已知限制
 
-- 保存即公开：没有草稿 / 发布两态，编辑中的中间状态对访问展示页的人可见。
 - 头像 / 封面 / 作品图用原生 `<img>` 加载外部 URL，未走 `next/image`，也不能上传。
 - `next/font/google` 只内联 CSS，woff2 在运行时从 Google 拉；境内网络下中文字体会回落到系统字体（回退栈见 `globals.css`），要彻底解决需用 `next/font/local` 自托管子集。
 - PDF 依赖浏览器打印：预览是连续长纸面，不模拟分页，也不知道是否超出一页。
 - 没有设置 CSP（Next 的内联脚本与行内样式需要 nonce 或放行）。
-- 展示页对不存在的 slug 在流式渲染开始后才判定 404，因此可能返回 HTTP 200 + 404 页面（Next.js Cache Components 的预期行为）。
+- 展示页对不存在 / 未发布的 slug 在流式渲染开始后才判定 404，因此可能返回 HTTP 200 + 404 页面（Next.js Cache Components 的预期行为）。
+- 后台里的日期按服务端时区显示，浏览器时区不同时可能差一天（容器用 `TZ` 指定）。
 - Turbopack 偶发缓存污染导致 CSS Modules 解析为 `undefined`，删 `.next` 重启即可。

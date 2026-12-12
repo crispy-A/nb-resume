@@ -21,6 +21,7 @@ export type EditorAction =
   | { type: 'ADD_ITEM'; id: string; item: unknown }
   | { type: 'REMOVE_ITEM'; id: string; itemId: string }
   | { type: 'MOVE_ITEM'; id: string; itemId: string; dir: -1 | 1 }
+  | { type: 'MARK_PUBLISHED'; publishedAt: Date; publishedJson: string }
   | { type: 'UNDO' }
   | { type: 'REDO' };
 
@@ -35,13 +36,22 @@ export interface EditorState {
   future: ResumeContent[];
   /** 最近一次内容改动的来源：module 非空表示条目内编辑，用于把连续输入合并成一步撤销 */
   lastEdit: { module: string | null; at: number } | null;
+  /** 已发布的内容快照（序列化后的字符串，作为"有没有未发布修改"的比较基线）；null = 从未发布 */
+  publishedJson: string | null;
+  publishedAt: Date | null;
 }
 
 const HISTORY_LIMIT = 50;
 /** 同一模块内、间隔不超过这个时长的编辑合并为一步撤销，否则每个按键都占一条历史 */
 const COALESCE_MS = 1000;
 
-export function initEditor(resume: Resume): EditorState {
+/** 把内容变成与服务端存储一致的规范字符串：两边都过同一个 schema，键序与默认值一致，可直接比较 */
+export function canonicalJson(content: ResumeContent): string | null {
+  const parsed = ResumeContentSchema.safeParse(content);
+  return parsed.success ? JSON.stringify(parsed.data) : null;
+}
+
+export function initEditor(resume: Resume, publication?: { publishedAt: Date | null; publishedContent: ResumeContent | null }): EditorState {
   return {
     id: resume.id,
     slug: resume.slug,
@@ -52,6 +62,8 @@ export function initEditor(resume: Resume): EditorState {
     past: [],
     future: [],
     lastEdit: null,
+    publishedJson: publication?.publishedContent ? JSON.stringify(publication.publishedContent) : null,
+    publishedAt: publication?.publishedAt ?? null,
   };
 }
 
@@ -78,6 +90,11 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
   switch (action.type) {
     case 'MARK_SAVED':
       return { ...state, dirty: false };
+
+    case 'MARK_PUBLISHED':
+      // 发布之后 reset 合并计时：接下来的输入必然新开一步撤销，
+      // 否则"输入 → 发布 → 紧接着再输入"会被并进发布前那一步，一次 Ctrl+Z 撤掉两段
+      return { ...state, publishedAt: action.publishedAt, publishedJson: action.publishedJson, lastEdit: null };
 
     case 'SET_TITLE':
       return { ...state, title: action.title, dirty: true };
@@ -202,6 +219,12 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
 
 export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 
+/** POST /api/resumes/:id/publish 的响应 */
+interface PublishResponse {
+  publication: { publishedAt: string | null; hasUnpublishedChanges: boolean };
+  publishedContent: ResumeContent | null;
+}
+
 /** 把校验 / 接口错误压成一行给用户看的话 */
 function describeIssue(issue: { path: PropertyKey[]; message: string }): string {
   return `${issue.path.map(String).join('.')}: ${issue.message}`;
@@ -216,8 +239,8 @@ function describeHttpError(status: number, body: unknown): string {
   return `服务端返回 ${status}`;
 }
 
-export function useEditor(initialResume: Resume) {
-  const [state, dispatch] = useReducer(editorReducer, initialResume, initEditor);
+export function useEditor(initialResume: Resume, publication?: { publishedAt: Date | null; publishedContent: ResumeContent | null }) {
+  const [state, dispatch] = useReducer(editorReducer, initialResume, (r) => initEditor(r, publication));
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
   /** 保存失败原因，显示在顶栏（title 里是全文） */
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -227,6 +250,10 @@ export function useEditor(initialResume: Resume) {
   const inFlight = useRef(false);
   /** 在途期间又到了保存时机：当前请求完成后立刻再存一次 */
   const rerun = useRef(false);
+  /** 发布请求：与自动保存走同一条串行队列，保证排在在途的 PATCH 之后，不会被晚到的旧草稿盖回去 */
+  const publishQueued = useRef(false);
+  const [publishing, setPublishing] = useState(false);
+  const [publishError, setPublishError] = useState<string | null>(null);
 
   // 在 effect 中同步最新 state 给异步保存逻辑使用（避免渲染期写 ref）
   const latest = useRef(state);
@@ -245,40 +272,89 @@ export function useEditor(initialResume: Resume) {
       do {
         rerun.current = false;
         const current = latest.current;
-        if (!current.dirty) continue;
+        const wantPublish = publishQueued.current;
+        if (!current.dirty && !wantPublish) continue;
         const parsed = ResumeContentSchema.safeParse(current.content);
         if (!parsed.success) {
           const err: ZodError = parsed.error;
-          setSaveStatus('error');
-          setSaveError(err.issues[0] ? describeIssue(err.issues[0]) : '内容校验未通过');
+          const message = err.issues[0] ? describeIssue(err.issues[0]) : '内容校验未通过';
+          if (current.dirty) {
+            setSaveStatus('error');
+            setSaveError(message);
+          }
+          if (wantPublish) {
+            publishQueued.current = false;
+            setPublishing(false);
+            setPublishError(message);
+          }
           continue;
         }
-        setSaveStatus('saving');
-        setSaveError(null);
         // 记录本次要保存的快照：请求期间若有新编辑，完成后不能把 dirty 清掉，
         // 否则新内容要等下一次按键才会再触发保存
         const snapshot = current;
+        let step: 'save' | 'publish' = 'save';
         try {
-          const res = await fetch(`/api/resumes/${current.id}`, {
-            method: 'PATCH',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ title: snapshot.title, theme: snapshot.theme, content: parsed.data }),
-          });
-          if (!res.ok) {
-            const body = await res.json().catch(() => null);
-            throw new Error(describeHttpError(res.status, body));
+          if (current.dirty) {
+            setSaveStatus('saving');
+            setSaveError(null);
+            const res = await fetch(`/api/resumes/${current.id}`, {
+              method: 'PATCH',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ title: snapshot.title, theme: snapshot.theme, content: parsed.data }),
+            });
+            if (!res.ok) {
+              const body = await res.json().catch(() => null);
+              throw new Error(describeHttpError(res.status, body));
+            }
+            setLastSavedAt(new Date());
+            const now = latest.current;
+            const unchanged = now.content === snapshot.content && now.title === snapshot.title && now.theme === snapshot.theme;
+            // 有新编辑：保持 dirty，状态继续显示"保存中"；新内容由防抖 effect 重新排期，或在途期间已排期则走 rerun
+            if (unchanged) {
+              setSaveStatus('saved');
+              dispatch({ type: 'MARK_SAVED' });
+            }
           }
-          setLastSavedAt(new Date());
-          const now = latest.current;
-          const unchanged = now.content === snapshot.content && now.title === snapshot.title && now.theme === snapshot.theme;
-          // 有新编辑：保持 dirty，状态继续显示"保存中"；新内容由防抖 effect 重新排期，或在途期间已排期则走 rerun
-          if (unchanged) {
-            setSaveStatus('saved');
-            dispatch({ type: 'MARK_SAVED' });
+          if (publishQueued.current) {
+            step = 'publish';
+            // 发布带的就是这次的快照，而不是读库：防抖期间的最后几个字也在里面
+            publishQueued.current = false;
+            const res = await fetch(`/api/resumes/${snapshot.id}/publish`, {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ content: parsed.data }),
+            });
+            const body: PublishResponse = await res.json().catch(() => null);
+            if (!res.ok || !body?.publishedContent) throw new Error(describeHttpError(res.status, body));
+            const now = latest.current;
+            const unchanged = now.content === snapshot.content && now.title === snapshot.title && now.theme === snapshot.theme;
+            dispatch({
+              type: 'MARK_PUBLISHED',
+              publishedAt: body.publication.publishedAt ? new Date(body.publication.publishedAt) : new Date(),
+              publishedJson: JSON.stringify(ResumeContentSchema.parse(body.publishedContent)),
+            });
+            if (unchanged) {
+              setSaveStatus('saved');
+              dispatch({ type: 'MARK_SAVED' });
+            }
+            setPublishing(false);
+            setPublishError(null);
           }
         } catch (e) {
-          setSaveStatus('error');
-          setSaveError(e instanceof Error ? e.message : '网络错误');
+          const message = e instanceof Error ? e.message : '网络错误';
+          if (step === 'publish') {
+            setPublishing(false);
+            setPublishError(message);
+          } else {
+            setSaveStatus('error');
+            setSaveError(message);
+            // 草稿都没存进去就不发布：带着没落库的内容发布没有意义
+            if (publishQueued.current) {
+              publishQueued.current = false;
+              setPublishing(false);
+              setPublishError(`草稿保存失败，已取消发布：${message}`);
+            }
+          }
         }
       } while (rerun.current);
     } finally {
@@ -298,8 +374,34 @@ export function useEditor(initialResume: Resume) {
     };
   }, [state.content, state.title, state.theme, state.dirty, save]);
 
+  // 编辑器卸载（站内跳转到别的页面）时，把防抖窗口里的改动立刻存掉，否则最后 800ms 的输入会静默丢失。
+  // 整页跳转 / 关闭标签页由 beforeunload 的提示兜底，但站内的 <Link> 导航不会触发 beforeunload。
+  // fetch 不随组件卸载而中断，所以这里发出去的保存会正常完成。
+  useEffect(
+    () => () => {
+      if (saveTimer.current) clearTimeout(saveTimer.current);
+      if (latest.current.dirty) void save();
+    },
+    [save],
+  );
+
   const undo = useCallback(() => dispatch({ type: 'UNDO' }), []);
   const redo = useCallback(() => dispatch({ type: 'REDO' }), []);
+
+  /** 发布当前内容：排进保存队列，等在途的保存结束后再发 */
+  const publish = useCallback(() => {
+    publishQueued.current = true;
+    setPublishing(true);
+    setPublishError(null);
+    void save();
+  }, [save]);
+
+  /** 草稿相对已发布快照是否有改动（从未发布恒为 true）。两边都过同一个 schema 再比字符串 */
+  const hasUnpublishedChanges = useMemo(() => {
+    if (state.publishedJson === null) return true;
+    const json = canonicalJson(state.content);
+    return json === null || json !== state.publishedJson;
+  }, [state.content, state.publishedJson]);
 
   /** Ctrl/Cmd+Z / Ctrl+Shift+Z（输入框内交给浏览器） */
   useEffect(() => {
@@ -354,6 +456,10 @@ export function useEditor(initialResume: Resume) {
     saveStatus,
     saveError,
     lastSavedAt,
+    publishing,
+    publishError,
+    publish,
+    hasUnpublishedChanges,
     canUndo: state.past.length > 0,
     canRedo: state.future.length > 0,
     undo,

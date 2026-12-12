@@ -4,7 +4,11 @@
 FROM node:24-bookworm-slim AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci
+# --ignore-scripts：better-sqlite3 自带各平台的预编译二进制，本不需要编译；但只要包目录里有
+# binding.gyp，npm（>= 11）就会替它合成一条 `node-gyp rebuild`，而 slim 镜像没有 Python 和
+# 编译工具链，必然失败。本项目的依赖里没有需要安装脚本才能工作的包
+# （esbuild 的平台二进制通过 optionalDependencies 提供）。
+RUN npm ci --ignore-scripts
 
 # ---------- 构建 ----------
 FROM deps AS builder
@@ -22,8 +26,8 @@ ENV NODE_ENV=production \
     HOSTNAME=0.0.0.0 \
     DATABASE_PATH=/app/data/resumes.db
 
-RUN groupadd --system --gid 1001 nodejs \
-  && useradd --system --uid 1001 --gid nodejs nextjs
+# 非 root 运行；用普通用户的 uid（--system 会因为 1001 超出 SYS_UID_MAX 而告警）
+RUN groupadd --gid 1001 nodejs && useradd --uid 1001 --gid nodejs --no-create-home nextjs
 
 COPY --from=builder /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
