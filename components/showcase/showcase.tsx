@@ -83,7 +83,7 @@ export function Showcase({ resume, draft = false }: ShowcaseProps) {
       <Toc items={sections.map((b) => ({ id: b.moduleId, label: b.title }))} />
       <Animations />
       <div className={s.wrap}>
-        {basics?.kind === 'basics' && <Hero basics={basics} printUrl={printUrl} projectsId={projects?.moduleId} />}
+        {basics?.kind === 'basics' && <Hero basics={basics} printUrl={printUrl} pdfUrl={draft ? undefined : `/r/${resume.slug}/resume.pdf`} projectsId={projects?.moduleId} />}
         <main>
           {sections.map((b) => (
             <SectionView key={b.moduleId} block={b} />
@@ -151,10 +151,12 @@ function ProgressBar() {
 interface HeroProps {
   basics: Extract<Block, { kind: 'basics' }>;
   printUrl: string;
+  /** 已发布时有真正的 PDF 直链；草稿预览退回打印页 */
+  pdfUrl?: string;
   projectsId?: string;
 }
 
-function Hero({ basics, printUrl, projectsId }: HeroProps) {
+function Hero({ basics, printUrl, pdfUrl, projectsId }: HeroProps) {
   const chars = Array.from(basics.name);
   const titles = basics.headlines.length > 0 ? basics.headlines : [basics.headline].filter(Boolean);
   return (
@@ -179,7 +181,7 @@ function Hero({ basics, printUrl, projectsId }: HeroProps) {
         <div className={s.heroActions}>
           {projectsId && <a className={`${s.btn} ${s.btnPrimary}`} href={`#${projectsId}`}>看项目</a>}
           {basics.email && <a className={s.btn} href={`mailto:${basics.email}`}>联系我</a>}
-          <a className={s.btn} href={printUrl} target="_blank" rel="noopener noreferrer">
+          <a className={s.btn} href={pdfUrl ?? printUrl} target="_blank" rel="noopener noreferrer">
             <Icon name="download" size={16} />
             简历 PDF
           </a>

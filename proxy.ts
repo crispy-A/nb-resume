@@ -49,6 +49,8 @@ export function proxy(request: NextRequest) {
 
   const isProtectedPage = pathname === '/admin' || pathname.startsWith('/admin/') || pathname.startsWith('/edit/');
   const isApi = pathname.startsWith('/api/');
+  // 上传的图片是公开资源（展示页 / 打印页要能引用），只有 GET / HEAD 放行；上传接口本身仍需登录
+  if (pathname.startsWith('/api/uploads/') && SAFE_METHODS.has(request.method)) return NextResponse.next();
   if (!isProtectedPage && !isApi) return NextResponse.next();
 
   // CSRF 双保险：会话 cookie 是 SameSite=Strict，跨站请求本来就带不上；

@@ -3,6 +3,8 @@ import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import { requireAdminPage } from '@/lib/auth/guard';
 import { getPublishedBySlug, getResumeBySlug } from '@/lib/resume/repo';
+import { personJsonLd } from '@/lib/resume/seo';
+import { siteUrl } from '@/lib/site';
 import { toBlocks } from '@/lib/resume/render';
 import { Showcase } from '@/components/showcase/showcase';
 
@@ -23,9 +25,15 @@ export async function generateMetadata({ params, searchParams }: ResumePageProps
   if (!resume) return { title: '未找到简历', ...noindex };
   const basics = toBlocks(resume.content).find((b) => b.kind === 'basics');
   const name = basics?.kind === 'basics' && basics.name ? basics.name : resume.title;
+  const title = name;
+  const description = basics?.kind === 'basics' ? basics.summary || basics.headline || undefined : undefined;
+  const url = `/r/${resume.slug}`;
   return {
-    title: name,
-    description: basics?.kind === 'basics' ? basics.summary || basics.headline || undefined : undefined,
+    title,
+    description,
+    alternates: { canonical: url },
+    openGraph: { type: 'profile', title, description, url, siteName: 'ResuMate', locale: 'zh_CN' },
+    twitter: { card: 'summary', title, description },
     ...noindex,
   };
 }
@@ -53,5 +61,11 @@ async function ShowcaseLoader({ params, searchParams }: ResumePageProps) {
   }
   const resume = await getPublishedBySlug(slug);
   if (!resume) notFound();
-  return <Showcase resume={resume} />;
+  return (
+    <>
+      {/* 结构化数据：只在公开版本输出，草稿不参与索引 */}
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(personJsonLd(resume, siteUrl())) }} />
+      <Showcase resume={resume} />
+    </>
+  );
 }

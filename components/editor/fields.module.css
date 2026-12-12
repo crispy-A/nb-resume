@@ -74,6 +74,20 @@
 .linkRow { display: grid; grid-template-columns: 100px minmax(0, 1fr) auto; gap: 6px; align-items: center; }
 .linkRowCompact { grid-template-columns: 90px minmax(0, 1fr) auto; }
 
+/* ---- 图片地址 + 上传 ---- */
+.imageRow { display: flex; gap: 6px; align-items: center; }
+.imageRow > :first-child { flex: 1; min-width: 0; }
+.fileInput { display: none; }
+.uploadBtn {
+  flex-shrink: 0; display: inline-flex; align-items: center; gap: 5px;
+  height: 36px; padding: 0 11px; border-radius: var(--radius-sm);
+  border: 1px solid var(--line); background: var(--bg-elev); color: var(--fg-2);
+  font-size: 12px; white-space: nowrap;
+  transition: border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+.uploadBtn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.uploadBtn:disabled { opacity: 0.6; }
+
 @media (max-width: 760px) {
   .card { padding: 12px 14px 14px; }
   .cardBody { grid-template-columns: minmax(0, 1fr); }

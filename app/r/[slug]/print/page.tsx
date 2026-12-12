@@ -37,6 +37,9 @@ async function PrintLoader({ params, searchParams }: PrintPageProps) {
     <>
       <div className={s.toolbar}>
         <PrintButton />
+        {draft !== '1' && (
+          <a className={s.btn} href={`/r/${resume.slug}/resume.pdf`}>下载 PDF</a>
+        )}
         {draft === '1' && (
           <>
             <span className={s.draftTag}>草稿预览 · 访客看到的是已发布的版本</span>

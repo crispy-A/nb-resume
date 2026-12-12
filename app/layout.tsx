@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Inter, Noto_Sans_SC, Noto_Serif_SC, JetBrains_Mono } from 'next/font/google';
 import { ToastHost } from '@/components/ui/form';
+import { siteUrl } from '@/lib/site';
 import './globals.css';
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' });
@@ -9,8 +10,12 @@ const notoSerif = Noto_Serif_SC({ subsets: ['latin'], weight: ['600', '700'], va
 const jetbrains = JetBrains_Mono({ subsets: ['latin'], variable: '--font-jetbrains-mono', display: 'swap' });
 
 export const metadata: Metadata = {
+  // 部署到正式域名时设置 SITE_URL；canonical / OpenGraph / sitemap 都以它为准
+  metadataBase: new URL(siteUrl()),
   title: { default: 'ResuMate · 模块化简历', template: '%s · ResuMate' },
   description: '面向互联网行业的模块化简历编辑与展示工具',
+  openGraph: { siteName: 'ResuMate', locale: 'zh_CN', type: 'website' },
+  robots: { index: true, follow: true },
 };
 
 export default function RootLayout({ children }: LayoutProps<'/'>) {

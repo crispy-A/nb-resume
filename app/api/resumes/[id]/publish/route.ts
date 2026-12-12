@@ -1,6 +1,7 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse, after } from 'next/server';
 import { requireAdminApi } from '@/lib/auth/guard';
 import { publishResume, MojibakeDetected, ResumeNotFound } from '@/lib/resume/repo';
+import { ensurePdf } from '@/lib/resume/pdf';
 import { UpdateResumeInputSchema } from '@/lib/resume/schema';
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -21,6 +22,15 @@ export async function POST(req: NextRequest, ctx: Ctx) {
   }
   try {
     const draft = await publishResume(id, parsed.data.content);
+    // 发布成功后立刻在后台生成 PDF（响应先返回，生成失败也不影响发布；
+    // 访客下载时发现文件过期还会再懒生成一次）
+    after(async () => {
+      try {
+        await ensurePdf(draft.resume.slug, draft.publication.publishedAt);
+      } catch (e) {
+        console.error('[pdf] 发布后生成失败', e);
+      }
+    });
     return NextResponse.json({
       resume: draft.resume,
       publication: { publishedAt: draft.publication.publishedAt?.toISOString() ?? null, hasUnpublishedChanges: false },

@@ -358,6 +358,12 @@ const SAFE_SCHEMES = new Set(['http', 'https', 'mailto', 'tel']);
 export function normalizeUrl(u: string): string {
   const v = u.trim();
   if (!v) return '';
+  // 站内相对路径（比如上传接口返回的 /api/uploads/xxx.png）原样保留。
+  // 以 // 或 /\ 开头的是"协议相对"地址，浏览器会把开头的斜杠折叠掉，等于外站链接，直接丢弃
+  if (v.startsWith('/')) {
+    if (v.startsWith('//') || v.startsWith('/\\')) return '';
+    return v;
+  }
   const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(v);
   if (scheme) return SAFE_SCHEMES.has(scheme[1].toLowerCase()) ? v : '';
   return `https://${v}`;

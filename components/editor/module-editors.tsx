@@ -7,6 +7,7 @@ import { Field, TagsInput, SwitchRow } from '@/components/ui/form';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Icon } from '@/components/ui/icon';
 import { LinksEditor, SubProjectsEditor } from './shared';
+import { ImageUrlField } from './image-field';
 import { MODULE_ORDER, MODULE_META, type Module } from '@/lib/resume/schema';
 import type { Editor } from '@/lib/resume/editor';
 
@@ -67,8 +68,8 @@ function BasicsEditor({ module, editor }: EditorProps & { module: Extract<Module
       <Field label="所在城市">
         <input className={s.input} value={b.location} maxLength={40} onChange={(e) => set({ location: e.target.value })} />
       </Field>
-      <Field label="头像 URL" help="留空则显示姓名首字">
-        <input className={s.input} type="url" placeholder="https://" maxLength={500} value={b.avatarUrl} onChange={(e) => set({ avatarUrl: e.target.value })} />
+      <Field label="头像 URL" help="留空则显示姓名首字；也可以直接上传">
+        <ImageUrlField value={b.avatarUrl} onChange={(v) => set({ avatarUrl: v })} placeholder="https:// 或点上传" />
       </Field>
       <Field label="邮箱">
         <input className={s.input} type="email" value={b.email} maxLength={80} onChange={(e) => set({ email: e.target.value })} />
@@ -248,7 +249,7 @@ function ItemFields({ variant, item, onChange, editor }: { variant: ListVariant;
           <Field label="角色"><input className={s.input} value={p.role} maxLength={60} onChange={(ev) => set({ role: ev.target.value })} /></Field>
           <Field label="开始"><DatePicker value={p.period.start} onChange={(v) => set({ period: { ...p.period, start: v ?? '' } })} precision={precisionOf(p.period.start)} /></Field>
           <Field label="结束"><DatePicker value={p.period.end} onChange={(v) => set({ period: { ...p.period, end: v } })} allowNow precision={precisionOf(p.period.end)} /></Field>
-          <Field label="封面图 URL"><input className={s.input} type="url" placeholder="https://" maxLength={500} value={p.coverUrl} onChange={(ev) => set({ coverUrl: ev.target.value })} /></Field>
+          <Field label="封面图 URL"><ImageUrlField value={p.coverUrl} onChange={(v) => set({ coverUrl: v })} /></Field>
           <Field label="一句话介绍" className={s.spanFull}><input className={s.input} value={p.summary} maxLength={300} onChange={(ev) => set({ summary: ev.target.value })} /></Field>
           <Field label="技术栈" className={s.spanFull}><TagsInput value={p.tags} onChange={(tags) => set({ tags })} /></Field>
           <Field label="子模块 / 分工" className={s.spanFull} help="大项目可拆成多个子模块，每个模块各自的要点">
@@ -291,7 +292,7 @@ function ItemFields({ variant, item, onChange, editor }: { variant: ListVariant;
       return (
         <div className={`${s.formGrid} ${s.formGrid3}`}>
           <Field label="作品标题" required className={s.span2} error={requiredHint(p, 'title')}><input className={s.input} value={p.title} maxLength={80} onChange={(ev) => set({ title: ev.target.value })} /></Field>
-          <Field label="图片 URL" required error={requiredHint(p, 'imageUrl')}><input className={s.input} type="url" placeholder="https://" maxLength={500} value={p.imageUrl} onChange={(ev) => set({ imageUrl: ev.target.value })} /></Field>
+          <Field label="图片 URL" required error={requiredHint(p, 'imageUrl')}><ImageUrlField value={p.imageUrl} onChange={(v) => set({ imageUrl: v })} /></Field>
           <Field label="外链" className={s.span2}><input className={s.input} type="url" placeholder="https://" maxLength={300} value={p.link} onChange={(ev) => set({ link: ev.target.value })} /></Field>
           <Field label="说明" className={s.spanFull}><input className={s.input} value={p.description} maxLength={200} onChange={(ev) => set({ description: ev.target.value })} /></Field>
         </div>

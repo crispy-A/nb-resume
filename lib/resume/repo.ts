@@ -124,6 +124,13 @@ export async function getPublishedBySlug(slug: string): Promise<Resume | null> {
   return row?.publishedContent ? publishedView(row) : null;
 }
 
+/** 已发布版本 + 发布时间（PDF 新鲜度判断要用发布时间） */
+export async function getPublishedState(slug: string): Promise<{ resume: Resume; publishedAt: Date | null } | null> {
+  await io();
+  const row = await db.select().from(resumes).where(eq(resumes.slug, slug)).get();
+  return row?.publishedContent ? { resume: publishedView(row), publishedAt: row.publishedAt } : null;
+}
+
 /** 首页索引用：所有已发布的简历，按最近更新倒序 */
 export async function listPublished(): Promise<Resume[]> {
   await io();

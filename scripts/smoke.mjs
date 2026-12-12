@@ -102,7 +102,53 @@ async function roundtrip(resume) {
   return imported.json?.resume;
 }
 
-async function browser(resume, authRequired) {
+/** 图片上传：PNG 通过、图片可匿名读取；文本 / SVG / 超大文件被拒；上传地址能写进简历并在展示页生效 */
+async function uploads(resume, authRequired) {
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+  const send = async (body, filename, type, withCookie = true) => {
+    const form = new FormData();
+    form.append('file', new Blob([body], { type }), filename);
+    const res = await fetch(`${BASE}/api/uploads`, { method: 'POST', headers: withCookie && cookie ? { cookie } : {}, body: form });
+    const json = await res.json().catch(() => null);
+    return { status: res.status, json };
+  };
+  const ok = await send(png, 'tiny.png', 'image/png');
+  check('上传 PNG：201 + 返回站内地址', [ok.status, /^\/api\/uploads\/[0-9a-f]{16}\.png$/.test(ok.json?.url ?? '')], [201, true]);
+  const img = await fetch(BASE + ok.json.url);
+  const buf = Buffer.from(await img.arrayBuffer());
+  check('上传的图片可不带会话公开读取', [img.status, img.headers.get('content-type'), buf.length === png.length], [200, 'image/png', true]);
+  check('文本文件被拒（415）', (await send(Buffer.from('hello'), 'x.png', 'image/png')).status, 415);
+  check('SVG 被拒（415，不支持内嵌脚本的格式）', (await send(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>1</script></svg>'), 'x.svg', 'image/svg+xml')).status, 415);
+  const huge = Buffer.alloc(4 * 1024 * 1024 + 1024);
+  png.copy(huge);
+  check('超过 4MB 被拒（413）', (await send(huge, 'big.png', 'image/png')).status, 413);
+  if (authRequired) check('未登录不能上传（401）', (await send(png, 'tiny.png', 'image/png', false)).status, 401);
+
+  // 写入头像字段：站内相对地址要能通过 normalizeUrl 并出现在展示页里
+  const draft = (await call(`/api/resumes/${resume.id}`)).json;
+  const content = {
+    ...draft.resume.content,
+    modules: draft.resume.content.modules.map((m) => (m.type === 'basics' ? { ...m, items: { ...m.items, avatarUrl: ok.json.url } } : m)),
+  };
+  check('把上传地址写进头像字段', (await call(`/api/resumes/${resume.id}`, { method: 'PATCH', body: { content } })).status, 200);
+  return ok.json.url;
+}
+
+/** SEO：robots / sitemap / canonical / 结构化数据 */
+async function seo(resume, imported) {
+  const robots = await fetch(`${BASE}/robots.txt`);
+  const robotsText = await robots.text();
+  check('robots.txt：放行公开页、禁后台与接口、声明 sitemap', [robots.status, /Disallow: \/admin/.test(robotsText), /Disallow: \/api\//.test(robotsText), robotsText.includes(`${BASE}/sitemap.xml`)], [200, true, true, true]);
+  const sitemap = await fetch(`${BASE}/sitemap.xml`);
+  const sitemapText = await sitemap.text();
+  check('sitemap.xml：含已发布的简历、不含未发布的', [sitemap.status, sitemapText.includes(`${BASE}/r/${resume.slug}`), sitemapText.includes(`${BASE}/r/${imported.slug}`)], [200, true, false]);
+  const page = await (await fetch(`${BASE}/r/${resume.slug}`)).text();
+  check('展示页：canonical 指向自己', page.includes(`rel="canonical" href="${BASE}/r/${resume.slug}"`), true);
+  check('展示页：输出 Person 结构化数据', [page.includes('application/ld+json'), page.includes('"@type":"Person"'), page.includes('冒烟测试')], [true, true, true]);
+  check('草稿预览不输出结构化数据', (await (await fetch(`${BASE}/r/${resume.slug}?draft=1`)).text()).includes('application/ld+json'), false);
+}
+
+async function browser(resume, authRequired, importedSlug) {
   const profile = mkdtempSync(join(tmpdir(), 'resumate-smoke-'));
   const port = 9800 + Math.floor(Math.random() * 300);
   const edge = spawn(BROWSER, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--disable-extensions',
@@ -163,6 +209,7 @@ async function browser(resume, authRequired) {
     await ev(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true })); 1`);
     check('连续输入一次 Ctrl+Z 全部撤回', await ev(`${nameInput}.value`), originalName);
     check('顶栏有导出入口', await ev(`!!document.querySelector('a[aria-label="导出 JSON"]')`), true);
+    check('编辑器有图片上传入口', await ev(`document.querySelectorAll('input[type="file"][accept*="image/png"]').length >= 1`), true);
     check(authRequired ? '开启登录时顶栏有退出按钮' : '免登录时不显示退出按钮', await ev(`!!document.querySelector('button[aria-label="退出登录"]')`), authRequired);
 
     // 发布：从未发布 → 发布 → 访客可见；再编辑不外泄；撤销回原样后恢复"已发布"
@@ -189,8 +236,21 @@ async function browser(resume, authRequired) {
     check('编辑内容已自动保存落库', await waitForDb('冒烟测试'), true);
     await ev(`${pubBtn}.click(); 1`);
     check('点击发布后按钮变为"已发布"', await waitFor(`${pubBtn}?.disabled && ${pubBtn}?.textContent.includes('已发布')`), true);
+    check('发布后编辑器出现 PDF 下载入口', await ev(`!!document.querySelector('a[aria-label="下载 PDF"]')`), true);
     const published = await asVisitor(`/r/${resume.slug}`);
     check('发布后：访客能看到刚发布的内容', [published.status, published.title.includes('冒烟测试')], [200, true]);
+    check('展示页引用了上传的图片地址', published.text.includes('/api/uploads/'), true);
+
+    // PDF：发布时生成（after()），访客下载直链；这里等它就绪再断言内容与体积
+    const fetchBinary = async (path) => {
+      const r = await fetch(BASE + path, { redirect: 'manual' });
+      const buf = Buffer.from(await r.arrayBuffer());
+      return { status: r.status, type: r.headers.get('content-type') ?? '', head: buf.subarray(0, 5).toString('latin1'), bytes: buf.length, buf };
+    };
+    const pdf = await fetchBinary(`/r/${resume.slug}/resume.pdf`);
+    check('访客下载 PDF：200、application/pdf、%PDF 头、体积合理', [pdf.status, pdf.type, pdf.head, pdf.bytes > 50_000], [200, 'application/pdf', '%PDF-', true]);
+    check('展示页 Hero 的「简历 PDF」指向真 PDF', published.text.includes(`/r/${resume.slug}/resume.pdf`), true);
+    check('未发布的简历没有 PDF', (await fetchBinary(`/r/${importedSlug}/resume.pdf`)).status, 404);
 
     await ev(`window.__set(${nameInput}, '冒烟测试改'); 1`);
     check('发布后再编辑：按钮变为"发布修改"', await waitFor(`!${pubBtn}?.disabled && ${pubBtn}?.textContent.includes('发布修改')`), true);
@@ -252,7 +312,9 @@ async function main() {
   let imported = null;
   try {
     imported = await roundtrip(resume);
-    await browser(resume, authRequired);
+    await uploads(resume, authRequired);
+    await browser(resume, authRequired, imported?.slug);
+    await seo(resume, imported);
   } finally {
     if (imported?.id) await call(`/api/resumes/${imported.id}`, { method: 'DELETE' });
     await call(`/api/resumes/${resume.id}`, { method: 'DELETE' });

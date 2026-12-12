@@ -156,6 +156,18 @@ export function EditorPage({ initialResume, publication, publishedContent = null
           >
             <Icon name="download" />
           </a>
+          {publishedOnce && (
+            <a
+              href={`/r/${state.slug}/resume.pdf`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`${s.btn} ${s.btnGhost} ${s.btnIcon}`}
+              title="下载已发布的 PDF"
+              aria-label="下载 PDF"
+            >
+              <Icon name="file" />
+            </a>
+          )}
           {authRequired && <LogoutButton />}
           {/* 发布只针对内容；标题与主题的改动即时生效，不需要发布 */}
           {editor.publishError && (

@@ -30,7 +30,7 @@
      next/font/google 只内联 CSS，woff2 在运行时从 fonts.gstatic.com 拉；国内加载不到时中文回落到系统字体，
      所以回退栈要按平台挑像样的衬线：macOS 宋体 → Windows 华文中宋/思源宋体 → 宋体 */
   --font-serif: var(--font-noto-serif-sc), "Source Han Serif SC", "Noto Serif CJK SC", "Songti SC", "STZhongsong", "SimSun", Georgia, serif;
-  --font-sans: var(--font-inter), var(--font-noto-sans-sc), "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-sans: var(--font-inter), var(--font-noto-sans-sc), "Source Han Sans SC", "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
   --font-mono: var(--font-jetbrains-mono), "SFMono-Regular", Consolas, monospace;
 
   /* 层级 */
