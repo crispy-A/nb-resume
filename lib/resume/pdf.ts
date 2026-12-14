@@ -40,18 +40,22 @@ function browserPath(): string | null {
   );
 }
 
-/** 已有的 PDF 是否还对应最近一次发布（文件比发布版本新即可复用） */
-export function isPdfFresh(slug: string, publishedAt: Date | null): boolean {
+/**
+ * 已有的 PDF 是否还对应最近一次"可见变化"（文件比它新即可复用）。
+ * basis 取「发布时间」和「更新时间」里更晚的那个：版式、主题、标题都属于外观，
+ * 改了不需要发布就对外生效，但同样要让 PDF 重新生成，否则访客下到的是旧版式的纸。
+ */
+export function isPdfFresh(slug: string, basis: Date | null): boolean {
   const file = pdfPath(slug);
   if (!existsSync(file)) return false;
-  return publishedAt === null || statSync(file).mtimeMs >= publishedAt.getTime();
+  return basis === null || statSync(file).mtimeMs >= basis.getTime();
 }
 
 const inflight = new Map<string, Promise<string>>();
 
 /** 生成（或复用）某份简历的 PDF。同一份简历的并发请求只渲染一次 */
-export async function ensurePdf(slug: string, publishedAt: Date | null): Promise<string> {
-  if (isPdfFresh(slug, publishedAt)) return pdfPath(slug);
+export async function ensurePdf(slug: string, basis: Date | null): Promise<string> {
+  if (isPdfFresh(slug, basis)) return pdfPath(slug);
   const running = inflight.get(slug);
   if (running) return running;
   const task = renderPdf(slug).finally(() => inflight.delete(slug));

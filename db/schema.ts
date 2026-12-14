@@ -13,6 +13,8 @@ export const resumes = sqliteTable('resumes', {
   title: text('title').notNull().default('我的简历'),
   slug: text('slug').notNull().unique(),
   theme: text('theme').notNull().default('editorial'),
+  /** 纸面版式 id（见 lib/resume/schema.ts 的 LAYOUT_IDS）；与主题一样属于外观，改动即时生效 */
+  layout: text('layout').notNull().default('classic'),
   content: text('content', { mode: 'json' }).$type<ResumeContent>().notNull(),
   publishedContent: text('published_content', { mode: 'json' }).$type<ResumeContent>(),
   publishedAt: integer('published_at', { mode: 'timestamp_ms' }),

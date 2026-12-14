@@ -26,7 +26,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
     // 访客下载时发现文件过期还会再懒生成一次）
     after(async () => {
       try {
-        await ensurePdf(draft.resume.slug, draft.publication.publishedAt);
+        await ensurePdf(draft.resume.slug, new Date());
       } catch (e) {
         console.error('[pdf] 发布后生成失败', e);
       }

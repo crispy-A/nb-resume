@@ -28,6 +28,9 @@ const SECTION_LABEL: Partial<Record<ModuleType, string>> = {
 
 type SectionBlock = Exclude<Block, { kind: 'basics' }>;
 
+/** 双栏版式把这几类模块放到右侧栏（与纸面 Sheet 的规则一致） */
+const RAIL_TYPES = new Set<string>(['skills', 'credentials', 'languages']);
+
 const isSectionBlock = (b: Block): b is SectionBlock => b.kind !== 'basics';
 
 /** 条目被必填过滤掉后可能为空，空区块不渲染、不进 TOC */
@@ -70,8 +73,13 @@ export function Showcase({ resume, draft = false }: ShowcaseProps) {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
 
+  // 版式与纸面共用同一套分区规则：双栏时技能 / 证书 / 语言进右侧栏，章节导航让位给侧栏
+  const twoColumn = resume.layout === 'twoColumn';
+  const railSections = twoColumn ? sections.filter((b) => RAIL_TYPES.has(b.moduleType)) : [];
+  const mainSections = twoColumn ? sections.filter((b) => !RAIL_TYPES.has(b.moduleType)) : sections;
+
   return (
-    <div className={s.page} data-theme={theme}>
+    <div className={s.page} data-theme={theme} data-layout={resume.layout}>
       <ProgressBar />
       {draft && (
         <div className={s.draftBanner} role="status">
@@ -80,17 +88,50 @@ export function Showcase({ resume, draft = false }: ShowcaseProps) {
         </div>
       )}
       <Toolbar theme={theme} onTheme={setTheme} printUrl={printUrl} />
-      <Toc items={sections.map((b) => ({ id: b.moduleId, label: b.title }))} />
+      {!twoColumn && <Toc items={sections.map((b) => ({ id: b.moduleId, label: b.title }))} />}
       <Animations />
       <div className={s.wrap}>
         {basics?.kind === 'basics' && <Hero basics={basics} printUrl={printUrl} pdfUrl={draft ? undefined : `/r/${resume.slug}/resume.pdf`} projectsId={projects?.moduleId} />}
-        <main>
-          {sections.map((b) => (
-            <SectionView key={b.moduleId} block={b} />
-          ))}
-        </main>
+        {twoColumn ? (
+          <div className={s.twoCol}>
+            <main>
+              {mainSections.map((b) => (
+                <SectionView key={b.moduleId} block={b} />
+              ))}
+            </main>
+            <aside className={s.sideRail}>
+              {basics?.kind === 'basics' && <ContactRail basics={basics} />}
+              {railSections.map((b) => (
+                <SectionView key={b.moduleId} block={b} />
+              ))}
+            </aside>
+          </div>
+        ) : (
+          <main>
+            {sections.map((b) => (
+              <SectionView key={b.moduleId} block={b} />
+            ))}
+          </main>
+        )}
         {basics?.kind === 'basics' && <Footer basics={basics} />}
       </div>
+    </div>
+  );
+}
+
+/** 双栏版式的右侧联系方式卡片 */
+function ContactRail({ basics }: { basics: Extract<Block, { kind: 'basics' }> }) {
+  const links = basics.links.filter((l) => l.url);
+  if (!basics.location && !basics.email && !basics.phone && links.length === 0) return null;
+  return (
+    <div className={s.railCard}>
+      <div className={s.railTitle}>联系方式</div>
+      {basics.location && <span>{basics.location}</span>}
+      {basics.email && <a href={`mailto:${basics.email}`}>{basics.email}</a>}
+      {basics.phone && <a href={`tel:${basics.phone}`}>{basics.phone}</a>}
+      {links.map((l, i) => (
+        <a key={i} href={l.url} target="_blank" rel="noopener noreferrer">{l.label || l.url.replace(/^https?:\/\//, '')} ↗</a>
+      ))}
     </div>
   );
 }

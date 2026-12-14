@@ -16,7 +16,9 @@ export async function GET(_req: Request, ctx: Ctx) {
 
   let file: string;
   try {
-    file = await ensurePdf(slug, published.publishedAt);
+    // 版式 / 主题改了也会改 updatedAt：取两者更晚的作为"该重新生成"的基准
+    const basis = published.publishedAt && published.publishedAt > published.updatedAt ? published.publishedAt : published.updatedAt;
+    file = await ensurePdf(slug, basis);
   } catch (e) {
     console.error('[pdf] 生成失败', e);
     return Response.json({ error: 'PDF_FAILED', message: 'PDF 生成失败，请稍后重试或改用打印页' }, { status: 503 });

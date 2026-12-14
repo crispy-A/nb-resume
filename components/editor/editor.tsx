@@ -8,7 +8,7 @@ import { Icon, type IconName } from '@/components/ui/icon';
 import { Sheet } from '@/components/resume/sheet';
 import { ModuleEditor, ADDABLE_TYPES } from './module-editors';
 import { useEditor, type Editor } from '@/lib/resume/editor';
-import { MODULE_META, type Module, type ModuleType, type Resume, type ResumeContent, type ThemeId } from '@/lib/resume/schema';
+import { MODULE_META, LAYOUT_IDS, LAYOUT_META, type LayoutId, type Module, type ModuleType, type Resume, type ResumeContent, type ThemeId } from '@/lib/resume/schema';
 import { THEMES } from '@/lib/resume/render';
 import { toast } from '@/components/ui/form';
 import { LogoutButton } from '@/components/auth/logout-button';
@@ -239,7 +239,8 @@ export function EditorPage({ initialResume, publication, publishedContent = null
               onRemove={() => removeModule(m.id)}
             />
           ))}
-          <div style={{ padding: '24px 32px 40px' }}>
+          <div style={{ padding: '24px 32px 40px', display: 'flex', flexDirection: 'column', gap: 28 }}>
+            <LayoutPicker value={state.layout} onChange={(layout) => editor.dispatch({ type: 'SET_LAYOUT', layout })} />
             <ThemePicker value={state.theme} onChange={(theme) => editor.dispatch({ type: 'SET_THEME', theme })} sampleName={basicsName} />
           </div>
         </main>
@@ -247,7 +248,7 @@ export function EditorPage({ initialResume, publication, publishedContent = null
         {/* 右栏 */}
         <aside className={`${e.preview} ${panel === 'preview' ? e.previewOpen : ''}`} aria-label="实时预览">
           <div className={e.previewHead}>
-            <span>A4 预览</span>
+            <span>A4 预览 · {LAYOUT_META[state.layout].name}</span>
             <div className={e.previewHeadRight}>
               <button type="button" className={e.zoomBtn} onClick={() => setZoom((z) => Math.max(0.7, +(z - 0.1).toFixed(2)))} aria-label="缩小">−</button>
               <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, minWidth: 36, textAlign: 'center' }}>{Math.round(zoom * 100)}%</span>
@@ -258,7 +259,7 @@ export function EditorPage({ initialResume, publication, publishedContent = null
           <div className={e.previewScroll}>
             {/* zoom 会真实改变布局尺寸（不像 transform 缩放留空白 / 溢出） */}
             <div className={e.previewInner} style={{ zoom }}>
-              <Sheet content={state.content} focusModuleId={activeId} />
+              <Sheet content={state.content} layout={state.layout} focusModuleId={activeId} />
             </div>
           </div>
         </aside>
@@ -461,6 +462,40 @@ function ThemePicker({ value, onChange, sampleName }: { value: ThemeId; onChange
             </span>
             <span className={e.themeName}>{t.name}</span>
             <span className={e.themeTagline}>{t.tagline}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* ---------- 纸面版式选择 ---------- */
+
+function LayoutPicker({ value, onChange }: { value: LayoutId; onChange: (l: LayoutId) => void }) {
+  return (
+    <div>
+      <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.12em', color: 'var(--fg-3)', marginBottom: 12 }}>纸面版式</div>
+      <div className={e.layoutRow}>
+        {LAYOUT_IDS.map((id) => (
+          <button
+            key={id}
+            type="button"
+            className={`${e.layoutCard} ${value === id ? e.layoutCardActive : ''}`}
+            onClick={() => onChange(id)}
+            aria-pressed={value === id}
+            aria-label={LAYOUT_META[id].name}
+            title={LAYOUT_META[id].tagline}
+          >
+            {/* 版式示意图：用色块表达结构，不需要真实渲染 */}
+            <span className={e.layoutMini} data-layout={id} aria-hidden="true">
+              <i className={e.layoutMiniName} />
+              <i className={e.layoutMiniHead} />
+              <i className={e.layoutMiniCols}><b /><b /></i>
+              <i className={e.layoutMiniLine} />
+              <i className={e.layoutMiniLine} />
+            </span>
+            <span className={e.layoutName}>{LAYOUT_META[id].name}</span>
+            <span className={e.layoutTagline}>{LAYOUT_META[id].tagline}</span>
           </button>
         ))}
       </div>

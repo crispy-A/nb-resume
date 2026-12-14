@@ -195,6 +195,7 @@ async function browser(resume, authRequired, importedSlug) {
     // 编辑器：输入 → 自动保存 → 落库；连续输入一次撤销
     await send('Page.navigate', { url: `${BASE}/edit/${resume.id}` });
     check('编辑器加载出模块', await waitFor(`document.querySelectorAll('section[id^="m-"]').length >= 1`, 60000), true);
+    check('版式选择器可用，默认经典单栏', [await ev(`!!document.querySelector('button[aria-label="经典单栏"]')`), await ev(`document.querySelector('[data-sheet]')?.dataset.layout`)], [true, 'classic']);
     await sleep(1500);
     await ev(`window.__set = (el, v) => { Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value').set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); };
       window.__sec = (t) => [...document.querySelectorAll('section[id^="m-"]')].find(s => s.querySelector('h2')?.textContent.trim() === t);
@@ -231,6 +232,15 @@ async function browser(resume, authRequired, importedSlug) {
       }
       return false;
     };
+    /** 版式是外观字段，落库后不需要发布就对访客生效 */
+    const waitForLayout = async (layout) => {
+      const t0 = Date.now();
+      while (Date.now() - t0 < 10000) {
+        if ((await call(`/api/resumes/${resume.id}`)).json?.resume?.layout === layout) return true;
+        await sleep(200);
+      }
+      return false;
+    };
     check('从未发布的简历：发布按钮可用', [await ev(`${pubBtn}?.disabled`), await ev(`${pubBtn}?.textContent.includes('发布')`)], [false, true]);
     await type('冒烟测试');
     check('编辑内容已自动保存落库', await waitForDb('冒烟测试'), true);
@@ -240,6 +250,22 @@ async function browser(resume, authRequired, importedSlug) {
     const published = await asVisitor(`/r/${resume.slug}`);
     check('发布后：访客能看到刚发布的内容', [published.status, published.title.includes('冒烟测试')], [200, true]);
     check('展示页引用了上传的图片地址', published.text.includes('/api/uploads/'), true);
+
+    // 版式：与主题一样属于外观，改动即时生效、不经过发布；纸面预览 / 展示页 / 打印页共用同一套
+    await ev(`document.querySelector('button[aria-label="双栏经典"]').click(); 1`);
+    check('切到双栏后纸面预览按新结构重排', await waitFor(`document.querySelector('[data-sheet]')?.dataset.layout === 'twoColumn' && document.querySelector('[data-sheet]')?.textContent.includes('联系方式')`), true);
+    check('版式改动自动落库（不需要发布）', await waitForLayout('twoColumn'), true);
+    const withLayout = await asVisitor(`/r/${resume.slug}`);
+    check('展示页按版式渲染：双栏 + 侧栏联系方式', [withLayout.text.includes('data-layout="twoColumn"'), withLayout.text.includes('联系方式')], [true, true]);
+    check('打印页与 PDF 用同一版式', (await asVisitor(`/r/${resume.slug}/print`)).text.includes('data-layout="twoColumn"'), true);
+
+    // 版式的 CSS 真的挂在纸面上（属性对了不等于样式生效：选择器写错时属性照样在）
+    await ev(`document.querySelector('button[aria-label="极简单栏"]').click(); 1`);
+    check('极简纸面：头像被隐藏', await waitFor(`(() => { const a = document.querySelector('[data-sheet] [class*="avatar"]'); return !!a && getComputedStyle(a).display === 'none'; })()`), true);
+    check('极简纸面版式落库', await waitForLayout('minimal'), true);
+    await ev(`document.querySelector('button[aria-label="学术 CV"]').click(); 1`);
+    check('学术 CV 纸面：小节标题用衬线字体', await waitFor(`(() => { const t = document.querySelector('[data-sheet] h3[class*="sectionTitle"]'); return !!t && getComputedStyle(t).fontFamily.toLowerCase().includes('serif'); })()`), true);
+    check('学术 CV 纸面版式落库', await waitForLayout('academic'), true);
 
     // PDF：发布时生成（after()），访客下载直链；这里等它就绪再断言内容与体积
     const fetchBinary = async (path) => {

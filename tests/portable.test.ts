@@ -6,7 +6,7 @@ import type { Resume } from '../lib/resume/schema';
 
 /** JSON 规整：去掉值为 undefined 的键，和真实的下载 / 上传路径一样 */
 const normalized = (v: unknown) => JSON.parse(JSON.stringify(v)) as Resume;
-const resume: Resume = { id: 'r_1', title: '我的简历', slug: 'mine', theme: 'mint', content: buildDefaultContent() };
+const resume: Resume = { id: 'r_1', title: '我的简历', slug: 'mine', theme: 'mint', layout: 'classic', content: buildDefaultContent() };
 const roundTrip = (v: unknown) => JSON.parse(JSON.stringify(v));
 
 test('导出 → 导入 往返无损', () => {

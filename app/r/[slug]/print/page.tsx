@@ -49,7 +49,7 @@ async function PrintLoader({ params, searchParams }: PrintPageProps) {
         <span className={s.hint}>打印设置中开启「背景图形」以保留颜色</span>
       </div>
       <div className={s.paper}>
-        <Sheet content={resume.content} />
+        <Sheet content={resume.content} layout={resume.layout} />
       </div>
     </>
   );

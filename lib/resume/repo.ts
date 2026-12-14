@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { io } from 'next/cache';
 import { db, resumes } from '@/db';
-import { ResumeContentSchema, ResumeSchema, createId, type Resume, type ResumeContent, type ThemeId } from './schema';
+import { ResumeContentSchema, ResumeSchema, createId, type LayoutId, type Resume, type ResumeContent, type ThemeId } from './schema';
 export class ResumeNotFound extends Error {
   constructor(public readonly slug: string) {
     super(`Resume "${slug}" not found`);
@@ -125,10 +125,10 @@ export async function getPublishedBySlug(slug: string): Promise<Resume | null> {
 }
 
 /** 已发布版本 + 发布时间（PDF 新鲜度判断要用发布时间） */
-export async function getPublishedState(slug: string): Promise<{ resume: Resume; publishedAt: Date | null } | null> {
+export async function getPublishedState(slug: string): Promise<{ resume: Resume; publishedAt: Date | null; updatedAt: Date } | null> {
   await io();
   const row = await db.select().from(resumes).where(eq(resumes.slug, slug)).get();
-  return row?.publishedContent ? { resume: publishedView(row), publishedAt: row.publishedAt } : null;
+  return row?.publishedContent ? { resume: publishedView(row), publishedAt: row.publishedAt, updatedAt: row.updatedAt } : null;
 }
 
 /** 首页索引用：所有已发布的简历，按最近更新倒序 */
@@ -141,9 +141,16 @@ export async function listPublished(): Promise<Resume[]> {
     .map(publishedView);
 }
 
-/** 标题与主题读当前值（即时生效），内容读已发布快照 */
+/** 标题、主题与版式读当前值（即时生效），内容读已发布快照 */
 function publishedView(row: typeof resumes.$inferSelect): Resume {
-  return ResumeSchema.parse({ id: row.id, title: row.title, slug: row.slug, theme: row.theme, content: row.publishedContent });
+  return ResumeSchema.parse({
+    id: row.id,
+    title: row.title,
+    slug: row.slug,
+    theme: row.theme,
+    layout: row.layout,
+    content: row.publishedContent,
+  });
 }
 
 export async function getResumeById(id: string): Promise<Resume | null> {
@@ -158,7 +165,7 @@ export async function getResumeBySlug(slug: string): Promise<Resume | null> {
   return row ? toResume(row) : null;
 }
 
-export async function createResume(input: { title: string; slug?: string; theme?: ThemeId; content?: ResumeContent }): Promise<Resume> {
+export async function createResume(input: { title: string; slug?: string; theme?: ThemeId; layout?: LayoutId; content?: ResumeContent }): Promise<Resume> {
   const id = createId('r');
   const slug = input.slug ?? uniqueSlug();
   if (input.slug && (await getResumeBySlug(slug))) throw new SlugTaken(slug);
@@ -168,12 +175,13 @@ export async function createResume(input: { title: string; slug?: string; theme?
     title: input.title,
     slug,
     theme: input.theme ?? 'editorial',
+    layout: input.layout ?? 'classic',
     content,
   });
   return (await getResumeById(id))!;
 }
 
-export async function updateResume(id: string, patch: Partial<Pick<Resume, 'title' | 'slug' | 'theme' | 'content'>>): Promise<Resume> {
+export async function updateResume(id: string, patch: Partial<Pick<Resume, 'title' | 'slug' | 'theme' | 'layout' | 'content'>>): Promise<Resume> {
   const row = await db.select().from(resumes).where(eq(resumes.id, id)).get();
   if (!row) throw new ResumeNotFound(id);
   if (patch.slug && patch.slug !== row.slug && (await getResumeBySlug(patch.slug))) throw new SlugTaken(patch.slug);
@@ -181,6 +189,7 @@ export async function updateResume(id: string, patch: Partial<Pick<Resume, 'titl
     title: patch.title ?? row.title,
     slug: patch.slug ?? row.slug,
     theme: patch.theme ?? (row.theme as ThemeId),
+    layout: patch.layout ?? (row.layout as LayoutId),
     content: patch.content ? ResumeContentSchema.parse(patch.content) : row.content,
   };
   // 防线：拒绝写入疑似双重编码的内容（见 scripts/README.md 事故记录）
@@ -200,6 +209,7 @@ function toResume(row: typeof resumes.$inferSelect): Resume {
     title: row.title,
     slug: row.slug,
     theme: row.theme,
+    layout: row.layout,
     content: row.content,
   });
 }

@@ -133,3 +133,14 @@ test('发布之后的输入新开一步撤销：不会和发布前的连续输�
   s = editorReducer(s, { type: 'UNDO' });
   assert.equal(nameOf(s), '甲', '一次 Ctrl+Z 只撤掉发布之后的那一步');
 });
+
+test('切换版式：进保存队列但不进撤销历史，也不影响"已发布"判定', () => {
+  let s = initEditor(resume, { publishedAt: new Date(), publishedContent: resume.content });
+  const pastBefore = s.past.length;
+  s = editorReducer(s, { type: 'SET_LAYOUT', layout: 'twoColumn' });
+  assert.equal(s.layout, 'twoColumn');
+  assert.equal(s.dirty, true, '外观改动也要落库');
+  assert.equal(s.past.length, pastBefore, '版式不属于内容编辑，不占撤销历史');
+  // 已发布判定只看内容：改版式不会让按钮变成"发布修改"
+  assert.equal(canonicalJson(s.content), s.publishedJson);
+});

@@ -72,6 +72,49 @@
 /* 布局 */
 .wrap { max-width: 1080px; margin: 0 auto; padding: 0 32px; }
 
+/* ===== 版式：双栏经典 ===== */
+.twoCol { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 48px; align-items: start; }
+.sideRail { position: sticky; top: 96px; display: flex; flex-direction: column; gap: 8px; }
+/* 侧栏里的章节要按窄栏重排：默认的 180px 标签列 + 大标题在 320px 里会挤成一团 */
+.sideRail .section { padding: 32px 0; border-top: 1px solid var(--line); }
+.sideRail .section:first-of-type { border-top: 0; }
+.sideRail .sectionHead { grid-template-columns: minmax(0, 1fr); gap: 6px; margin-bottom: 18px; }
+.sideRail .sectionLabel { padding-top: 0; }
+.sideRail .sectionTitle { font-size: 20px; }
+/* 联系方式已在侧栏卡片里，头像角上的浮卡就不必再重复一遍城市与职位 */
+.page[data-layout='twoColumn'] .portraitCard { display: none; }
+.railCard {
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 20px; margin-bottom: 12px;
+  border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--bg-elev);
+  font-size: 14px; color: var(--fg-2);
+}
+.railTitle { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--fg-3); margin-bottom: 4px; }
+.railCard a { color: inherit; text-decoration: none; word-break: break-all; }
+.railCard a:hover { color: var(--accent); }
+@media (max-width: 1000px) {
+  .twoCol { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .sideRail { position: static; margin-top: 40px; }
+}
+
+/* ===== 版式：极简单栏（去掉装饰，只留文字） ===== */
+.page[data-layout='minimal'] .wrap { max-width: 760px; }
+.page[data-layout='minimal'] .portrait { display: none; }
+.page[data-layout='minimal'] .heroActions { display: none; }
+.page[data-layout='minimal'] .toc { display: none; }
+.page[data-layout='minimal'] .progress { display: none; }
+.page[data-layout='minimal'] .heroName { font-size: clamp(30px, 5vw, 46px); }
+.page[data-layout='minimal'] .section { padding: 64px 0; }
+.page[data-layout='minimal'] .sectionHead { margin-bottom: 32px; }
+
+/* ===== 版式：学术 CV ===== */
+.page[data-layout='academic'] .portrait { display: none; }
+.page[data-layout='academic'] .hero { grid-template-columns: minmax(0, 1fr); }
+.page[data-layout='academic'] .heroName { font-family: var(--font-serif); letter-spacing: 0.06em; }
+.page[data-layout='academic'] .sectionTitle { font-family: var(--font-serif); }
+.page[data-layout='academic'] .sectionLabel { font-family: var(--font-serif); font-style: italic; text-transform: none; letter-spacing: 0.02em; }
+.page[data-layout='academic'] .section { padding: 72px 0; }
+
 /* Hero */
 .hero {
   min-height: 92vh; display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 56px; align-items: center;

@@ -147,3 +147,23 @@ test('空白模板：常用模块齐全、能通过校验，必填项留空', as
   assert.equal(await repo.getPublishedBySlug('blank'), null, '新建的简历默认未发布');
   await repo.deleteResume(r.id);
 });
+
+test('版式：随主题一样即时生效，不进发布快照；展示页与草稿都读当前值', async () => {
+  const content = buildDefaultContent();
+  const r = await repo.createResume({ title: '版式测试', slug: 'layout-test', content });
+  assert.equal(r.layout, 'classic', '默认经典单栏');
+  await repo.publishResume(r.id, r.content);
+
+  // 只改版式：属于外观，不算"未发布的内容修改"
+  const updated = await repo.updateResume(r.id, { layout: 'twoColumn' });
+  assert.equal(updated.layout, 'twoColumn');
+  assert.equal((await repo.getResumeDraft(r.id))!.publication.hasUnpublishedChanges, false, '改版式不应标记内容有改动');
+  assert.equal((await repo.getPublishedBySlug('layout-test'))!.layout, 'twoColumn', '展示页读当前版式（即时生效）');
+  await assert.rejects(repo.updateResume(r.id, { layout: 'nope' as never }), '非法版式被拒');
+
+  // 导出 → 导入保留版式
+  const { exportFile } = await import('../lib/resume/portable');
+  const file = exportFile(updated);
+  assert.equal(file.resume.layout, 'twoColumn');
+  await repo.deleteResume(r.id);
+});

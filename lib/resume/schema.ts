@@ -274,6 +274,20 @@ export type ItemsOf<T extends ModuleType> = ModuleOf<T>['items'];
 export const THEME_IDS = ['editorial', 'midnight', 'mint', 'sakura'] as const;
 export type ThemeId = (typeof THEME_IDS)[number];
 
+/**
+ * 纸面版式：决定文档的结构与排版风格（与主题解耦，主题只管配色与字体）。
+ * 编辑器的 A4 预览、打印页、服务端生成的 PDF 共用同一套；展示页按版式做对应呈现。
+ */
+export const LAYOUT_IDS = ['classic', 'twoColumn', 'minimal', 'academic'] as const;
+export type LayoutId = (typeof LAYOUT_IDS)[number];
+
+export const LAYOUT_META: Record<LayoutId, { name: string; tagline: string }> = {
+  classic: { name: '经典单栏', tagline: '信息密度均衡，小节用分隔线' },
+  twoColumn: { name: '双栏经典', tagline: '主栏写经历，侧栏放联系方式与技能' },
+  minimal: { name: '极简单栏', tagline: '去掉装饰，只留文字与细线' },
+  academic: { name: '学术 CV', tagline: '衬线字体、小节编号，适合科研与教职' },
+};
+
 export const ResumeContentSchema = z.object({
   modules: z.array(ModuleSchema).max(16),
 });
@@ -284,6 +298,8 @@ export const ResumeSchema = z.object({
   title: z.string().min(1).max(60),
   slug: z.string().min(1).max(60).regex(/^[a-z0-9-]+$/, 'slug 只能包含小写字母、数字和连字符'),
   theme: z.enum(THEME_IDS),
+  /** 纸面版式；老数据（没有这个字段）默认经典单栏 */
+  layout: z.enum(LAYOUT_IDS).default('classic'),
   content: ResumeContentSchema,
 });
 export type Resume = z.infer<typeof ResumeSchema>;
@@ -293,6 +309,7 @@ export const UpdateResumeInputSchema = z.object({
   title: z.string().min(1).max(60).optional(),
   slug: z.string().min(1).max(60).regex(/^[a-z0-9-]+$/).optional(),
   theme: z.enum(THEME_IDS).optional(),
+  layout: z.enum(LAYOUT_IDS).optional(),
   content: ResumeContentSchema.optional(),
 });
 export type UpdateResumeInput = z.infer<typeof UpdateResumeInputSchema>;

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { ZodError } from 'zod';
-import type { Module, ModuleType, Resume, ResumeContent, ThemeId } from './schema';
+import type { LayoutId, Module, ModuleType, Resume, ResumeContent, ThemeId } from './schema';
 import { createModule, createId, MODULE_META, ResumeContentSchema, countIncomplete } from './schema';
 
 /* ---------- actions ---------- */
@@ -11,6 +11,7 @@ export type EditorAction =
   | { type: 'MARK_SAVED' }
   | { type: 'SET_TITLE'; title: string }
   | { type: 'SET_THEME'; theme: ThemeId }
+  | { type: 'SET_LAYOUT'; layout: LayoutId }
   | { type: 'UPDATE_MODULE_LIST'; modules: Module[] }
   | { type: 'REMOVE_MODULE'; id: string }
   | { type: 'MOVE_MODULE'; id: string; toIndex: number }
@@ -30,6 +31,8 @@ export interface EditorState {
   slug: string;
   title: string;
   theme: ThemeId;
+  /** 纸面版式：和主题一样属于外观，改动即时保存、不需要发布 */
+  layout: LayoutId;
   content: ResumeContent;
   dirty: boolean;
   past: ResumeContent[];
@@ -57,6 +60,7 @@ export function initEditor(resume: Resume, publication?: { publishedAt: Date | n
     slug: resume.slug,
     title: resume.title,
     theme: resume.theme,
+    layout: resume.layout,
     content: resume.content,
     dirty: false,
     past: [],
@@ -101,6 +105,9 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
 
     case 'SET_THEME':
       return { ...state, theme: action.theme, dirty: true };
+
+    case 'SET_LAYOUT':
+      return { ...state, layout: action.layout, dirty: true };
 
     case 'UPDATE_MODULE_LIST':
       return withHistory(state, { ...state.content, modules: action.modules }, null);
@@ -300,7 +307,7 @@ export function useEditor(initialResume: Resume, publication?: { publishedAt: Da
             const res = await fetch(`/api/resumes/${current.id}`, {
               method: 'PATCH',
               headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({ title: snapshot.title, theme: snapshot.theme, content: parsed.data }),
+              body: JSON.stringify({ title: snapshot.title, theme: snapshot.theme, layout: snapshot.layout, content: parsed.data }),
             });
             if (!res.ok) {
               const body = await res.json().catch(() => null);
@@ -308,7 +315,7 @@ export function useEditor(initialResume: Resume, publication?: { publishedAt: Da
             }
             setLastSavedAt(new Date());
             const now = latest.current;
-            const unchanged = now.content === snapshot.content && now.title === snapshot.title && now.theme === snapshot.theme;
+            const unchanged = now.content === snapshot.content && now.title === snapshot.title && now.theme === snapshot.theme && now.layout === snapshot.layout;
             // 有新编辑：保持 dirty，状态继续显示"保存中"；新内容由防抖 effect 重新排期，或在途期间已排期则走 rerun
             if (unchanged) {
               setSaveStatus('saved');
@@ -327,7 +334,7 @@ export function useEditor(initialResume: Resume, publication?: { publishedAt: Da
             const body: PublishResponse = await res.json().catch(() => null);
             if (!res.ok || !body?.publishedContent) throw new Error(describeHttpError(res.status, body));
             const now = latest.current;
-            const unchanged = now.content === snapshot.content && now.title === snapshot.title && now.theme === snapshot.theme;
+            const unchanged = now.content === snapshot.content && now.title === snapshot.title && now.theme === snapshot.theme && now.layout === snapshot.layout;
             dispatch({
               type: 'MARK_PUBLISHED',
               publishedAt: body.publication.publishedAt ? new Date(body.publication.publishedAt) : new Date(),
@@ -362,7 +369,9 @@ export function useEditor(initialResume: Resume, publication?: { publishedAt: Da
     }
   }, []);
 
-  /** 防抖自动保存 */
+  /**
+   * 防抖自动保存。依赖里包含 layout：切换版式和切换主题一样，800ms 后自动落库（即时生效、不经过发布）
+   */
   useEffect(() => {
     if (!state.dirty) return;
     if (saveTimer.current) clearTimeout(saveTimer.current);
@@ -372,7 +381,7 @@ export function useEditor(initialResume: Resume, publication?: { publishedAt: Da
     return () => {
       if (saveTimer.current) clearTimeout(saveTimer.current);
     };
-  }, [state.content, state.title, state.theme, state.dirty, save]);
+  }, [state.content, state.title, state.theme, state.layout, state.dirty, save]);
 
   // 编辑器卸载（站内跳转到别的页面）时，把防抖窗口里的改动立刻存掉，否则最后 800ms 的输入会静默丢失。
   // 整页跳转 / 关闭标签页由 beforeunload 的提示兜底，但站内的 <Link> 导航不会触发 beforeunload。
