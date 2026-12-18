@@ -7,6 +7,8 @@ const nextConfig: NextConfig = {
   // 自托管：产出 .next/standalone（含最小 server.js），Docker 镜像只带运行时需要的文件
   output: "standalone",
   poweredByHeader: false,
+  // 关掉开发态左下角的 Next 指示器：它会压住管理页/展示页的画面元素（编译与运行报错仍会显示）
+  devIndicators: false,
   async headers() {
     return [
       {

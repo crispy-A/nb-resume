@@ -1,77 +1,549 @@
-/* 公开首页：已发布简历的索引。只有一份时页面内直接跳转，不会渲染到这里 */
+/* ============================================================
+   公开首页（/）·「巨构档案库」主题 · 已发布简历索引
+   色板 token 与背景层来自 components/megastructure（与管理页共用）；
+   简历展示页（/r/[slug]）不在这套主题里，仍走各自的纸面主题。
+   ============================================================ */
 
 .page {
-  max-width: 880px;
-  margin: 0 auto;
-  padding: 56px 32px 48px;
+  position: relative;
+  isolation: isolate;
   min-height: 100vh;
-  display: flex;
-  flex-direction: column;
+  background: var(--g-paper);
+  color: var(--fg);
 }
+/* 左上文字区压一层纸色柔光：标题与说明压在干净的纸面上，背景巨构从右侧与下方露出来 */
+.page::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: radial-gradient(72% 58% at 22% 16%,
+    color-mix(in oklab, var(--g-paper) 88%, transparent) 0%,
+    color-mix(in oklab, var(--g-paper) 52%, transparent) 52%,
+    transparent 78%);
+}
+
+.backdrop {}
+
+.foreground {
+  position: relative;
+  z-index: 1;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 40px 28px 140px;
+}
+
+/* ================= 报头 ================= */
 
 .header {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
-  padding-bottom: 28px;
-  border-bottom: 1px solid var(--line);
-  margin-bottom: 44px;
+  gap: 20px 28px;
+  flex-wrap: wrap;
 }
-.logo {
-  font-family: var(--display);
-  font-size: 28px;
-  font-weight: 700;
-  line-height: 1;
-  text-decoration: none;
-  color: inherit;
-}
-.logo em { font-style: normal; color: var(--accent); }
-.adminLink { font-size: 13px; color: var(--fg-3); text-decoration: none; }
-.adminLink:hover { color: var(--accent); }
+.masthead { min-width: 0; }
 
-.status { text-align: center; color: var(--fg-3); padding: 60px 0; }
-
-.empty {
-  text-align: center;
-  padding: 32px 20px 0;
+.kicker {
   display: flex;
-  flex-direction: column;
   align-items: center;
   gap: 10px;
+  margin: 0 0 14px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.22em;
+  color: var(--g-indigo);
+  text-transform: uppercase;
 }
-.emptyTitle { font-family: var(--display); font-size: 26px; font-weight: 700; margin: 0; }
-.emptyHint { color: var(--fg-2); font-size: 14px; line-height: 1.8; margin: 0; }
-.link { color: var(--accent); text-decoration: none; padding: 0 2px; }
-.link:hover { text-decoration: underline; }
+.kicker::before {
+  content: '';
+  width: 36px;
+  height: 9px;
+  flex-shrink: 0;
+  border: 1px solid var(--g-ink);
+  background: repeating-linear-gradient(-45deg, var(--g-ink) 0 4px, var(--g-lemon) 4px 8px);
+}
+
+.logo {
+  position: relative;
+  margin: 0;
+  font-family: var(--display);
+  font-size: clamp(46px, 7.6vw, 92px);
+  font-weight: 900;
+  line-height: 0.82;
+  letter-spacing: -0.035em;
+  text-transform: uppercase;
+}
+/* 错位的描边副本：与 /admin 报头同一套海报重影 */
+.logo::before {
+  content: attr(data-text);
+  position: absolute;
+  left: 7px;
+  top: 7px;
+  color: transparent;
+  -webkit-text-stroke: 1.5px var(--g-indigo);
+  opacity: 0.5;
+  z-index: -1;
+  pointer-events: none;
+}
+.logoLink { color: var(--g-ink); text-decoration: none; }
+.logoLink em { font-style: normal; color: var(--g-indigo); }
+
+.tagline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 18px 0 0;
+  font-size: 14px;
+  color: var(--fg-2);
+}
+.sep { width: 6px; height: 6px; background: var(--g-indigo); transform: rotate(45deg); flex-shrink: 0; }
+
+/* 右上角入口：硬边小铭牌按钮 */
+.adminLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 14px;
+  border: 1.5px solid var(--g-ink);
+  border-radius: 0;
+  background: var(--g-paper-2);
+  color: var(--g-ink);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-decoration: none;
+  white-space: nowrap;
+  box-shadow: 4px 4px 0 color-mix(in oklab, var(--g-ink) 78%, transparent);
+  transition: transform 0.16s var(--ease-out), box-shadow 0.16s var(--ease-out), background 0.16s var(--ease-out);
+}
+.adminLink:hover {
+  background: var(--g-lemon);
+  transform: translate(-2px, -2px);
+  box-shadow: 6px 6px 0 var(--g-ink);
+}
+.adminLink:focus-visible { outline: 2px solid var(--g-indigo); outline-offset: 3px; }
+.adminLink:active { transform: translate(1px, 1px); box-shadow: 2px 2px 0 var(--g-ink); }
+
+/* 报头下的标尺线 */
+.rule {
+  position: relative;
+  height: 11px;
+  margin: 16px 0 0;
+  border-top: 2px solid var(--g-ink);
+}
+.rule::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(90deg, color-mix(in oklab, var(--g-ink) 55%, transparent) 0 1px, transparent 1px 22px);
+  height: 5px;
+  -webkit-mask: linear-gradient(90deg, #000 0%, rgba(0, 0, 0, 0.35) 70%, transparent 100%);
+  mask: linear-gradient(90deg, #000 0%, rgba(0, 0, 0, 0.35) 70%, transparent 100%);
+}
+
+/* ================= 走马灯 ================= */
+
+.ticker {
+  position: relative;
+  overflow: hidden;
+  margin: 22px 0 26px;
+  border-top: 1.5px solid var(--g-ink);
+  border-bottom: 1.5px solid var(--g-ink);
+  background: var(--g-lemon);
+}
+.ticker::before,
+.ticker::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 44px;
+  z-index: 1;
+  pointer-events: none;
+}
+.ticker::before { left: 0; background: linear-gradient(90deg, var(--g-lemon) 0%, var(--g-lemon) 35%, transparent 100%); }
+.ticker::after { right: 0; background: linear-gradient(270deg, var(--g-lemon) 0%, var(--g-lemon) 35%, transparent 100%); }
+.tickerTrack {
+  display: flex;
+  width: max-content;
+  animation: home-ticker 32s linear infinite;
+  will-change: transform;
+}
+.ticker:hover .tickerTrack { animation-play-state: paused; }
+.tickerGroup {
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  padding: 9px 72px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--g-ink);
+  white-space: nowrap;
+}
+.tickerItem { display: inline-flex; align-items: center; gap: 12px; }
+.tickerItem i { width: 6px; height: 6px; background: var(--g-indigo); transform: rotate(45deg); flex-shrink: 0; }
+
+/* ================= 卷宗面板（列表） ================= */
+
+.dossier {
+  position: relative;
+  padding: 22px 28px 30px;
+  background-color: color-mix(in oklab, var(--g-paper-2) 94%, transparent);
+  /* 极淡的蓝图方格：让卷宗面板也像一张图纸，而不是纯白网页卡 */
+  background-image:
+    linear-gradient(color-mix(in oklab, var(--g-indigo) 5%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in oklab, var(--g-indigo) 5%, transparent) 1px, transparent 1px);
+  background-size: 24px 24px;
+  border: 1.5px solid var(--g-ink);
+  box-shadow: 10px 10px 0 color-mix(in oklab, var(--g-indigo) 22%, transparent);
+}
+/* 内框细线：图纸的双线边框 */
+.dossier::before {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  border: 1px solid color-mix(in oklab, var(--g-indigo) 12%, transparent);
+  pointer-events: none;
+}
+
+.listHead {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  margin-bottom: 18px;
+  padding-bottom: 10px;
+  border-bottom: 1px dashed color-mix(in oklab, var(--g-indigo) 34%, transparent);
+}
+.listTitle {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--g-indigo);
+}
+.listTitle b {
+  font-family: var(--font-sans);
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--g-ink);
+}
+.listCount {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--fg);
+  white-space: nowrap;
+}
+.countFiles { color: var(--g-indigo); font-weight: 600; }
+.countItem { display: inline-flex; align-items: center; gap: 6px; }
+.countItem i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #23509e;
+  box-shadow: 0 0 0 2px color-mix(in oklab, #23509e 24%, transparent);
+}
 
 .grid {
+  position: relative;
   list-style: none;
   margin: 0;
   padding: 0;
+  /* auto-fit：卡片少（2 份）时铺满面板宽度，不留右侧空洞；多了自动换行 */
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 20px;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 22px;
 }
+
+/* ---- 简历卡片：档案体块，整卡可点 ---- */
+
 .card {
+  --rx: 0deg;
+  --ry: 0deg;
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   height: 100%;
-  padding: 26px 24px 22px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--bg-elev);
-  text-decoration: none;
+  padding: 20px 22px 18px;
+  background-color: var(--g-paper-2);
+  /* 斜向高光：悬停时扫过卡面 */
+  background-image: linear-gradient(108deg, transparent 42%, color-mix(in oklab, var(--g-lemon) 55%, transparent) 50%, transparent 58%);
+  background-size: 240% 100%;
+  background-position: 130% 0;
+  background-repeat: no-repeat;
+  border: 1.5px solid var(--g-ink);
+  border-left: 6px solid #23509e;
+  border-radius: 0;
+  box-shadow: 6px 6px 0 color-mix(in oklab, var(--g-indigo) 20%, transparent);
   color: inherit;
-  transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+  text-decoration: none;
+  transform: perspective(900px) translateY(0) rotateX(var(--rx)) rotateY(var(--ry));
+  transition: transform 0.2s var(--ease-out), box-shadow 0.2s var(--ease-out), background-position 0.7s var(--ease-out);
+  will-change: transform;
 }
-.card:hover { border-color: var(--accent); box-shadow: var(--shadow-md); transform: translateY(-2px); }
-.cardTitle { font-family: var(--display); font-size: 22px; font-weight: 700; }
-.cardMeta { color: var(--fg-2); font-size: 14px; line-height: 1.6; }
-.cardCta { margin-top: 14px; color: var(--accent); font-size: 13px; }
+.card::before {
+  content: '';
+  position: absolute;
+  inset: 5px 5px 5px 4px;
+  border: 1px solid color-mix(in oklab, var(--g-indigo) 14%, transparent);
+  pointer-events: none;
+}
+.card:hover {
+  background-position: -40% 0;
+  box-shadow: 10px 10px 0 color-mix(in oklab, var(--g-indigo) 26%, transparent);
+  transform: perspective(900px) translateY(-3px) rotateX(var(--rx)) rotateY(var(--ry));
+}
+.card:focus-visible { outline: 2px solid var(--g-indigo); outline-offset: 3px; }
 
-.footer { margin: auto 0 0; padding-top: 48px; color: var(--fg-3); font-size: 12px; text-align: center; }
+.cardTop {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.sector {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  color: var(--g-indigo);
+}
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px;
+  border: 1px solid currentColor;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  color: #23509e;
+  background: color-mix(in oklab, #23509e 12%, transparent);
+  white-space: nowrap;
+}
+.lamp {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0 3px color-mix(in oklab, currentColor 22%, transparent);
+  flex-shrink: 0;
+}
 
-@media (max-width: 600px) {
-  .page { padding: 32px 20px 40px; }
+.cardTitle {
+  margin: 6px 0 0;
+  font-family: var(--display);
+  font-size: 26px;
+  font-weight: 900;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+}
+.cardMeta {
+  color: var(--fg-2);
+  font-size: 14.5px;
+  line-height: 1.65;
+}
+
+.cardFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed color-mix(in oklab, var(--g-indigo) 30%, transparent);
+}
+.slug {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.03em;
+  color: var(--g-indigo);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cardCta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1.5px solid var(--g-ink);
+  background: var(--g-indigo);
+  color: var(--g-paper-2);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  box-shadow: 3px 3px 0 color-mix(in oklab, var(--g-ink) 78%, transparent);
+  transition: background 0.16s var(--ease-out), color 0.16s var(--ease-out), transform 0.16s var(--ease-out), box-shadow 0.16s var(--ease-out);
+}
+.card:hover .cardCta,
+.card:focus-visible .cardCta {
+  background: var(--g-lemon);
+  color: var(--g-ink);
+  transform: translate(-2px, -2px);
+  box-shadow: 5px 5px 0 var(--g-ink);
+}
+
+/* ================= 空状态 / 加载态 ================= */
+
+.status {
+  padding: 84px 0;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  color: var(--fg-3);
+}
+
+.emptyPanel {
+  position: relative;
+  margin-top: 26px;
+  padding: 54px 30px 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+  background: color-mix(in oklab, var(--g-paper-2) 94%, transparent);
+  border: 1.5px solid var(--g-ink);
+  box-shadow: 10px 10px 0 color-mix(in oklab, var(--g-indigo) 22%, transparent);
+}
+.emptyKicker {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  color: var(--g-indigo);
+}
+.emptyTitle {
+  margin: 0;
+  font-family: var(--display);
+  font-size: clamp(24px, 3.4vw, 34px);
+  font-weight: 900;
+  letter-spacing: -0.02em;
+}
+.emptyHint {
+  margin: 0;
+  max-width: 46ch;
+  color: var(--fg-2);
+  font-size: 14px;
+  line-height: 1.8;
+}
+.emptyCta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 18px;
+  margin-top: 10px;
+  border: 1.5px solid var(--g-ink);
+  background: var(--g-indigo);
+  color: var(--g-paper-2);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-decoration: none;
+  box-shadow: 4px 4px 0 var(--g-ink);
+  transition: transform 0.16s var(--ease-out), box-shadow 0.16s var(--ease-out), background 0.16s var(--ease-out);
+}
+.emptyCta:hover {
+  background: var(--g-indigo-deep);
+  transform: translate(-2px, -2px);
+  box-shadow: 6px 6px 0 var(--g-ink);
+}
+.emptyCta:active { transform: translate(1px, 1px); box-shadow: 2px 2px 0 var(--g-ink); }
+
+/* ================= 页脚 / HUD ================= */
+
+.footer {
+  margin: 30px 0 0;
+  padding-top: 16px;
+  border-top: 1px dashed color-mix(in oklab, var(--g-indigo) 30%, transparent);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  letter-spacing: 0.1em;
+  color: var(--fg-2);
+  text-transform: uppercase;
+}
+
+.hud {
+  position: fixed;
+  right: 22px;
+  bottom: 16px;
+  z-index: 2;
+  display: flex;
+  gap: 16px;
+  padding: 6px 12px;
+  border: 1px solid color-mix(in oklab, var(--g-lemon) 65%, var(--g-indigo));
+  background: color-mix(in oklab, var(--g-indigo-deep) 92%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--g-indigo-deep) 60%, transparent);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: var(--g-paper-2);
+  text-transform: uppercase;
+  pointer-events: none;
+}
+.hudItem { display: inline-flex; align-items: center; gap: 7px; }
+.hudDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--g-lemon);
+  box-shadow: 0 0 8px var(--g-amber);
+  animation: home-pulse 2.4s ease-in-out infinite;
+}
+
+/* ================= 循环动画 ================= */
+
+@keyframes home-ticker { to { transform: translateX(-50%); } }
+@keyframes home-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.4; transform: scale(0.78); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .tickerTrack,
+  .hudDot { animation: none !important; }
+}
+
+/* ================= 响应式 ================= */
+
+@media (max-width: 720px) {
+  .foreground { padding: 28px 18px 96px; }
+  .header { flex-direction: column; align-items: flex-start; }
+  .logo::before { left: 4px; top: 4px; }
+  .hud { display: none; }
+  .dossier { padding: 18px 16px 20px; }
+  .grid { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .card { padding: 18px 16px 16px; }
+  .cardTitle { font-size: 22px; }
+  .cardCta { height: 40px; }
 }
