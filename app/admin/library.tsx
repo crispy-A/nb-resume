@@ -1,0 +1,405 @@
+'use client';
+
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { Icon } from '@/components/ui/icon';
+import { toast } from '@/components/ui/form';
+import {
+  LIBRARY_STATE_LABEL, countByState, filterAndSortLibrary, suggestCopyTitle, uniqueCopySlug, validateCopySlug,
+  type LibraryCard, type LibrarySort, type LibraryStateFilter,
+} from '@/lib/resume/library';
+import s from './admin.module.css';
+
+const FILTERS: { key: LibraryStateFilter; label: string }[] = [
+  { key: 'all', label: '全部' },
+  { key: 'published', label: '已发布' },
+  { key: 'changed', label: '有修改' },
+  { key: 'draft', label: '未发布' },
+];
+
+const SORTS: { key: LibrarySort; label: string }[] = [
+  { key: 'updated', label: '最近更新 ↓' },
+  { key: 'created', label: '最近创建 ↓' },
+  { key: 'title', label: '标题 A→Z' },
+];
+
+/**
+ * 后台简历档案区（客户端）：搜索 / 状态筛选 / 排序 / 卡片动作收敛（主按钮 + 「更多」菜单）
+ * 数据由服务端页面按登录态取好并格式化时间（服务端 TZ），这里只做展示与交互。
+ */
+export function ResumeLibrary({ items, ticker }: { items: LibraryCard[]; ticker: string[] }) {
+  const router = useRouter();
+  const [query, setQuery] = useState('');
+  const [stateFilter, setStateFilter] = useState<LibraryStateFilter>('all');
+  const [sort, setSort] = useState<LibrarySort>('updated');
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [duplicating, setDuplicating] = useState<LibraryCard | null>(null);
+  const [deletedIds, setDeletedIds] = useState<Set<string>>(() => new Set());
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  const live = useMemo(() => items.filter((it) => !deletedIds.has(it.id)), [items, deletedIds]);
+  const counts = useMemo(() => countByState(live), [live]);
+  const visible = useMemo(() => filterAndSortLibrary(live, { query, state: stateFilter, sort }), [live, query, stateFilter, sort]);
+  const existingSlugs = useMemo(() => live.map((it) => it.slug), [live]);
+
+  // 卡片「更多」菜单：点菜单外或按 Esc 关闭
+  useEffect(() => {
+    if (!openMenuId) return;
+    function onDown(ev: MouseEvent) {
+      if (!(ev.target as Element | null)?.closest('[data-card-menu-root]')) setOpenMenuId(null);
+    }
+    function onKey(ev: KeyboardEvent) {
+      if (ev.key === 'Escape') setOpenMenuId(null);
+    }
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [openMenuId]);
+
+  const resetFilters = () => {
+    setQuery('');
+    setStateFilter('all');
+  };
+
+  const handleDelete = async (card: LibraryCard) => {
+    setOpenMenuId(null);
+    if (!confirm(`删除「${card.title}」？公开链接会立刻失效，删除后无法恢复。`)) return;
+    setBusyId(card.id);
+    try {
+      const res = await fetch(`/api/resumes/${card.id}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error(`服务端返回 ${res.status}`);
+      setDeletedIds((prev) => new Set(prev).add(card.id));
+      toast(`已删除「${card.title}」`);
+      // 重新拉一遍服务端列表（别人也可能在别的页面改过；只剩 0 份时会切回首启引导）
+      router.refresh();
+    } catch (e) {
+      toast(`删除失败：${e instanceof Error ? e.message : '网络错误'}`);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  return (
+    <>
+      <div className={s.ticker} aria-hidden="true">
+        <div className={s.tickerTrack}>
+          {[0, 1].map((k) => (
+            <div key={k} className={s.tickerGroup}>
+              {ticker.map((t, i) => (
+                <span key={i} className={s.tickerItem}><i />{t}</span>
+              ))}
+            </div>
+          ))}
+        </div>
+      </div>
+      <p className={s.srOnly}>
+        共 {live.length} 份简历：已发布 {counts.published}，有未发布的修改 {counts.changed}，未发布 {counts.draft}。
+        {visible.length !== live.length ? `当前筛选显示 ${visible.length} 份。` : ''}
+      </p>
+
+      <div className={s.listHead}>
+        <h2 className={s.listTitle}><b>档案</b>RECORDS</h2>
+        <span className={s.listCount}>
+          <span className={s.countFiles}>{String(live.length).padStart(2, '0')} FILES</span>
+          <span className={s.countItem} data-k="published"><i />已发布 {counts.published}</span>
+          <span className={s.countItem} data-k="changed"><i />有未发布的修改 {counts.changed}</span>
+          <span className={s.countItem} data-k="draft"><i />未发布 {counts.draft}</span>
+        </span>
+      </div>
+
+      <div className={s.toolbar} data-admin-toolbar>
+        <div className={s.searchBox}>
+          <Icon name="search" size={15} className={s.searchIcon} />
+          <input
+            type="search"
+            className={s.searchInput}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="搜索简历标题或 slug…"
+            aria-label="搜索简历"
+          />
+          {query && (
+            <button type="button" className={s.searchClear} onClick={() => setQuery('')} aria-label="清除搜索">
+              <Icon name="x" size={13} />
+            </button>
+          )}
+        </div>
+        <div className={s.filters} role="group" aria-label="按状态筛选">
+          {FILTERS.map((f) => (
+            <button
+              key={f.key}
+              type="button"
+              className={s.filterChip}
+              aria-pressed={stateFilter === f.key}
+              data-filter={f.key}
+              onClick={() => setStateFilter(f.key)}
+            >
+              {f.label}
+              <span className={s.filterCount}>{f.key === 'all' ? live.length : counts[f.key]}</span>
+            </button>
+          ))}
+        </div>
+        <label className={s.sortBox}>
+          <span className={s.sortLabel}>排序</span>
+          <select className={s.sortSelect} value={sort} onChange={(e) => setSort(e.target.value as LibrarySort)} aria-label="排序方式">
+            {SORTS.map((o) => (
+              <option key={o.key} value={o.key}>{o.label}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      {visible.length === 0 ? (
+        <div className={s.filterEmpty} data-filter-empty>
+          <p>没有匹配的简历</p>
+          <button type="button" className={s.filterEmptyBtn} onClick={resetFilters}>清除搜索与筛选</button>
+        </div>
+      ) : (
+        <div className={s.grid}>
+          {visible.map((card, i) => {
+            const menuOpen = openMenuId === card.id;
+            return (
+              <article
+                key={card.id}
+                className={s.card}
+                data-state={card.state}
+                data-tilt
+                data-menu-open={menuOpen ? 'true' : undefined}
+                data-resume-id={card.id}
+              >
+                <div className={s.cardTop}>
+                  <span className={s.sector}>S-{String(i + 1).padStart(2, '0')}</span>
+                  <span className={s.state} title={card.publishedTitle ?? '展示页只显示已发布的版本，编辑完记得发布'}>
+                    <i className={s.lamp} aria-hidden="true" />
+                    {LIBRARY_STATE_LABEL[card.state]}
+                  </span>
+                </div>
+                <h3 className={s.cardTitle}>
+                  {/* 整张卡片可点：链接用 ::after 铺满卡片，操作区浮在它上面 */}
+                  <Link className={s.cardLink} href={`/edit/${card.id}`}>{card.title}</Link>
+                </h3>
+                <div className={s.cardMeta}>
+                  <span className={s.slug}>/r/{card.slug}</span>
+                  <span title={card.updatedFull}>更新于 {card.updatedLabel}</span>
+                </div>
+                <div className={s.cardActions}>
+                  <Link className={`${s.link} ${s.cardPrimary}`} href={`/edit/${card.id}`}>
+                    <Icon name="edit" size={14} />
+                    继续编辑
+                  </Link>
+                  <div className={s.menuWrap} data-card-menu-root>
+                    <button
+                      type="button"
+                      className={`${s.link} ${s.menuBtn}`}
+                      aria-haspopup="menu"
+                      aria-expanded={menuOpen}
+                      aria-label={`${card.title} 的更多操作`}
+                      onClick={() => setOpenMenuId(menuOpen ? null : card.id)}
+                    >
+                      <Icon name="more" size={15} />
+                      更多
+                    </button>
+                    {menuOpen && (
+                      <div className={s.cardMenu} role="menu" aria-label={`${card.title} 的更多操作`}>
+                        {card.state === 'draft' ? (
+                          <a role="menuitem" className={s.menuItem} href={`/r/${card.slug}?draft=1`} target="_blank" rel="noopener noreferrer">
+                            <Icon name="eye" size={13} />草稿预览
+                          </a>
+                        ) : (
+                          <a role="menuitem" className={s.menuItem} href={`/r/${card.slug}`} target="_blank" rel="noopener noreferrer">
+                            <Icon name="eye" size={13} />打开展示页
+                          </a>
+                        )}
+                        <a
+                          role="menuitem"
+                          className={s.menuItem}
+                          href={card.state === 'draft' ? `/r/${card.slug}/print?draft=1` : `/r/${card.slug}/print`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          <Icon name="print" size={13} />打印 / PDF 预览
+                        </a>
+                        <a role="menuitem" className={s.menuItem} href={`/api/resumes/${card.id}/export`} download={`${card.slug}.resumate.json`}>
+                          <Icon name="download" size={13} />导出 JSON
+                        </a>
+                        <button type="button" role="menuitem" className={s.menuItem} onClick={() => { setOpenMenuId(null); setDuplicating(card); }}>
+                          <Icon name="copy" size={13} />复制为新简历…
+                        </button>
+                        <div className={s.menuSep} role="separator" />
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className={`${s.menuItem} ${s.menuItemDanger}`}
+                          onClick={() => void handleDelete(card)}
+                          disabled={busyId === card.id}
+                        >
+                          <Icon name="trash" size={13} />{busyId === card.id ? '删除中…' : '删除简历'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+
+      {duplicating && (
+        <DuplicateDialog source={duplicating} existingSlugs={existingSlugs} onClose={() => setDuplicating(null)} />
+      )}
+    </>
+  );
+}
+
+/* ---------- 复制为新简历对话框（文档 8.1） ---------- */
+
+function DuplicateDialog({ source, existingSlugs, onClose }: { source: LibraryCard; existingSlugs: string[]; onClose: () => void }) {
+  const router = useRouter();
+  const [title, setTitle] = useState(() => suggestCopyTitle(source.title));
+  const [slug, setSlug] = useState(() => uniqueCopySlug(source.slug, existingSlugs));
+  const [copyAppearance, setCopyAppearance] = useState(true);
+  const [serverError, setServerError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const titleRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  // 打开时聚焦标题输入框
+  useEffect(() => {
+    titleRef.current?.focus();
+    titleRef.current?.select();
+  }, []);
+
+  // Esc 关闭；Tab 在对话框内循环
+  useEffect(() => {
+    function onKey(ev: KeyboardEvent) {
+      if (ev.key === 'Escape') {
+        ev.preventDefault();
+        onClose();
+        return;
+      }
+      if (ev.key === 'Tab' && dialogRef.current) {
+        const focusables = [...dialogRef.current.querySelectorAll<HTMLElement>('input, button, select, textarea, a[href]')].filter((el) => !el.hasAttribute('disabled'));
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (ev.shiftKey && document.activeElement === first) {
+          ev.preventDefault();
+          last.focus();
+        } else if (!ev.shiftKey && document.activeElement === last) {
+          ev.preventDefault();
+          first.focus();
+        }
+      }
+    }
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const titleTrimmed = title.trim();
+  const titleError = titleTrimmed.length === 0 ? '标题不能为空' : titleTrimmed.length > 60 ? '标题最多 60 个字符' : null;
+  const slugError = validateCopySlug(slug, existingSlugs);
+  const blocked = Boolean(titleError || slugError || submitting);
+
+  const submit = async (ev: FormEvent) => {
+    ev.preventDefault();
+    if (blocked) return;
+    setSubmitting(true);
+    setServerError(null);
+    try {
+      const res = await fetch(`/api/resumes/${source.id}/duplicate`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ title: titleTrimmed, slug: slug.trim(), copyAppearance }),
+      });
+      const body = (await res.json().catch(() => null)) as { error?: string; resume?: { id: string } } | null;
+      if (res.status === 409) {
+        setServerError('该 slug 已被占用，换一个');
+        setSubmitting(false);
+        return;
+      }
+      if (!res.ok || !body?.resume) throw new Error(res.status === 400 ? '标题或 slug 不符合要求' : `复制失败（${res.status}）`);
+      toast('已复制为新简历，开始编辑吧');
+      router.push(`/edit/${body.resume.id}`);
+    } catch (e) {
+      setServerError(e instanceof Error ? e.message : '复制失败');
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div
+      className={s.modalBackdrop}
+      onMouseDown={(ev) => {
+        if (ev.target === ev.currentTarget) onClose();
+      }}
+    >
+      <div className={s.modal} role="dialog" aria-modal="true" aria-labelledby="dup-dialog-title" ref={dialogRef} data-duplicate-dialog>
+        <h2 id="dup-dialog-title" className={s.modalTitle}>复制为新简历</h2>
+        <p className={s.modalSub}>
+          原简历：<b>{source.title}</b>
+          <br />
+          只复制草稿内容；新简历默认是<strong>未发布</strong>状态（访客看不到），发布状态不会复制。
+        </p>
+        <form className={s.modalForm} onSubmit={submit} noValidate>
+          <label className={s.modalField}>
+            <span className={s.modalLabel}>新标题</span>
+            <input
+              ref={titleRef}
+              className={s.modalInput}
+              value={title}
+              maxLength={60}
+              onChange={(e) => setTitle(e.target.value)}
+              aria-invalid={titleError ? true : undefined}
+              aria-label="新标题"
+            />
+            {titleError && <span className={s.modalFieldError}>{titleError}</span>}
+          </label>
+          <label className={s.modalField}>
+            <span className={s.modalLabel}>新 slug（公开链接）</span>
+            <input
+              className={s.modalInput}
+              value={slug}
+              maxLength={60}
+              spellCheck={false}
+              autoCapitalize="off"
+              autoCorrect="off"
+              onChange={(e) => { setSlug(e.target.value); setServerError(null); }}
+              aria-invalid={slugError ? true : undefined}
+              aria-label="新 slug"
+            />
+            {slugError ? (
+              <span className={s.modalFieldError}>{slugError}</span>
+            ) : (
+              <span className={s.modalFieldHelp}>公开链接：/r/{slug.trim()}</span>
+            )}
+          </label>
+          <label className={s.modalCheck}>
+            <input type="checkbox" checked={copyAppearance} onChange={(e) => setCopyAppearance(e.target.checked)} />
+            <span>
+              同时复制主题和版式
+              <small>不勾选则使用默认外观（暖白主题 + 经典单栏）</small>
+            </span>
+          </label>
+          {(serverError || titleError || slugError) && (
+            <p className={s.modalError} role="alert">
+              {serverError ?? titleError ?? slugError}
+            </p>
+          )}
+          <div className={s.modalActions}>
+            <button type="button" className={s.modalCancel} onClick={onClose} disabled={submitting}>
+              取消
+            </button>
+            <button type="submit" className={s.modalPrimary} disabled={blocked}>
+              {submitting ? '复制中…' : '复制并编辑'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

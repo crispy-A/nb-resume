@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import s from '@/components/ui/ui.module.css';
 import f from './fields.module.css';
 import { Field, TagsInput, SwitchRow } from '@/components/ui/form';
@@ -10,6 +10,7 @@ import { LinksEditor, SubProjectsEditor } from './shared';
 import { ImageUrlField } from './image-field';
 import { MODULE_ORDER, MODULE_META, type Module } from '@/lib/resume/schema';
 import type { Editor } from '@/lib/resume/editor';
+import type { LocateRequest } from '@/lib/resume/checkup';
 
 /** 日期精度由值推断：'YYYY-MM' → 月，其余（含空）→ 天 */
 function precisionOf(v: string | null | undefined): 'day' | 'month' {
@@ -29,20 +30,27 @@ function requiredHint<T extends object>(item: T, field: keyof T): string | undef
 interface EditorProps {
   module: Module;
   editor: Editor;
+  /** 体检面板「定位」请求：目标模块据此展开到对应条目 / 子项目 / 要点 */
+  locate?: LocateRequest | null;
 }
 
-export function ModuleEditor({ module, editor }: EditorProps) {
+export function ModuleEditor({ module, editor, locate }: EditorProps) {
+  const here = locate && 'moduleId' in locate.target && locate.target.moduleId === module.id ? locate : null;
+  const target = here?.target;
+  const listTarget = target && (target.kind === 'item' || target.kind === 'bullet') ? target : null;
+  // 定位请求带新 nonce 时重挂载列表编辑器：展开状态在 useState 初始化里直接取到目标条目，不用 effect 里 setState
+  const listKey = listTarget && here ? `locate-${here.nonce}` : 'list';
   switch (module.type) {
     case 'basics': return <BasicsEditor module={module} editor={editor} />;
     case 'about': return <AboutEditor module={module} editor={editor} />;
-    case 'education': return <ListEditor module={module} editor={editor} variant="education" />;
-    case 'experience': return <ListEditor module={module} editor={editor} variant="experience" />;
-    case 'projects': return <ListEditor module={module} editor={editor} variant="projects" />;
+    case 'education': return <ListEditor key={listKey} module={module} editor={editor} variant="education" locate={here} />;
+    case 'experience': return <ListEditor key={listKey} module={module} editor={editor} variant="experience" locate={here} />;
+    case 'projects': return <ListEditor key={listKey} module={module} editor={editor} variant="projects" locate={here} />;
     case 'skills': return <SkillsEditor module={module} editor={editor} />;
-    case 'credentials': return <ListEditor module={module} editor={editor} variant="credentials" />;
-    case 'languages': return <ListEditor module={module} editor={editor} variant="languages" />;
-    case 'portfolio': return <ListEditor module={module} editor={editor} variant="portfolio" />;
-    case 'custom': return <ListEditor module={module} editor={editor} variant="custom" />;
+    case 'credentials': return <ListEditor key={listKey} module={module} editor={editor} variant="credentials" locate={here} />;
+    case 'languages': return <ListEditor key={listKey} module={module} editor={editor} variant="languages" locate={here} />;
+    case 'portfolio': return <ListEditor key={listKey} module={module} editor={editor} variant="portfolio" locate={here} />;
+    case 'custom': return <ListEditor key={listKey} module={module} editor={editor} variant="custom" locate={here} />;
     default: return null;
   }
 }
@@ -57,7 +65,7 @@ function BasicsEditor({ module, editor }: EditorProps & { module: Extract<Module
   return (
     <div className={s.formGrid}>
       <Field label="姓名" required error={requiredHint(b, 'name')}>
-        <input className={s.input} value={b.name} maxLength={30} onChange={(e) => set({ name: e.target.value })} />
+        <input className={s.input} data-basics-field="name" value={b.name} maxLength={30} onChange={(e) => set({ name: e.target.value })} />
       </Field>
       <Field label="求职头衔" help="展示页 Hero 主标题下方的一行字">
         <input className={s.input} value={b.headline} maxLength={60} onChange={(e) => set({ headline: e.target.value })} />
@@ -69,16 +77,20 @@ function BasicsEditor({ module, editor }: EditorProps & { module: Extract<Module
         <input className={s.input} value={b.location} maxLength={40} onChange={(e) => set({ location: e.target.value })} />
       </Field>
       <Field label="头像 URL" help="留空则显示姓名首字；也可以直接上传">
-        <ImageUrlField value={b.avatarUrl} onChange={(v) => set({ avatarUrl: v })} placeholder="https:// 或点上传" />
+        <div data-basics-field="avatar">
+          <ImageUrlField value={b.avatarUrl} onChange={(v) => set({ avatarUrl: v })} placeholder="https:// 或点上传" />
+        </div>
       </Field>
       <Field label="邮箱">
-        <input className={s.input} type="email" value={b.email} maxLength={80} onChange={(e) => set({ email: e.target.value })} />
+        <input className={s.input} type="email" data-basics-field="email" value={b.email} maxLength={80} onChange={(e) => set({ email: e.target.value })} />
       </Field>
       <Field label="电话">
-        <input className={s.input} value={b.phone} maxLength={30} onChange={(e) => set({ phone: e.target.value })} />
+        <input className={s.input} data-basics-field="phone" value={b.phone} maxLength={30} onChange={(e) => set({ phone: e.target.value })} />
       </Field>
       <Field label="社交链接" className={s.spanFull} help="输入格式：标签,URL，例如 GitHub,https://github.com/me；没写协议头会自动补 https://">
-        <LinksEditor value={b.links} onChange={(links) => set({ links })} max={10} />
+        <div data-basics-field="links">
+          <LinksEditor value={b.links} onChange={(links) => set({ links })} max={10} />
+        </div>
       </Field>
       <Field label="Hero 轮播头衔" className={s.spanFull} help="每行一个，最多 6 个，展示页打字轮播">
         <TagsInput value={b.headlines} onChange={(headlines) => set({ headlines })} max={6} maxLength={40} placeholder="输入后回车添加" />
@@ -119,9 +131,25 @@ interface ListEditorProps extends EditorProps {
   variant: ListVariant;
 }
 
-function ListEditor({ module, editor, variant }: ListEditorProps) {
+function ListEditor({ module, editor, variant, locate }: ListEditorProps) {
   const items = module.items as { id: string }[];
-  const [expandedId, setExpandedId] = useState<string | null>(items[0]?.id ?? null);
+  const target = locate?.target;
+  const locateItem = target && (target.kind === 'item' || target.kind === 'bullet') ? target : null;
+  const [expandedId, setExpandedId] = useState<string | null>(locateItem?.itemId ?? items[0]?.id ?? null);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  // 定位到某条（item）：挂载后把卡片滚到视口中央并聚焦第一个输入框；bullet 目标由 BulletsEditor 聚焦要点
+  useEffect(() => {
+    if (!locate || locate.target.kind !== 'item') return;
+    const itemId = locate.target.itemId;
+    const raf = requestAnimationFrame(() => {
+      const card = listRef.current?.querySelector<HTMLElement>(`[data-item-id="${itemId}"]`);
+      if (!card) return;
+      card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      card.querySelector<HTMLElement>('input, textarea, select')?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [locate]);
 
   const addItem = () => {
     const id = editor.newId(variant.slice(0, 3));
@@ -137,11 +165,11 @@ function ListEditor({ module, editor, variant }: ListEditorProps) {
   const moveItem = (itemId: string, dir: -1 | 1) => editor.dispatch({ type: 'MOVE_ITEM', id: module.id, itemId, dir });
 
   return (
-    <div className={f.stack12}>
+    <div className={f.stack12} ref={listRef}>
       {items.map((item, index) => {
         const isExpanded = expandedId === item.id;
         return (
-          <article key={item.id} className={`${f.card} ${isExpanded && f.cardOpen}`}>
+          <article key={item.id} data-item-id={item.id} className={`${f.card} ${isExpanded && f.cardOpen}`}>
             {/* 标题区是真按钮（键盘可达），点击统一冒泡到 header 处理，避免双触发 */}
             <header className={`${f.cardHead} ${isExpanded && f.cardHeadOpen}`} onClick={() => setExpandedId(isExpanded ? null : item.id)}>
               <button type="button" className={f.cardToggle} aria-expanded={isExpanded}>
@@ -157,7 +185,7 @@ function ListEditor({ module, editor, variant }: ListEditorProps) {
             </header>
             {isExpanded && (
               <div onClick={(e) => e.stopPropagation()}>
-                <ItemFields variant={variant} item={item} editor={editor} onChange={(next) => editor.updateModuleItems(module.id, (prev) => (prev as { id: string }[]).map((i) => (i.id === item.id ? next : i)))} />
+                <ItemFields variant={variant} item={item} editor={editor} locate={locate} onChange={(next) => editor.updateModuleItems(module.id, (prev) => (prev as { id: string }[]).map((i) => (i.id === item.id ? next : i)))} />
               </div>
             )}
           </article>
@@ -201,8 +229,10 @@ function summarizeItem(variant: ListVariant, item: unknown): string {
 }
 
 /* ---------- 各变体表单 ---------- */
-function ItemFields({ variant, item, onChange, editor }: { variant: ListVariant; item: { id: string }; onChange: (next: unknown) => void; editor: Editor }) {
+function ItemFields({ variant, item, onChange, editor, locate }: { variant: ListVariant; item: { id: string }; onChange: (next: unknown) => void; editor: Editor; locate?: LocateRequest | null }) {
   const set = (patch: Record<string, unknown>) => onChange({ ...item, ...patch });
+  // 只有「定位到这条要点」才需要把目标传给子项目编辑器（重新挂载时直接展开对应子项目和要点）
+  const locateBullet = locate && locate.target.kind === 'bullet' && locate.target.itemId === item.id ? locate.target : null;
   switch (variant) {
     case 'education': {
       const e = item as Extract<Module, { type: 'education' }>['items'][number];
@@ -235,7 +265,7 @@ function ItemFields({ variant, item, onChange, editor }: { variant: ListVariant;
           <Field label="公司链接"><input className={s.input} type="url" placeholder="https://" maxLength={300} value={e.url} onChange={(ev) => set({ url: ev.target.value })} /></Field>
           <Field label="技术栈 / 标签" className={s.spanFull}><TagsInput value={e.tags} onChange={(tags) => set({ tags })} /></Field>
           <Field label="参与的项目" className={s.spanFull} help="每段实习可拆成多个项目，每个项目各自的要点会实时检测">
-            <SubProjectsEditor value={e.subprojects} onChange={(subprojects) => set({ subprojects })} newId={editor.newId} noun="项目" />
+            <SubProjectsEditor value={e.subprojects} onChange={(subprojects) => set({ subprojects })} newId={editor.newId} noun="项目" locateBullet={locateBullet} />
           </Field>
           <div className={s.spanFull}><SwitchRow title="展示页精选" desc="开启后在展示页「精选经历」中优先显示" checked={e.featured} onChange={(featured) => set({ featured })} /></div>
         </div>
@@ -253,7 +283,7 @@ function ItemFields({ variant, item, onChange, editor }: { variant: ListVariant;
           <Field label="一句话介绍" className={s.spanFull}><input className={s.input} value={p.summary} maxLength={300} onChange={(ev) => set({ summary: ev.target.value })} /></Field>
           <Field label="技术栈" className={s.spanFull}><TagsInput value={p.tags} onChange={(tags) => set({ tags })} /></Field>
           <Field label="子模块 / 分工" className={s.spanFull} help="大项目可拆成多个子模块，每个模块各自的要点">
-            <SubProjectsEditor value={p.subprojects} onChange={(subprojects) => set({ subprojects })} newId={editor.newId} noun="模块" />
+            <SubProjectsEditor value={p.subprojects} onChange={(subprojects) => set({ subprojects })} newId={editor.newId} noun="模块" locateBullet={locateBullet} />
           </Field>
           <Field label="链接" className={s.spanFull}><LinksEditor value={p.links} onChange={(links) => set({ links })} /></Field>
           <div className={s.spanFull}><SwitchRow title="展示页精选" desc="开启后在展示页首屏「精选项目」中显示" checked={p.featured} onChange={(featured) => set({ featured })} /></div>

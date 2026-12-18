@@ -46,18 +46,6 @@ function featuredFirst(entries: Entry[]): Entry[] {
   return featured.length > 0 && featured.length < entries.length ? [...featured, ...entries.filter((e) => !e.featured)] : entries;
 }
 
-function useReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(false);
-  useEffect(() => {
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const update = () => setReduced(mq.matches);
-    update();
-    mq.addEventListener('change', update);
-    return () => mq.removeEventListener('change', update);
-  }, []);
-  return reduced;
-}
-
 export function Showcase({ resume, draft = false }: ShowcaseProps) {
   const blocks = useMemo(() => toBlocks(resume.content), [resume.content]);
   const basics = blocks.find((b) => b.kind === 'basics');
@@ -83,7 +71,7 @@ export function Showcase({ resume, draft = false }: ShowcaseProps) {
       <ProgressBar />
       {draft && (
         <div className={s.draftBanner} role="status">
-          <span>草稿预览 · 访客看到的是已发布的版本</span>
+          <span>草稿预览 · 访客看到的是已发布的版本；下载的 PDF 也来自已发布内容</span>
           <Link className={s.draftLink} href={`/edit/${resume.id}`}>返回编辑</Link>
         </div>
       )}
@@ -140,22 +128,32 @@ function ContactRail({ basics }: { basics: Extract<Block, { kind: 'basics' }> })
 function Toolbar({ theme, onTheme, printUrl }: { theme: ThemeId; onTheme: (t: ThemeId) => void; printUrl: string }) {
   return (
     <div className={s.toolbar} role="toolbar" aria-label="页面工具">
-      {THEMES.map((t) => (
-        <button
-          key={t.id}
-          type="button"
-          className={`${s.themeDot} ${theme === t.id ? s.themeDotActive : ''}`}
-          style={{ background: `linear-gradient(135deg, ${t.swatches[0]} 50%, ${t.swatches[1]} 50%)` }}
-          onClick={() => onTheme(t.id)}
-          aria-label={`切换到 ${t.name}主题`}
-          aria-pressed={theme === t.id}
-          title={t.name}
-        />
-      ))}
       <a className={s.toolBtn} href={printUrl} target="_blank" rel="noopener noreferrer">
         <Icon name="print" size={14} />
         <span>打印</span>
       </a>
+      {/* 主题切换是查看偏好：收进「样式」次级菜单，不与下载 / 联系处在同一视觉层级（文档 9.3 行动优先级） */}
+      <details className={s.styleMenu} data-style-menu>
+        <summary className={s.styleSummary} aria-label="切换页面样式">样式</summary>
+        <div className={s.stylePanel} role="group" aria-label="页面主题">
+          {THEMES.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              className={s.styleOption}
+              onClick={(ev) => {
+                onTheme(t.id);
+                ev.currentTarget.closest('details')?.removeAttribute('open');
+              }}
+              aria-label={`切换到 ${t.name}主题`}
+              aria-pressed={theme === t.id}
+            >
+              <span className={s.themeDot} style={{ background: `linear-gradient(135deg, ${t.swatches[0]} 50%, ${t.swatches[1]} 50%)` }} aria-hidden="true" />
+              {t.name}
+            </button>
+          ))}
+        </div>
+      </details>
     </div>
   );
 }
@@ -211,21 +209,33 @@ function Hero({ basics, printUrl, pdfUrl, projectsId }: HeroProps) {
         </div>
         <h1 className={s.heroName} aria-label={basics.name}>
           {chars.map((c, i) => (
-            <span key={i}><b style={{ animationDelay: `${150 + i * 90}ms` }}>{c}</b></span>
+            <span key={i}><b>{c}</b></span>
           ))}
         </h1>
-        <p className={s.heroTitle} aria-live="polite">
-          <Typewriter items={titles} />
-          <span className={s.cursor} aria-hidden="true" />
+        {/* 打字的视觉层只做增强（对读屏隐藏）；无障碍层始终是完整静态的职位列表，不再用 aria-live 反复播报 */}
+        <p className={s.heroTitle}>
+          <span className={s.srOnly}>{titles.join(' · ')}</span>
+          <span className={s.heroTitleVisual} aria-hidden="true">
+            <Typewriter items={titles} />
+            <span className={s.cursor} aria-hidden="true" />
+          </span>
         </p>
         {basics.summary && <p className={s.heroSummary}>{basics.summary}</p>}
+        {/* 行动优先级（文档 9.3）：下载 PDF > 联系我 > 查看项目；主题切换已收进右上角「样式」菜单 */}
         <div className={s.heroActions}>
-          {projectsId && <a className={`${s.btn} ${s.btnPrimary}`} href={`#${projectsId}`}>看项目</a>}
+          {pdfUrl ? (
+            <a className={`${s.btn} ${s.btnPrimary}`} href={pdfUrl} target="_blank" rel="noopener noreferrer">
+              <Icon name="download" size={16} />
+              简历 PDF
+            </a>
+          ) : (
+            <a className={s.btn} href={printUrl} target="_blank" rel="noopener noreferrer" title="这是草稿预览：草稿不会生成 PDF，下载 PDF 来自已发布内容">
+              <Icon name="print" size={16} />
+              打印草稿页
+            </a>
+          )}
           {basics.email && <a className={s.btn} href={`mailto:${basics.email}`}>联系我</a>}
-          <a className={s.btn} href={pdfUrl ?? printUrl} target="_blank" rel="noopener noreferrer">
-            <Icon name="download" size={16} />
-            简历 PDF
-          </a>
+          {projectsId && <a className={s.btn} href={`#${projectsId}`}>看项目</a>}
         </div>
       </div>
       <div className={s.portrait}>
@@ -364,31 +374,24 @@ function StaggerGroup({ children, className }: { children: ReactNode; className:
 }
 
 /* ============================================================
-   项目轮播
-   - 中间卡片最大最亮，两侧缩小变淡；切换时原中间卡片向左滑动并缩小
-   - 点击中间卡片原位展开详情（不跳页）；Esc / 点击外部 / 焦点离开面板 → 回到轮播
-   - 自动轮播只在用户未交互、未悬停 / 聚焦、区块在视口内、未开减弱动效时进行
+   项目展示
+   - 桌面端（>760）：卡片轮播，中间卡片最大最亮，两侧缩小变淡；手动切换（方向键 / 按钮 / 圆点），不再自动轮播
+   - 移动端（≤760）：同一批数据的垂直列表（CSS 切换，SSR 就能读到完整摘要），「查看详情」打开同一份详情面板
+   - 详情面板：点击卡片 / 查看详情在原位展开（role=dialog aria-modal），Esc / 点击外部收起，关闭后焦点回到触发元素
    ============================================================ */
-const AUTOPLAY_MS = 6000;
 
 function ProjectCarousel({ title, entries }: { title: string; entries: Entry[] }) {
   const [active, setActive] = useState(0);
   const [detail, setDetail] = useState(false);
-  const [paused, setPaused] = useState(false);
-  const [inView, setInView] = useState(true);
-  const interacted = useRef(false);
   const restoreFocus = useRef(false);
+  const closeRef = useRef<HTMLButtonElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const detailRef = useRef<HTMLDivElement>(null);
-  const reduced = useReducedMotion();
   const current = entries[active] ?? entries[0];
 
-  const go = (delta: number) => {
-    interacted.current = true;
-    setActive((i) => (i + delta + entries.length) % entries.length);
-  };
-  const openDetail = () => {
-    interacted.current = true;
+  const go = (delta: number) => setActive((i) => (i + delta + entries.length) % entries.length);
+  const openDetail = (index: number) => {
+    setActive(index);
     setDetail(true);
   };
   const closeDetail = () => {
@@ -396,37 +399,34 @@ function ProjectCarousel({ title, entries }: { title: string; entries: Entry[] }
     setDetail(false);
   };
 
-  // 关闭详情后把焦点还给当前卡片，键盘用户可以从这里继续
+  // 关闭详情后把焦点还给触发它的元素（桌面卡片或移动端列表里的「查看详情」）
   useEffect(() => {
     if (detail || !restoreFocus.current) return;
     restoreFocus.current = false;
-    rootRef.current?.querySelector<HTMLElement>(`[data-card="${active}"]`)?.focus();
+    const candidates = rootRef.current?.querySelectorAll<HTMLElement>(`[data-card="${active}"], [data-project-open="${active}"]`) ?? [];
+    for (const el of candidates) {
+      if (el.getBoundingClientRect().width > 0) {
+        el.focus();
+        break;
+      }
+    }
   }, [detail, active]);
 
-  useEffect(() => {
-    if (reduced || detail || paused || !inView || entries.length < 2) return;
-    const timer = setInterval(() => {
-      if (interacted.current) {
-        clearInterval(timer);
-        return;
-      }
-      setActive((i) => (i + 1) % entries.length);
-    }, AUTOPLAY_MS);
-    return () => clearInterval(timer);
-  }, [reduced, detail, paused, inView, entries.length]);
-
-  useEffect(() => {
-    const el = rootRef.current;
-    if (!el) return;
-    const io = new IntersectionObserver(([e]) => setInView(e.isIntersecting), { threshold: 0.2 });
-    io.observe(el);
-    return () => io.disconnect();
-  }, []);
-
-  // 展开详情：聚焦面板；点击面板外关闭
+  // 展开详情：把面板滚进视口（移动端从列表底部打开时面板可能在上方视口外；注意页面缩短后
+  // 浏览器会钳制 scrollY，所以按 rect 用 scrollBy 往回滚一点而不是 scrollIntoView）、焦点进入关闭按钮；点击面板外关闭
   useEffect(() => {
     if (!detail) return;
-    detailRef.current?.focus();
+    const el = detailRef.current;
+    if (el) {
+      const r = el.getBoundingClientRect();
+      const margin = 12;
+      if (r.top < margin) {
+        window.scrollBy({ top: r.top - margin, behavior: 'auto' });
+      } else if (r.bottom > window.innerHeight - margin) {
+        window.scrollBy({ top: Math.min(r.bottom - window.innerHeight + margin, r.top - margin), behavior: 'auto' });
+      }
+    }
+    closeRef.current?.focus({ preventScroll: true });
     const onDoc = (e: MouseEvent) => {
       if (detailRef.current && !detailRef.current.contains(e.target as Node)) closeDetail();
     };
@@ -435,43 +435,47 @@ function ProjectCarousel({ title, entries }: { title: string; entries: Entry[] }
   }, [detail]);
 
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (detail) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeDetail();
+      } else if (e.key === 'Tab') {
+        // 焦点不跑出详情面板（文档 11.1）
+        const list = Array.from(detailRef.current?.querySelectorAll<HTMLElement>('a[href], button:not([disabled])') ?? []);
+        if (list.length === 0) return;
+        const first = list[0];
+        const last = list[list.length - 1];
+        const cur = document.activeElement;
+        if (e.shiftKey && (cur === first || cur === detailRef.current)) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && cur === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+      return;
+    }
     if (e.key === 'ArrowLeft') {
       e.preventDefault();
       go(-1);
     } else if (e.key === 'ArrowRight') {
       e.preventDefault();
       go(1);
-    } else if (e.key === 'Escape' && detail) {
-      e.preventDefault();
-      closeDetail();
     }
   };
 
   if (entries.length === 0) return null;
 
   return (
-    <div
-      ref={rootRef}
-      className={s.carousel}
-      tabIndex={0}
-      role="region"
-      aria-roledescription="轮播"
-      aria-label={title}
-      onKeyDown={onKey}
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
-      onFocus={() => setPaused(true)}
-      onBlur={(e) => {
-        const next = e.relatedTarget as Node | null;
-        if (!next || !e.currentTarget.contains(next)) setPaused(false);
-      }}
-    >
+    <div ref={rootRef} className={s.projectWrap} onKeyDown={onKey}>
       {detail ? (
         <div
           ref={detailRef}
           className={`${s.detail} ${current.coverUrl ? '' : s.detailNoCover}`}
           tabIndex={-1}
           role="dialog"
+          aria-modal="true"
           aria-label={`${current.primary} 详情`}
           onBlur={(e) => {
             // 焦点离开面板才收起；点面板内的文字 relatedTarget 为 null，不算离开
@@ -479,7 +483,7 @@ function ProjectCarousel({ title, entries }: { title: string; entries: Entry[] }
             if (next && !e.currentTarget.contains(next)) closeDetail();
           }}
         >
-          <button type="button" className={s.detailClose} onClick={closeDetail} aria-label="收起详情">
+          <button ref={closeRef} type="button" className={s.detailClose} onClick={closeDetail} aria-label="收起详情">
             <Icon name="x" size={16} />
           </button>
           {current.coverUrl && (
@@ -551,6 +555,7 @@ function ProjectCarousel({ title, entries }: { title: string; entries: Entry[] }
         </div>
       ) : (
         <>
+          <div className={s.carousel} role="region" aria-roledescription="轮播" aria-label={title} tabIndex={0}>
           <div className={s.carouselViewport}>
             <div className={s.carouselTrack} style={{ '--i': active } as CSSProperties}>
               {entries.map((p, i) => {
@@ -562,7 +567,7 @@ function ProjectCarousel({ title, entries }: { title: string; entries: Entry[] }
                     type="button"
                     data-card={i}
                     className={cls}
-                    onClick={() => (i === active ? openDetail() : setActive(i))}
+                    onClick={() => (i === active ? openDetail(i) : setActive(i))}
                     aria-current={i === active ? 'true' : undefined}
                     aria-label={`${i === active ? '查看详情：' : ''}${p.primary}`}
                   >
@@ -607,7 +612,7 @@ function ProjectCarousel({ title, entries }: { title: string; entries: Entry[] }
                   aria-label={`第 ${i + 1} 个：${p.primary}`}
                   aria-current={i === active ? 'true' : undefined}
                   className={`${s.dot} ${i === active ? s.dotActive : ''}`}
-                  onClick={() => { interacted.current = true; setActive(i); }}
+                  onClick={() => setActive(i)}
                 />
               ))}
             </div>
@@ -615,6 +620,41 @@ function ProjectCarousel({ title, entries }: { title: string; entries: Entry[] }
               <Icon name="chevronDown" size={16} style={{ transform: 'rotate(-90deg)' }} />
             </button>
           </div>
+          </div>
+          {/* 移动端线性降级：同一批项目的垂直列表，摘要 / 标签全在 DOM 里，轮播不是唯一入口 */}
+          <ul className={s.projectList} data-project-list aria-label={`${title}（列表）`}>
+            {entries.map((p, i) => (
+              <li key={p.id} className={s.projectItem}>
+                {(p.period || p.secondary) && (
+                  <div className={s.projectItemMeta}>
+                    {p.period && <span className={s.year}>{p.period}</span>}
+                    {p.secondary && <span className={s.role}>{p.secondary}</span>}
+                  </div>
+                )}
+                <h3 className={s.projectItemName}>{p.primary}</h3>
+                {p.summary && <p className={s.projectItemDesc}>{p.summary}</p>}
+                {p.subprojects && p.subprojects.length > 0 && (
+                  <div className={s.cardSubs}>
+                    {p.subprojects.map((sp) => <span key={sp.id}>{sp.name}</span>)}
+                  </div>
+                )}
+                {p.tags.length > 0 && (
+                  <div className={s.projectItemTags}>
+                    {p.tags.map((t, k) => <span key={k}>{t}</span>)}
+                  </div>
+                )}
+                <button
+                  type="button"
+                  className={s.projectItemBtn}
+                  data-project-open={i}
+                  onClick={() => openDetail(i)}
+                  aria-label={`查看详情：${p.primary}`}
+                >
+                  查看详情
+                </button>
+              </li>
+            ))}
+          </ul>
         </>
       )}
     </div>

@@ -261,6 +261,8 @@ export function useEditor(initialResume: Resume, publication?: { publishedAt: Da
   const publishQueued = useRef(false);
   const [publishing, setPublishing] = useState(false);
   const [publishError, setPublishError] = useState<string | null>(null);
+  /** 最近一次发布成功的时间：发布成功面板据此出现（每次成功发布都会换一个新值，面板重新弹出） */
+  const [lastPublishOkAt, setLastPublishOkAt] = useState<Date | null>(null);
 
   // 在 effect 中同步最新 state 给异步保存逻辑使用（避免渲染期写 ref）
   const latest = useRef(state);
@@ -346,6 +348,7 @@ export function useEditor(initialResume: Resume, publication?: { publishedAt: Da
             }
             setPublishing(false);
             setPublishError(null);
+            setLastPublishOkAt(new Date());
           }
         } catch (e) {
           const message = e instanceof Error ? e.message : '网络错误';
@@ -467,6 +470,7 @@ export function useEditor(initialResume: Resume, publication?: { publishedAt: Da
     lastSavedAt,
     publishing,
     publishError,
+    lastPublishOkAt,
     publish,
     hasUnpublishedChanges,
     canUndo: state.past.length > 0,

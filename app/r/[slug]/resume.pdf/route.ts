@@ -38,4 +38,22 @@ export async function GET(_req: Request, ctx: Ctx) {
   });
 }
 
+/**
+ * HEAD /r/[slug]/resume.pdf → 只回报状态，不传内容（编辑器发布成功面板用它轮询 PDF 是否就绪）
+ * 与 GET 走同一套「缺失 / 过期就地重生成」逻辑：HEAD 等生成完才返回，不会谎报就绪
+ */
+export async function HEAD(_req: Request, ctx: Ctx) {
+  const { slug } = await ctx.params;
+  const published = await getPublishedState(slug);
+  if (!published) return new Response(null, { status: 404 });
+  try {
+    const basis = published.publishedAt && published.publishedAt > published.updatedAt ? published.publishedAt : published.updatedAt;
+    await ensurePdf(slug, basis);
+  } catch (e) {
+    console.error('[pdf] 生成失败', e);
+    return new Response(null, { status: 503 });
+  }
+  return new Response(null, { status: 200, headers: { 'content-type': 'application/pdf', 'cache-control': 'no-store' } });
+}
+
 /** 仅用于让 Next 知道这条路由要用 Node 运行时（fs / puppeteer） */

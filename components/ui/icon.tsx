@@ -47,6 +47,10 @@ const paths: Record<string, string> = {
   logout: 'M10 17l5-5-5-5M15 12H4M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4',
   upload: 'M12 16V4M7 9l5-5 5 5M4 20h16',
   lock: 'M6 11V8a6 6 0 0 1 12 0v3M5 11h14v10H5z',
+  arrowLeft: 'M19 12H5M12 19l-7-7 7-7',
+  arrowRight: 'M5 12h14M13 6l6 6-6 6',
+  search: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3',
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
 };
 
 export type IconName = keyof typeof paths;

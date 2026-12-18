@@ -54,6 +54,7 @@ export interface ResumeListItem {
   title: string;
   slug: string;
   theme: ThemeId;
+  createdAt: Date;
   updatedAt: Date;
   publication: Publication;
 }
@@ -77,6 +78,7 @@ export async function listResumes(): Promise<ResumeListItem[]> {
       title: r.title,
       slug: r.slug,
       theme: r.theme as ThemeId,
+      createdAt: r.createdAt,
       updatedAt: r.updatedAt,
       publication: publicationOf(r),
     }))
@@ -201,6 +203,44 @@ export async function updateResume(id: string, patch: Partial<Pick<Resume, 'titl
 
 export async function deleteResume(id: string): Promise<void> {
   await db.delete(resumes).where(eq(resumes.id, id));
+}
+
+/**
+ * 复制为新简历（日常用法是同一份简历的不同岗位版本）
+ * - 复制的是草稿内容（包括还没发布的修改）
+ * - 默认不复制发布状态：新简历是从未发布的新版本，访客看不到
+ * - copyAppearance = false 时用默认外观（editorial + classic），否则沿用源简历的主题与版式
+ * - 没给 slug 时自动取 `${slug}-copy` / `-copy-2`…；给了但被占用抛 SlugTaken
+ */
+export async function duplicateResume(
+  sourceId: string,
+  input: { title: string; slug?: string; copyAppearance?: boolean },
+): Promise<Resume> {
+  await io();
+  const row = await db.select().from(resumes).where(eq(resumes.id, sourceId)).get();
+  if (!row) throw new ResumeNotFound(sourceId);
+  const slug = input.slug ?? (await nextCopySlug(row.slug));
+  const copyAppearance = input.copyAppearance !== false;
+  return createResume({
+    title: input.title,
+    slug,
+    theme: copyAppearance ? (row.theme as ThemeId) : 'editorial',
+    layout: copyAppearance ? (row.layout as LayoutId) : 'classic',
+    content: row.content, // 草稿内容；published_content 不复制 → 新简历未发布
+  });
+}
+
+/** 复制用的默认 slug：`${base}-copy`，撞名时依次 `-copy-2`、`-copy-3`…，总长不超过 60 */
+async function nextCopySlug(base: string): Promise<string> {
+  const suffix = '-copy';
+  let candidate = `${base.slice(0, 60 - suffix.length)}${suffix}`;
+  let i = 2;
+  while (await getResumeBySlug(candidate)) {
+    const tail = `-${i}`;
+    candidate = `${base.slice(0, 60 - suffix.length - tail.length)}${suffix}${tail}`;
+    i += 1;
+  }
+  return candidate;
 }
 
 function toResume(row: typeof resumes.$inferSelect): Resume {

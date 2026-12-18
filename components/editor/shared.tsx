@@ -5,10 +5,21 @@ import s from '@/components/ui/ui.module.css';
 import f from './fields.module.css';
 import { Icon } from '@/components/ui/icon';
 import { TagsInput } from '@/components/ui/form';
-import { BULLET_MAX, analyzeBullet } from '@/lib/resume/schema';
+import { BULLET_MAX } from '@/lib/resume/schema';
+import { analyzeBullet } from '@/lib/resume/bullet-quality';
 
 /* ---------- BulletsEditor：要点编辑 + 实时检测 ---------- */
-export function BulletsEditor({ value, onChange, max = 12, placeholder }: { value: string[]; onChange: (v: string[]) => void; max?: number; placeholder?: string }) {
+export function BulletsEditor({
+  value, onChange, max = 12, placeholder, focusIndex = null,
+}: {
+  value: string[];
+  onChange: (v: string[]) => void;
+  max?: number;
+  placeholder?: string;
+  /** 从体检面板「定位到这条要点」进来时：挂载后滚动并聚焦这一条 */
+  focusIndex?: number | null;
+}) {
+  const rootRef = useRef<HTMLDivElement>(null);
   const update = (i: number, text: string) => onChange(value.map((b, j) => (j === i ? text : b)));
   const remove = (i: number) => onChange(value.filter((_, j) => j !== i));
   const add = () => {
@@ -16,8 +27,25 @@ export function BulletsEditor({ value, onChange, max = 12, placeholder }: { valu
     onChange([...value, '']);
   };
 
+  useEffect(() => {
+    if (focusIndex == null) return;
+    const raf = requestAnimationFrame(() => {
+      const ta = rootRef.current?.querySelector<HTMLTextAreaElement>(`textarea[data-bullet-index="${focusIndex}"]`);
+      if (!ta) return;
+      ta.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      ta.focus({ preventScroll: true });
+      const end = ta.value.length;
+      try {
+        ta.setSelectionRange(end, end);
+      } catch {
+        /* 类型不支持选区时忽略 */
+      }
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [focusIndex]);
+
   return (
-    <div className={f.stack8}>
+    <div className={f.stack8} ref={rootRef}>
       {value.map((text, i) => (
         <BulletRow key={i} index={i} text={text} onChange={(t) => update(i, t)} onRemove={() => remove(i)} onEnter={add} canRemove={value.length > 1} placeholder={placeholder} />
       ))}
@@ -49,6 +77,7 @@ function BulletRow({ index, text, onChange, onRemove, onEnter, canRemove, placeh
         {/* bullet-input 是 e2e 脚本用的全局钩子，别删 */}
         <textarea
           ref={ref}
+          data-bullet-index={index}
           className={`bullet-input ${f.bulletInput}`}
           rows={1}
           value={text}
@@ -128,8 +157,8 @@ export interface SubProjectValue {
   links: LinkValue[];
 }
 
-export function SubProjectsEditor({ value, onChange, newId, noun = '项目' }: { value: SubProjectValue[]; onChange: (v: SubProjectValue[]) => void; newId: (p: string) => string; noun?: string }) {
-  const [openId, setOpenId] = useState<string | null>(value[0]?.id ?? null);
+export function SubProjectsEditor({ value, onChange, newId, noun = '项目', locateBullet = null }: { value: SubProjectValue[]; onChange: (v: SubProjectValue[]) => void; newId: (p: string) => string; noun?: string; locateBullet?: { subId: string; bulletIndex: number } | null }) {
+  const [openId, setOpenId] = useState<string | null>(locateBullet?.subId ?? value[0]?.id ?? null);
   const update = (id: string, patch: Partial<SubProjectValue>) => onChange(value.map((sp) => (sp.id === id ? { ...sp, ...patch } : sp)));
   const remove = (id: string) => onChange(value.filter((sp) => sp.id !== id));
   const move = (id: string, dir: -1 | 1) => {
@@ -186,7 +215,7 @@ export function SubProjectsEditor({ value, onChange, newId, noun = '项目' }: {
                 </div>
                 <div className={`${s.field} ${f.cardBodyFull}`}>
                   <div className={s.fieldLabel}>要点<span className={f.bulletHint}>实时检测：动词开头 · 量化 · 长度</span></div>
-                  <BulletsEditor value={sp.bullets} onChange={(bullets) => update(sp.id, { bullets })} />
+                  <BulletsEditor value={sp.bullets} onChange={(bullets) => update(sp.id, { bullets })} focusIndex={locateBullet && locateBullet.subId === sp.id ? locateBullet.bulletIndex : null} />
                 </div>
                 <div className={`${s.field} ${f.cardBodyFull}`}>
                   <label className={s.fieldLabel}>链接</label>

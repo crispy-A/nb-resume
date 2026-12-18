@@ -167,3 +167,44 @@ test('版式：随主题一样即时生效，不进发布快照；展示页与�
   assert.equal(file.resume.layout, 'twoColumn');
   await repo.deleteResume(r.id);
 });
+
+test('复制简历：复制草稿内容、不带发布状态；外观可选；slug 自动避让 / 冲突报错', async () => {
+  const content = buildDefaultContent();
+  const source = await repo.createResume({ title: '源简历', slug: 'copy-src', theme: 'midnight', layout: 'twoColumn', content });
+  await repo.publishResume(source.id, source.content);
+  // 草稿改动：复制要拿草稿（未发布的新名字），而不是已发布快照
+  await repo.updateResume(source.id, { content: withName(content, '草稿里的新名字') });
+
+  // 默认复制外观 + 自动 slug
+  const dup = await repo.duplicateResume(source.id, { title: '副本一' });
+  assert.equal(dup.slug, 'copy-src-copy');
+  assert.equal(dup.title, '副本一');
+  assert.equal(dup.theme, 'midnight');
+  assert.equal(dup.layout, 'twoColumn');
+  assert.equal(nameOf(dup.content), '草稿里的新名字', '复制的是草稿内容');
+  const dupDraft = (await repo.getResumeDraft(dup.id))!;
+  assert.equal(dupDraft.publication.publishedAt, null, '不复制发布状态');
+  assert.equal(dupDraft.publishedContent, null);
+  assert.equal(await repo.getPublishedBySlug('copy-src-copy'), null, '新简历对外不可见');
+  assert.equal((await repo.listResumes()).find((r) => r.id === dup.id)?.publication.hasUnpublishedChanges, true);
+
+  // 第二次同名：自动避让 -copy-2；copyAppearance=false 用默认外观
+  const dup2 = await repo.duplicateResume(source.id, { title: '副本二', copyAppearance: false });
+  assert.equal(dup2.slug, 'copy-src-copy-2');
+  assert.equal(dup2.theme, 'editorial');
+  assert.equal(dup2.layout, 'classic');
+
+  // 显式 slug：可用则用；被占用（源简历自己也算）抛 SlugTaken
+  const dup3 = await repo.duplicateResume(source.id, { title: '副本三', slug: 'copy-explicit' });
+  assert.equal(dup3.slug, 'copy-explicit');
+  assert.equal(dup3.theme, 'midnight', 'copyAppearance 默认 true');
+  await assert.rejects(repo.duplicateResume(source.id, { title: 'x', slug: 'copy-src' }), (e: unknown) => e instanceof repo.SlugTaken);
+  await assert.rejects(repo.duplicateResume(source.id, { title: 'x', slug: 'copy-explicit' }), (e: unknown) => e instanceof repo.SlugTaken);
+  await assert.rejects(repo.duplicateResume('no-such-id', { title: 'x' }), (e: unknown) => e instanceof repo.ResumeNotFound);
+
+  // 源简历之后的改动不影响已复制出去的草稿
+  await repo.updateResume(source.id, { content: withName(content, '源简历又改了') });
+  assert.equal(nameOf((await repo.getResumeById(dup.id))!.content), '草稿里的新名字');
+
+  for (const r of [source, dup, dup2, dup3]) await repo.deleteResume(r.id);
+});

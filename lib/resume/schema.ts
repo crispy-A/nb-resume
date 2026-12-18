@@ -323,6 +323,15 @@ export const CreateResumeInputSchema = z.object({
 });
 export type CreateResumeInput = z.infer<typeof CreateResumeInputSchema>;
 
+/** API 入参：复制简历（只接收新简历的标题 / slug / 是否复制外观，源数据由 URL 上的 id 决定） */
+export const DuplicateResumeInputSchema = z.object({
+  title: z.string().trim().min(1).max(60),
+  slug: z.string().trim().min(1).max(60).regex(/^[a-z0-9-]+$/, 'slug 只能包含小写字母、数字和连字符').optional(),
+  /** 是否沿用源简历的主题与版式；false 时用默认外观。默认 true */
+  copyAppearance: z.boolean().default(true),
+});
+export type DuplicateResumeInput = z.infer<typeof DuplicateResumeInputSchema>;
+
 /* ---------- 工具函数 ---------- */
 
 export function createId(prefix: string): string {
@@ -441,28 +450,5 @@ export function formatPeriod(p: DateRange): string {
   return `${sy}.${sm}.${sd} – ${endText}`;
 }
 
-/** 要点质量分析结果 */
-export interface BulletAnalysis {
-  level: 'ok' | 'warn' | 'danger';
-  label: string;
-  issues: { level: 'warn' | 'danger'; text: string }[];
-}
-
-const WEAK_START = /^(协助|帮助|参与|配合|负责|支持|跟进|了解|熟悉|学习)/;
-const STRONG_VERB = /^(主导|推动|设计|实现|搭建|重构|优化|封装|建立|解决|交付|自研|落地|完成|编写|开发|创建|发起|改进|提升|缩短|减少|降低|提高|领导|管理|规划|制定|引入|迁移|排查|修复)/;
-
-export function analyzeBullet(text: string): BulletAnalysis {
-  const t = text.trim();
-  const issues: BulletAnalysis['issues'] = [];
-  if (!t) return { level: 'warn', label: '空', issues };
-  if (WEAK_START.test(t)) {
-    const m = t.match(WEAK_START)!;
-    issues.push({ level: 'danger', text: `以"${m[1]}"开头，建议换成主导动词：主导 / 推动 / 设计 / 实现` });
-  } else if (!STRONG_VERB.test(t)) {
-    issues.push({ level: 'warn', text: '开头不是动作动词，建议用"设计 / 实现 / 优化"等开头' });
-  }
-  if (!/\d/.test(t)) issues.push({ level: 'warn', text: '没有数字，补充规模或结果，如"减少 38%""服务 5 个业务线"' });
-  if (t.length > 70) issues.push({ level: 'warn', text: `超过 70 字（当前 ${t.length}），扫读时容易丢失重点` });
-  const level = issues.some((i) => i.level === 'danger') ? 'danger' : issues.length ? 'warn' : 'ok';
-  return { level, label: { danger: '差', warn: '待改进', ok: '优' }[level], issues };
-}
+/** 要点质量分析：实现在 lib/resume/bullet-quality.ts（按语言策略组织）；这里保留导出以兼容既有 import */
+export { analyzeBullet, type BulletAnalysis, type BulletIssue, type BulletIssueCode, type BulletQualityStrategy } from './bullet-quality';
