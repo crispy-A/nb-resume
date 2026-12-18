@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Icon } from '@/components/ui/icon';
+import { InkIcon } from '@/components/ui/ink-icon';
 import { toast } from '@/components/ui/form';
 import {
   LIBRARY_STATE_LABEL, countByState, filterAndSortLibrary, suggestCopyTitle, uniqueCopySlug, validateCopySlug,
@@ -113,7 +114,7 @@ export function ResumeLibrary({ items, ticker }: { items: LibraryCard[]; ticker:
 
       <div className={s.toolbar} data-admin-toolbar>
         <div className={s.searchBox}>
-          <Icon name="search" size={15} className={s.searchIcon} />
+          <InkIcon name="search" size={16} className={s.searchIcon} />
           <input
             type="search"
             className={s.searchInput}
@@ -207,11 +208,11 @@ export function ResumeLibrary({ items, ticker }: { items: LibraryCard[]; ticker:
                       <div className={s.cardMenu} role="menu" aria-label={`${card.title} 的更多操作`}>
                         {card.state === 'draft' ? (
                           <a role="menuitem" className={s.menuItem} href={`/r/${card.slug}?draft=1`} target="_blank" rel="noopener noreferrer">
-                            <Icon name="eye" size={13} />草稿预览
+                            <InkIcon name="eye" size={14} />草稿预览
                           </a>
                         ) : (
                           <a role="menuitem" className={s.menuItem} href={`/r/${card.slug}`} target="_blank" rel="noopener noreferrer">
-                            <Icon name="eye" size={13} />打开展示页
+                            <InkIcon name="eye" size={14} />打开展示页
                           </a>
                         )}
                         <a
@@ -221,13 +222,13 @@ export function ResumeLibrary({ items, ticker }: { items: LibraryCard[]; ticker:
                           target="_blank"
                           rel="noopener noreferrer"
                         >
-                          <Icon name="print" size={13} />打印 / PDF 预览
+                          <InkIcon name="print" size={14} />打印 / PDF 预览
                         </a>
                         <a role="menuitem" className={s.menuItem} href={`/api/resumes/${card.id}/export`} download={`${card.slug}.resumate.json`}>
-                          <Icon name="download" size={13} />导出 JSON
+                          <InkIcon name="download" size={14} />导出 JSON
                         </a>
                         <button type="button" role="menuitem" className={s.menuItem} onClick={() => { setOpenMenuId(null); setDuplicating(card); }}>
-                          <Icon name="copy" size={13} />复制为新简历…
+                          <InkIcon name="copy" size={14} />复制为新简历…
                         </button>
                         <div className={s.menuSep} role="separator" />
                         <button
@@ -237,7 +238,7 @@ export function ResumeLibrary({ items, ticker }: { items: LibraryCard[]; ticker:
                           onClick={() => void handleDelete(card)}
                           disabled={busyId === card.id}
                         >
-                          <Icon name="trash" size={13} />{busyId === card.id ? '删除中…' : '删除简历'}
+                          <InkIcon name="trash" size={14} />{busyId === card.id ? '删除中…' : '删除简历'}
                         </button>
                       </div>
                     )}

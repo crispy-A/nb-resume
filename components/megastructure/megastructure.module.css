@@ -1,7 +1,7 @@
 /* ============================================================
-   巨构档案库 · 共享视觉层（/admin 与 /r/[slug] 展示页共用）
+   巨构档案库 · 共享视觉层（/ 首页与 /admin 后台共用）
    - .theme：色板 token 与全站 token 的重绑，挂在页面根节点上（CSS 变量向下继承）
-   - .backdrop：固定背景（天空 / 巨日 / 巨构剪影 / 蓝图网格 / 纸纹 / 扫描光带 / 薄雾）
+   - .backdrop：固定背景（天空兜底 / 即梦生成主图 / 纸色套印 / 日晕 / 蓝图网格 / 纸纹 / 薄雾 / 扫描光带 / 面纱）
    配色取自参考图：奶油纸面 + 深靛蓝 + 天蓝 + 柠檬黄 + 墨黑。
    ============================================================ */
 
@@ -40,7 +40,7 @@
   color-scheme: light;
 }
 
-/* ================= 背景：天空 / 薄雾 / 纸纹 ================= */
+/* ================= 背景各层 ================= */
 
 .backdrop {
   position: fixed;
@@ -51,10 +51,55 @@
   background: var(--g-paper);
 }
 
+/* 兜底渐变：主图加载前 / 极端比例下的底色 */
 .sky {
   position: absolute;
   inset: 0;
   background: linear-gradient(180deg, #fbf7e3 0%, var(--g-paper) 32%, #f2ecc4 58%, var(--g-cyan) 86%, #b9e2ef 100%);
+}
+
+/* 即梦生成的宽幅主图（浅色巨构档案库）：视差 + 极慢呼吸缩放 */
+.art {
+  position: absolute;
+  inset: -2.5%;
+  background-image: url('/backgrounds/archive-bg-1280.webp');
+  background-position: center bottom;
+  background-size: cover;
+  background-repeat: no-repeat;
+  transform: translate3d(calc(var(--px, 0) * -9px), calc(var(--py, 0) * -5px), 0);
+  transition: transform 0.9s var(--ease-out);
+  animation: ms-art-breathe 52s ease-in-out infinite alternate;
+  will-change: transform, scale;
+}
+@media (min-width: 1100px) {
+  .art { background-image: url('/backgrounds/archive-bg-2560.webp'); }
+}
+@media (max-width: 760px) {
+  /* 竖屏裁切时把太阳与右侧塔楼留在画面里 */
+  .art { background-position: 72% bottom; }
+}
+
+/* 纸色套印：把主图的高光统一压回奶油纸色，和站点 token 对齐 */
+.wash {
+  position: absolute;
+  inset: 0;
+  background: var(--g-paper);
+  mix-blend-mode: multiply;
+  opacity: 0.82;
+}
+
+/* 柠檬黄日晕：围着主图右上方的巨日极慢呼吸 */
+.sunGlow {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    circle at 80% 26%,
+    color-mix(in oklab, var(--g-lemon) 42%, transparent) 0%,
+    color-mix(in oklab, var(--g-lemon) 16%, transparent) 14%,
+    transparent 34%
+  );
+  mix-blend-mode: soft-light;
+  animation: ms-glow 14s ease-in-out infinite alternate;
 }
 
 /* 缓慢横移的薄雾带 */
@@ -62,14 +107,14 @@
   position: absolute;
   left: 6vw;
   right: 6vw;
-  bottom: 24vh;
-  height: 26vh;
-  background: radial-gradient(48% 100% at 50% 50%, color-mix(in oklab, #fffaf0 70%, transparent), transparent 72%);
+  bottom: 22vh;
+  height: 24vh;
+  background: radial-gradient(48% 100% at 50% 50%, color-mix(in oklab, #fffaf0 62%, transparent), transparent 72%);
   animation: ms-drift 46s ease-in-out infinite alternate;
   transform: translate3d(calc(var(--px, 0) * -8px), 0, 0);
 }
 
-/* 纸纹：极细的点阵颗粒，压住大面积纯色的"塑料感" */
+/* 纸纹：极细的点阵颗粒，压住大面积纯色的“塑料感” */
 .grain {
   position: absolute;
   inset: 0;
@@ -78,107 +123,19 @@
   background-size: 3px 3px;
 }
 
-/* ================= 背景：巨构剪影（SVG） ================= */
-
-.skyline {
-  position: absolute;
-  left: 50%;
-  bottom: 0;
-  width: max(100vw, 1600px);
-  height: min(62vh, 560px);
-  transform: translate3d(calc(-50% + var(--px, 0) * -10px), calc(var(--py, 0) * -4px), 0);
-  transition: transform 0.9s var(--ease-out);
-}
-
-/* 渐变停靠色：用 CSS 类设置 stop-color，才能吃到 token */
-.stopIndigo { stop-color: var(--g-indigo); }
-.stopDeep { stop-color: var(--g-indigo-deep); }
-.stopBlue { stop-color: var(--g-blue); }
-.stopSun1 { stop-color: #fff2b0; }
-.stopSun2 { stop-color: #f9d954; }
-.stopSun3 { stop-color: #efbe3c; }
-.stopSun4 { stop-color: #d1902c; }
-.stopHalo { stop-color: var(--g-lemon); }
-
-/* 云带（SVG 内） */
-.clouds { animation: ms-drift 70s ease-in-out infinite alternate; }
-.cloud { fill: #fffaf0; opacity: 0.55; }
-
-/* 巨日 */
-.sunDisc {
-  opacity: 0.97;
-  stroke: color-mix(in oklab, var(--g-amber) 40%, var(--g-indigo) 60%);
-  stroke-width: 2;
-}
-.sunRays {
-  transform-box: view-box;
-  transform-origin: 1420px 300px;
-  animation: ms-spin 170s linear infinite;
-}
-.sunRing { fill: none; stroke: var(--g-indigo); stroke-width: 1.1; opacity: 0.26; }
-.sunTicks { fill: none; stroke: var(--g-indigo); stroke-width: 1.4; opacity: 0.24; }
-.sunTicksFar { fill: none; stroke: var(--g-indigo); stroke-width: 1; opacity: 0.14; }
-.sunOrbitArc { fill: none; stroke: var(--g-indigo); stroke-width: 1.2; opacity: 0.16; }
-.sunOrbitArcInner { fill: none; stroke: var(--g-indigo); stroke-width: 1; opacity: 0.1; }
-
-/* 三层景深：越近越深 */
-.far { fill: url(#ms-far); }
-.midFar { fill: url(#ms-mid-far); }
-.mid { fill: url(#ms-mid); }
-.near { fill: url(#ms-near); }
-
-.strokeMid { fill: none; stroke: var(--g-blue); stroke-width: 2.6; opacity: 0.34; stroke-linecap: square; }
-.strokeThin { fill: none; stroke: var(--g-indigo); stroke-width: 1; opacity: 0.2; }
-.cable { fill: none; stroke: var(--g-indigo); stroke-width: 1.1; opacity: 0.22; }
-.brace { fill: none; stroke: var(--g-indigo); stroke-width: 1; opacity: 0.16; }
-.contour { fill: none; stroke: var(--g-indigo); stroke-width: 1; opacity: 0.14; }
-.slab { stroke: var(--g-indigo); stroke-width: 1; opacity: 0.22; }
-.slabNear { stroke: var(--g-indigo-deep); stroke-width: 1; opacity: 0.26; }
-.rib { stroke: var(--g-indigo); stroke-width: 1; opacity: 0.13; }
-.trussLine { fill: none; stroke: var(--g-blue); stroke-width: 1.6; opacity: 0.58; }
-.trussLineNear { fill: none; stroke: var(--g-indigo-deep); stroke-width: 1.5; opacity: 0.32; }
-
-.capsules { fill: color-mix(in oklab, var(--g-indigo) 48%, transparent); opacity: 0.85; }
-.capsuleLit { fill: var(--g-lemon); animation: ms-elevator 9s linear infinite; }
-.beacon { fill: #e2552b; animation: ms-beacon 3.2s linear infinite; }
-.litWindow { fill: var(--g-lemon); opacity: 0.75; }
-.portal { fill: color-mix(in oklab, var(--g-sky) 42%, var(--g-indigo) 58%); opacity: 0.72; }
-.portalTrim { stroke: var(--g-lemon); stroke-width: 1.4; opacity: 0.5; }
-.dimWindow { fill: var(--g-sky); opacity: 0.3; }
-.ground { fill: var(--g-indigo-deep); opacity: 0.72; }
-.train { animation: ms-train 26s linear infinite; }
-.trainCar { fill: var(--g-lemon); opacity: 0.9; }
-.svgLabel {
-  fill: var(--g-indigo);
-  opacity: 0.42;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.18em;
-}
-.svgTick {
-  fill: none;
-  stroke: var(--g-indigo);
-  stroke-width: 1;
-  opacity: 0.32;
-}
-
-.birds { animation: ms-birds 38s ease-in-out infinite alternate; }
-.birds path { fill: none; stroke: var(--g-indigo); stroke-width: 1.3; opacity: 0.35; stroke-linecap: round; }
-
-/* ================= 背景：蓝图网格 / 扫描光带 / 薄雾 ================= */
-
+/* 蓝图网格：只在画面上半部若隐若现，不压住下方剪影 */
 .blueprint {
   position: absolute;
   inset: -40px;
-  opacity: 0.66;
+  opacity: 0.5;
   background-image:
     linear-gradient(color-mix(in oklab, var(--g-indigo) 8%, transparent) 1px, transparent 1px),
     linear-gradient(90deg, color-mix(in oklab, var(--g-indigo) 8%, transparent) 1px, transparent 1px),
     linear-gradient(color-mix(in oklab, var(--g-indigo) 17%, transparent) 1px, transparent 1px),
     linear-gradient(90deg, color-mix(in oklab, var(--g-indigo) 17%, transparent) 1px, transparent 1px);
   background-size: 24px 24px, 24px 24px, 120px 120px, 120px 120px;
-  -webkit-mask: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0.55) 48%, rgba(0, 0, 0, 0.12) 100%);
-  mask: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0.55) 48%, rgba(0, 0, 0, 0.12) 100%);
+  -webkit-mask: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0.5) 44%, transparent 76%);
+  mask: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0.5) 44%, transparent 76%);
   transform: translate3d(calc(var(--px, 0) * -5px), calc(var(--py, 0) * -3px), 0);
   transition: transform 0.9s var(--ease-out);
 }
@@ -190,47 +147,49 @@
   right: 0;
   top: 0;
   height: 22vh;
-  background: linear-gradient(180deg, transparent, color-mix(in oklab, var(--g-sky) 34%, transparent) 60%, color-mix(in oklab, var(--g-indigo) 10%, transparent));
-  opacity: 0.5;
+  background: linear-gradient(180deg, transparent, color-mix(in oklab, var(--g-sky) 30%, transparent) 60%, color-mix(in oklab, var(--g-indigo) 8%, transparent));
+  opacity: 0.42;
   animation: ms-scan 17s linear infinite;
   will-change: transform;
 }
 
-/* 内容区身后的纸色薄雾：把地平线插画的对比降下来，不跟正文抢注意力；底边略压暗收口 */
+/* 内容区身后的纸色面纱：压一点剪影对比，不跟正文抢注意力；底边略收口 */
 .veil {
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(180deg, transparent 84%, color-mix(in oklab, var(--g-indigo-deep) 22%, transparent) 100%),
+    linear-gradient(180deg, transparent 86%, color-mix(in oklab, var(--g-indigo-deep) 18%, transparent) 100%),
     linear-gradient(
       180deg,
       transparent 0%,
       transparent 34%,
-      color-mix(in oklab, var(--g-paper) 26%, transparent) 46%,
-      color-mix(in oklab, var(--g-paper) 10%, transparent) 62%,
+      color-mix(in oklab, var(--g-paper) 22%, transparent) 46%,
+      color-mix(in oklab, var(--g-paper) 8%, transparent) 62%,
       transparent 76%
     );
 }
 
 /* ================= 循环动画 ================= */
 
-@keyframes ms-spin { to { transform: rotate(360deg); } }
+@keyframes ms-art-breathe {
+  from { scale: 1; }
+  to { scale: 1.028; }
+}
+@keyframes ms-glow {
+  from { opacity: 0.55; }
+  to { opacity: 0.95; }
+}
 @keyframes ms-drift { from { transform: translateX(-5%); } to { transform: translateX(5%); } }
 @keyframes ms-scan { from { transform: translateY(-24vh); } to { transform: translateY(112vh); } }
 @keyframes ms-ticker { to { transform: translateX(-50%); } }
-@keyframes ms-beacon { 0%, 58% { opacity: 1; } 59%, 100% { opacity: 0.1; } }
-@keyframes ms-elevator { from { transform: translateY(0); } to { transform: translateY(264px); } }
-@keyframes ms-train { from { transform: translateX(-170px); } to { transform: translateX(900px); } }
-@keyframes ms-birds { from { transform: translate(-30px, 6px); } to { transform: translate(46px, -10px); } }
 
-/* 减少动态效果：全部停在静态构图（globals 把时长压到 0.01ms，无限循环会空转，这里直接关掉） */
+/* 减少动态效果：全部停在静态构图（含主图呼吸与日晕） */
 @media (prefers-reduced-motion: reduce) {
+  .art,
+  .sunGlow,
   .haze,
-  .clouds,
-  .sunRays,
-  .scan,
-  .beacon,
-  .capsuleLit,
-  .train,
-  .birds { animation: none !important; }
+  .scan { animation: none !important; }
+  .art,
+  .blueprint,
+  .haze { transform: none !important; }
 }

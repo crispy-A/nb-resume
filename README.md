@@ -78,6 +78,13 @@ npm run dev                 # http://localhost:3000
 - **移动端（≤760px）顶栏重构**：只保留 `☰ 菜单 | 当前模块 | 保存状态 | 预览 | 发布` 五个控件（核心按钮触控高度 ≥44px，发布按钮保留文案并按状态显示「发布 / 发布修改 / 已发布」）。简历标题输入、返回后台、撤销 / 重做、A4 预览、打印 / PDF 预览、下载 PDF、导出 JSON、退出登录、删除简历都收进侧栏抽屉底部的移动工具区（`[data-mobile-bar]`，桌面端不显示，行高 ≥44px，切到「体检」标签时仍在）。
 - 编辑器卡片与按钮的键盘可达性、`prefers-reduced-motion` 均已覆盖；模块排序仍只有拖拽（键盘上移 / 下移属于提案 P1）。
 
+## 视觉资产
+
+首页 `/` 与后台 `/admin` 共用「巨构档案库」视觉：背景主图与墨线图标由即梦（Dreamina）图片模型 Seedream 5.0 Lite 生成（2026-12-18，画布「巨构艺术 · 绿谷月环」：https://jimeng.jianying.com/ai-tool/ai-canvas/f38e555a-0dce-4b74-b832-727208b128ad ）。
+
+- `public/backgrounds/archive-bg-2560.webp` / `archive-bg-1280.webp`：浅色巨构档案库宽幅背景（2560×1440 / 1280×720，约 389KB / 118KB）。`components/megastructure/backdrop.tsx` 把它作为 `.art` 图层：默认 1280 档、≥1100px 用 2560 档、≤760px 改裁切焦点（`72% bottom` 保留太阳与右侧塔楼）；上面叠纸色套印 `.wash`（multiply，把高光统一压回奶油纸色）、柠檬黄日晕 `.sunGlow`、蓝图网格、纸纹、薄雾、扫描光带与纸色面纱。动效：指针视差（`--px/--py`）、52s 呼吸缩放、14s 日晕呼吸、薄雾横移、扫描光带；`prefers-reduced-motion: reduce` 下全部停用。
+- `public/icons/ink-{search,plus,upload,copy,eye,print,download,trash}.png`：同批生成的墨线图标（白底转 alpha 遮罩、裁切居中、144px 见方）。`components/ui/ink-icon.tsx` 用 `mask-image` + `currentColor` 着色，自动跟随按钮 / 菜单文字颜色与禁用 / hover 状态，用于后台搜索框、新建 / 导入按钮、卡片「更多」菜单和首页卡片「查看简历」CTA。
+
 ## 纸面版式
 
 版式（文档结构）与主题（配色 / 字体）解耦，4 套版式可自由组合：
@@ -192,7 +199,7 @@ components/
   resume/sheet.tsx      A4 纸面（预览与打印共用）
   showcase/             展示页（Hero、项目轮播 / 移动端列表、详情面板、样式菜单）
   auth/                 退出登录
-  ui/                   Icon、表单控件、Toast
+  ui/                   Icon、InkIcon（即梦墨线图标遮罩）、表单控件、Toast
 lib/auth/               session（令牌、口令校验）· throttle（登录限速）· guard（请求期校验）
 lib/resume/
   schema.ts             所有类型、Zod schema、模块元信息、要点分析器

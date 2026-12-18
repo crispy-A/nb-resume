@@ -311,7 +311,7 @@
   transition: box-shadow 0.15s var(--ease-out);
 }
 .searchBox:focus-within { box-shadow: 4px 4px 0 var(--g-indigo); }
-.searchIcon { position: absolute; left: 10px; color: var(--g-indigo); pointer-events: none; }
+.searchIcon { position: absolute; left: 10px; top: 50%; margin-top: -8px; color: var(--g-indigo); pointer-events: none; }
 .searchInput {
   flex: 1 1 auto;
   min-width: 0;

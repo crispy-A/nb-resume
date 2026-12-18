@@ -3,6 +3,7 @@ import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 import { listPublished } from '@/lib/resume/repo';
 import { toBlocks } from '@/lib/resume/render';
+import { InkIcon } from '@/components/ui/ink-icon';
 import { HomeStage } from './home-stage';
 import s from './home.module.css';
 
@@ -97,7 +98,7 @@ async function PublicIndex() {
                   <span className={s.cardMeta}>{headline || r.title}</span>
                   <span className={s.cardFoot}>
                     <span className={s.slug}>/r/{r.slug}</span>
-                    <span className={s.cardCta}>查看简历 →</span>
+                    <span className={s.cardCta}><InkIcon name="eye" size={13} />查看简历</span>
                   </span>
                 </Link>
               </li>

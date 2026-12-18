@@ -1,0 +1,33 @@
+/* 墨线图标（即梦生成，alpha 遮罩着色）：跟随父级 currentColor */
+.ink {
+  display: inline-block;
+  flex-shrink: 0;
+  background-color: currentColor;
+  -webkit-mask-image: var(--ink-src);
+  mask-image: var(--ink-src);
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  transition: transform var(--dur-fast, 0.16s) var(--ease-out, ease-out);
+}
+
+/* 悬停时像盖印一样轻轻抬起：只动图标，不动布局 */
+:global(a:hover) > .ink,
+:global(button:hover) > .ink {
+  transform: translateY(-1px) rotate(-3deg);
+}
+:global(a:active) > .ink,
+:global(button:active) > .ink {
+  transform: translateY(0) scale(0.94);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ink { transition: none; }
+  :global(a:hover) > .ink,
+  :global(button:hover) > .ink,
+  :global(a:active) > .ink,
+  :global(button:active) > .ink { transform: none; }
+}

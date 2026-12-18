@@ -16,7 +16,7 @@ export function HomeStage({ children }: { children: ReactNode }) {
 
   return (
     <div ref={ref} className={`${m.theme} ${s.page}`}>
-      <MegastructureBackdrop className={s.backdrop} />
+      <MegastructureBackdrop />
       <main className={s.foreground}>
         {children}
         <div className={s.hud} aria-hidden="true">
