@@ -1,0 +1,345 @@
+/* ============================================================
+   ResuMate · 流光玻璃（Luminous Glass）
+   / 首页 与 /admin 共用：主题 token、极光背景各层、玻璃顶栏与品牌字标。
+
+   玻璃材质的三层做法：
+   1. 半透明的白色渐变面（透出背景，又不牺牲正文对比度）
+   2. backdrop-filter 模糊 + 提高饱和，让色光在面板背后晕开
+   3. 1px 高光描边 + inset 顶部反光 + 低对比的柔和大投影
+   颜色全部走 token，页面自己的版式在 home.module.css / admin.module.css。
+   ============================================================ */
+
+.theme {
+  /* 色板 */
+  --gl-ink: #141a3a;
+  --gl-ink-2: #333e66;
+  --gl-ink-3: #4e5a81;
+  --gl-indigo: #3d4fe0;
+  --gl-indigo-deep: #2b3ac2;
+  --gl-amber: #a66a10;
+  --gl-rose: #b4438e;
+  --gl-ok: #087664;
+  --gl-danger: #b4234a;
+
+  /* 实心主操作（白字）的共用渐变：每一段对白色都 ≥ 4.5:1，避免「青端白字」对比度不足 */
+  --gl-gradient: linear-gradient(135deg, #3f52e2 0%, #394bd6 45%, #0a789f 100%);
+
+  /* 玻璃材质 */
+  --glass-panel: linear-gradient(135deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.3) 48%, rgba(255, 255, 255, 0.46) 100%);
+  --glass-border: rgba(255, 255, 255, 0.78);
+  --glass-blur: blur(26px) saturate(160%);
+  --glass-shadow: 0 28px 80px -32px rgba(41, 52, 131, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.88);
+  --glass-shadow-card: 0 14px 38px -18px rgba(41, 52, 131, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.94);
+  --glass-hairline: rgba(72, 86, 155, 0.13);
+  --glass-bg: rgba(255, 255, 255, 0.46);
+
+  /* 把全站 token 重绑为玻璃配色：共享组件（ui.module.css 等）自动跟随 */
+  --bg: #eef1ff;
+  --bg-elev: rgba(255, 255, 255, 0.82);
+  --bg-muted: rgba(255, 255, 255, 0.45);
+  --fg: var(--gl-ink);
+  --fg-2: var(--gl-ink-2);
+  --fg-3: var(--gl-ink-3);
+  --line: rgba(255, 255, 255, 0.6);
+  --line-strong: rgba(255, 255, 255, 0.9);
+  --accent: var(--gl-indigo);
+  --accent-fg: #ffffff;
+  --accent-soft: rgba(74, 91, 242, 0.12);
+  --accent-2: #0f9fc7;
+  --ok: var(--gl-ok);
+  --warn: var(--gl-amber);
+  --danger: var(--gl-danger);
+  --shadow-sm: 0 2px 8px rgba(35, 45, 105, 0.08);
+  --shadow-md: 0 12px 32px rgba(35, 45, 105, 0.12);
+  --shadow-lg: 0 28px 70px rgba(35, 45, 105, 0.2);
+  --display: var(--font-sans);
+  color-scheme: light;
+
+  /* 跟随指针的柔光位置（useGlassPointer 写 px 值；这里是静态兜底） */
+  --gx: 72vw;
+  --gy: 24vh;
+}
+
+/* ================= 背景：极光色团 + 玻璃棱镜 ================= */
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  isolation: isolate;
+  pointer-events: none;
+  background: #e4e8ff;
+}
+
+.base {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(120% 85% at 50% -10%, #fbfcff 0%, rgba(251, 252, 255, 0) 55%),
+    linear-gradient(135deg, #e9edff 0%, #dce7ff 30%, #f2e4ff 60%, #ffe8f2 82%, #fff2df 100%);
+}
+
+.bloom {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(26px);
+  opacity: 0.82;
+  will-change: transform;
+}
+.bloomViolet {
+  width: 56vw;
+  height: 56vw;
+  left: -18vw;
+  top: -24vw;
+  background: radial-gradient(circle at 50% 50%, rgba(103, 113, 255, 0.92) 0%, rgba(103, 113, 255, 0.5) 36%, rgba(103, 113, 255, 0) 70%);
+  animation: glass-drift-a 30s ease-in-out infinite alternate;
+}
+.bloomCyan {
+  width: 46vw;
+  height: 46vw;
+  right: -14vw;
+  top: -16vw;
+  background: radial-gradient(circle at 50% 50%, rgba(55, 211, 245, 0.88) 0%, rgba(55, 211, 245, 0.38) 40%, rgba(55, 211, 245, 0) 70%);
+  animation: glass-drift-b 36s ease-in-out infinite alternate;
+}
+.bloomPeach {
+  width: 46vw;
+  height: 46vw;
+  left: -10vw;
+  bottom: -24vw;
+  background: radial-gradient(circle at 50% 50%, rgba(255, 158, 126, 0.9) 0%, rgba(255, 158, 126, 0.38) 40%, rgba(255, 158, 126, 0) 72%);
+  animation: glass-drift-b 40s ease-in-out infinite alternate-reverse;
+}
+.bloomRose {
+  width: 48vw;
+  height: 48vw;
+  right: -12vw;
+  bottom: -24vw;
+  background: radial-gradient(circle at 50% 50%, rgba(238, 122, 224, 0.82) 0%, rgba(238, 122, 224, 0.34) 40%, rgba(238, 122, 224, 0) 72%);
+  animation: glass-drift-a 34s ease-in-out infinite alternate-reverse;
+}
+
+/* 两块悬在背景里的透明玻璃：只做边缘反光，不挡内容 */
+.prism {
+  position: absolute;
+  border: 1px solid rgba(255, 255, 255, 0.68);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.04));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 24px 60px -30px rgba(40, 50, 130, 0.3);
+  opacity: 0.55;
+}
+.prismA {
+  width: 44vmin;
+  height: 44vmin;
+  right: -10vmin;
+  top: 8vmin;
+  border-radius: 42% 58% 54% 46% / 48% 42% 58% 52%;
+  transform: rotate(18deg);
+  animation: glass-turn 70s linear infinite;
+}
+.prismB {
+  width: 25vmin;
+  height: 25vmin;
+  left: -8vmin;
+  bottom: 8vmin;
+  border-radius: 50%;
+  opacity: 0.4;
+  animation: glass-drift-a 28s ease-in-out infinite alternate-reverse;
+}
+
+.mesh {
+  position: absolute;
+  inset: -15%;
+  opacity: 0.28;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.5) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.5) 1px, transparent 1px);
+  background-size: 72px 72px;
+  -webkit-mask-image: radial-gradient(80% 70% at 55% 38%, #000 0%, rgba(0, 0, 0, 0.5) 50%, transparent 80%);
+  mask-image: radial-gradient(80% 70% at 55% 38%, #000 0%, rgba(0, 0, 0, 0.5) 50%, transparent 80%);
+  transform: rotate(-10deg) scale(1.08);
+}
+
+/* 跟随指针的柔光：像光掠过磨砂玻璃表面 */
+.sheen {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(115deg, rgba(255, 255, 255, 0.22) 0%, transparent 30%, transparent 70%, rgba(255, 255, 255, 0.12) 100%),
+    radial-gradient(560px circle at var(--gx) var(--gy), rgba(255, 255, 255, 0.5) 0%, rgba(255, 255, 255, 0.14) 34%, transparent 68%);
+}
+
+.grain {
+  position: absolute;
+  inset: 0;
+  opacity: 0.06;
+  mix-blend-mode: soft-light;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 160px 160px;
+}
+
+/* ================= 玻璃顶栏 / 品牌字标 ================= */
+
+.nav {
+  position: sticky;
+  top: 16px;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 12px 10px 16px;
+  border-radius: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.74);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.66) 0%, rgba(255, 255, 255, 0.34) 55%, rgba(255, 255, 255, 0.46) 100%);
+  box-shadow: 0 16px 40px -20px rgba(41, 52, 131, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.94);
+  -webkit-backdrop-filter: blur(24px) saturate(170%);
+  backdrop-filter: blur(24px) saturate(170%);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 42px;
+  padding: 3px 8px 3px 4px;
+  border-radius: 15px;
+  color: var(--gl-ink);
+  text-decoration: none;
+  flex-shrink: 0;
+}
+.brand:hover .brandName { color: var(--gl-indigo); }
+.brand:focus-visible { outline: 2px solid var(--gl-indigo); outline-offset: 3px; }
+
+.brandMark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: 13px;
+  color: #ffffff;
+  background: linear-gradient(140deg, #5a6bff 0%, #19b6e2 55%, #ff8ecb 100%);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.6), inset 0 -6px 10px rgba(45, 50, 170, 0.16), 0 10px 20px -8px rgba(70, 87, 232, 0.6);
+}
+.brandMark::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(100% 80% at 20% 0%, rgba(255, 255, 255, 0.6), transparent 60%);
+  pointer-events: none;
+}
+.brandMark svg { position: relative; }
+
+.brandName {
+  font-family: var(--font-sans);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.035em;
+  white-space: nowrap;
+  color: var(--gl-ink);
+  transition: color 0.2s var(--ease-out);
+}
+.brandName em { font-style: normal; color: var(--gl-indigo); }
+
+.brandTag {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 9px;
+  margin-left: 2px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  background: rgba(255, 255, 255, 0.4);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--gl-ink-2);
+  white-space: nowrap;
+}
+
+/* 章节上方的胶囊小标签（首页 hero / 后台 hero / 首启引导共用） */
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  margin: 0 0 18px;
+  padding: 7px 13px 7px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  background: rgba(255, 255, 255, 0.38);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 6px 16px -10px rgba(42, 54, 131, 0.25);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  line-height: 1.4;
+  text-transform: uppercase;
+  color: var(--gl-ink-2);
+  white-space: nowrap;
+}
+.eyebrowDot {
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #5668ff, #12bde6);
+  box-shadow: 0 0 0 3px rgba(86, 104, 255, 0.14), 0 0 12px rgba(80, 100, 255, 0.5);
+}
+
+/* ================= 循环动画 ================= */
+
+@keyframes glass-drift-a {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to { transform: translate3d(4vw, 3vw, 0) scale(1.08); }
+}
+@keyframes glass-drift-b {
+  from { transform: translate3d(0, 0, 0) scale(1.03); }
+  to { transform: translate3d(-4vw, -2vw, 0) scale(0.96); }
+}
+@keyframes glass-turn {
+  to { transform: rotate(378deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bloom,
+  .prism { animation: none !important; }
+}
+
+/* ================= 小屏共用部分 ================= */
+
+@media (max-width: 720px) {
+  .nav {
+    top: 10px;
+    gap: 10px;
+    padding: 8px 8px 8px 10px;
+    border-radius: 20px;
+  }
+  .brand {
+    gap: 8px;
+    min-height: 44px;
+    padding: 2px 4px 2px 2px;
+  }
+  .brandMark {
+    width: 34px;
+    height: 34px;
+    border-radius: 12px;
+  }
+  .brandName { font-size: 19px; }
+  .brandTag { display: none; }
+  .eyebrow {
+    margin-bottom: 16px;
+    padding: 6px 11px 6px 9px;
+    font-size: 10px;
+    letter-spacing: 0.14em;
+  }
+}

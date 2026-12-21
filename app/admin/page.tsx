@@ -6,6 +6,9 @@ import { requireAdminPage } from '@/lib/auth/guard';
 import { listResumes } from '@/lib/resume/repo';
 import { cardStateOf, type LibraryCard } from '@/lib/resume/library';
 import { LogoutButton } from '@/components/auth/logout-button';
+import { GlassBrand } from '@/components/glass/brand';
+import { Icon } from '@/components/ui/icon';
+import g from '@/components/glass/glass.module.css';
 import { NewResumeButton } from './new-button';
 import { ImportButton } from './import-button';
 import { Onboarding } from './onboarding';
@@ -17,13 +20,10 @@ import s from './admin.module.css';
 const dayFormat = new Intl.DateTimeFormat('zh-CN', { month: 'short', day: 'numeric' });
 const dateFormat = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: 'short', day: 'numeric' });
 
-// 走马灯只放氛围文案（统计数字固定在列表标题右侧，不跟着滚动）
-const TICKER = ['RESUMATE ARCHIVE', 'SCALE 1:2000', 'SECTOR 07', 'STRUCTURE ONLINE', 'ARC-07 / TUBE 04', 'GRID 24×24', 'ELEV 260'];
-
 /**
  * 后台：简历列表 + 首启引导。整页在登录态后面（proxy 拦截 + ResumeList 内再校验一次）；
  * 公开的首页在 `/`，展示页在 /r/[slug]。
- * 视觉上走「巨构档案库」主题（配色与插画见 admin.module.css / stage.tsx），只作用于本页。
+ * 视觉上走「流光玻璃」主题（材质与背景见 components/glass，版式见 admin.module.css），只作用于本页。
  * 列表的搜索 / 筛选 / 排序 / 卡片菜单在客户端组件 library.tsx 里做；时间标签在这里按服务端 TZ 格式化好再传过去。
  */
 export const metadata = { title: '后台' };
@@ -31,24 +31,29 @@ export const metadata = { title: '后台' };
 export default function AdminPage() {
   return (
     <AdminStage>
-      <header className={s.header}>
-        <div className={s.masthead}>
-          <p className={s.kicker}>MEGASTRUCTURE ARCHIVE · 巨构档案库</p>
-          <h1 className={s.logo} data-text="RESUMATE">
-            <Link href="/" className={s.logoLink}>Resu<em>mate</em></Link>
-          </h1>
-          <p className={s.tagline}>
-            <span>简历管理</span>
-            <span className={s.sep} aria-hidden="true" />
-            <Link className={s.homeLink} href="/">查看站点首页</Link>
+      <header className={g.nav}>
+        <GlassBrand tag="WORKSPACE" />
+        <Link className={s.homeLink} href="/">
+          <Icon name="home" size={15} />
+          查看站点首页
+        </Link>
+      </header>
+
+      <section className={s.hero}>
+        <div className={s.heroCopy}>
+          <p className={g.eyebrow}>
+            <span className={g.eyebrowDot} aria-hidden="true" />
+            RESUME STUDIO · 简历工作台
           </p>
+          <h1 className={s.title}>简历管理</h1>
+          <p className={s.subtitle}>整理、打磨并发布每一份简历，让好内容被清晰看见。</p>
         </div>
         <Suspense fallback={null}>
           <DashboardActions />
         </Suspense>
-      </header>
-      <div className={s.rule} aria-hidden="true" />
-      <Suspense fallback={<div className={s.empty}>加载中…</div>}>
+      </section>
+
+      <Suspense fallback={<div className={s.empty}>正在加载简历…</div>}>
         <ResumeList />
       </Suspense>
     </AdminStage>
@@ -89,5 +94,5 @@ async function ResumeList() {
     };
   });
 
-  return <ResumeLibrary items={cards} ticker={TICKER} />;
+  return <ResumeLibrary items={cards} />;
 }

@@ -2,7 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { InkIcon } from '@/components/ui/ink-icon';
+import { Icon } from '@/components/ui/icon';
 import { toast } from '@/components/ui/form';
 import s from './admin.module.css';
 
@@ -45,7 +45,7 @@ export function ImportButton({ className = s.secondary, label }: { className?: s
         }}
       />
       <button type="button" className={className} disabled={loading} onClick={() => inputRef.current?.click()}>
-        <InkIcon name="upload" size={16} />
+        <Icon name="upload" size={16} />
         {loading ? '导入中…' : label ?? '导入 JSON'}
       </button>
     </>

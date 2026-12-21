@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Icon } from '@/components/ui/icon';
-import { InkIcon } from '@/components/ui/ink-icon';
 import { toast } from '@/components/ui/form';
 import {
   LIBRARY_STATE_LABEL, countByState, filterAndSortLibrary, suggestCopyTitle, uniqueCopySlug, validateCopySlug,
@@ -20,8 +19,8 @@ const FILTERS: { key: LibraryStateFilter; label: string }[] = [
 ];
 
 const SORTS: { key: LibrarySort; label: string }[] = [
-  { key: 'updated', label: '最近更新 ↓' },
-  { key: 'created', label: '最近创建 ↓' },
+  { key: 'updated', label: '最近更新' },
+  { key: 'created', label: '最近创建' },
   { key: 'title', label: '标题 A→Z' },
 ];
 
@@ -29,12 +28,14 @@ const SORTS: { key: LibrarySort; label: string }[] = [
  * 后台简历档案区（客户端）：搜索 / 状态筛选 / 排序 / 卡片动作收敛（主按钮 + 「更多」菜单）
  * 数据由服务端页面按登录态取好并格式化时间（服务端 TZ），这里只做展示与交互。
  */
-export function ResumeLibrary({ items, ticker }: { items: LibraryCard[]; ticker: string[] }) {
+export function ResumeLibrary({ items }: { items: LibraryCard[] }) {
   const router = useRouter();
   const [query, setQuery] = useState('');
   const [stateFilter, setStateFilter] = useState<LibraryStateFilter>('all');
   const [sort, setSort] = useState<LibrarySort>('updated');
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  /** 卡片菜单位置：按钮下方空间不足时向上展开（移动端卡片在视口底部时尤其需要） */
+  const [menuUpId, setMenuUpId] = useState<string | null>(null);
   const [duplicating, setDuplicating] = useState<LibraryCard | null>(null);
   const [deletedIds, setDeletedIds] = useState<Set<string>>(() => new Set());
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -86,169 +87,180 @@ export function ResumeLibrary({ items, ticker }: { items: LibraryCard[]; ticker:
 
   return (
     <>
-      <div className={s.ticker} aria-hidden="true">
-        <div className={s.tickerTrack}>
-          {[0, 1].map((k) => (
-            <div key={k} className={s.tickerGroup}>
-              {ticker.map((t, i) => (
-                <span key={i} className={s.tickerItem}><i />{t}</span>
-              ))}
-            </div>
-          ))}
-        </div>
-      </div>
       <p className={s.srOnly}>
         共 {live.length} 份简历：已发布 {counts.published}，有未发布的修改 {counts.changed}，未发布 {counts.draft}。
         {visible.length !== live.length ? `当前筛选显示 ${visible.length} 份。` : ''}
       </p>
 
-      <div className={s.listHead}>
-        <h2 className={s.listTitle}><b>档案</b>RECORDS</h2>
-        <span className={s.listCount}>
-          <span className={s.countFiles}>{String(live.length).padStart(2, '0')} FILES</span>
-          <span className={s.countItem} data-k="published"><i />已发布 {counts.published}</span>
-          <span className={s.countItem} data-k="changed"><i />有未发布的修改 {counts.changed}</span>
-          <span className={s.countItem} data-k="draft"><i />未发布 {counts.draft}</span>
-        </span>
-      </div>
+      <section className={s.library} aria-label="我的简历">
+        <div className={s.listHead}>
+          <h2 className={s.listTitle}>
+            <b>我的简历</b>
+            <span className={s.listTitleEn}>MY RESUMES</span>
+          </h2>
+          <span className={s.listCount}>
+            <span className={s.countFiles}>{String(live.length).padStart(2, '0')} 份简历</span>
+            <span className={s.countItem} data-k="published"><i />已发布 {counts.published}</span>
+            <span className={s.countItem} data-k="changed"><i />有修改 {counts.changed}</span>
+            <span className={s.countItem} data-k="draft"><i />未发布 {counts.draft}</span>
+          </span>
+        </div>
 
-      <div className={s.toolbar} data-admin-toolbar>
-        <div className={s.searchBox}>
-          <InkIcon name="search" size={16} className={s.searchIcon} />
-          <input
-            type="search"
-            className={s.searchInput}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="搜索简历标题或 slug…"
-            aria-label="搜索简历"
-          />
-          {query && (
-            <button type="button" className={s.searchClear} onClick={() => setQuery('')} aria-label="清除搜索">
-              <Icon name="x" size={13} />
-            </button>
-          )}
-        </div>
-        <div className={s.filters} role="group" aria-label="按状态筛选">
-          {FILTERS.map((f) => (
-            <button
-              key={f.key}
-              type="button"
-              className={s.filterChip}
-              aria-pressed={stateFilter === f.key}
-              data-filter={f.key}
-              onClick={() => setStateFilter(f.key)}
-            >
-              {f.label}
-              <span className={s.filterCount}>{f.key === 'all' ? live.length : counts[f.key]}</span>
-            </button>
-          ))}
-        </div>
-        <label className={s.sortBox}>
-          <span className={s.sortLabel}>排序</span>
-          <select className={s.sortSelect} value={sort} onChange={(e) => setSort(e.target.value as LibrarySort)} aria-label="排序方式">
-            {SORTS.map((o) => (
-              <option key={o.key} value={o.key}>{o.label}</option>
-            ))}
-          </select>
-        </label>
-      </div>
-
-      {visible.length === 0 ? (
-        <div className={s.filterEmpty} data-filter-empty>
-          <p>没有匹配的简历</p>
-          <button type="button" className={s.filterEmptyBtn} onClick={resetFilters}>清除搜索与筛选</button>
-        </div>
-      ) : (
-        <div className={s.grid}>
-          {visible.map((card, i) => {
-            const menuOpen = openMenuId === card.id;
-            return (
-              <article
-                key={card.id}
-                className={s.card}
-                data-state={card.state}
-                data-tilt
-                data-menu-open={menuOpen ? 'true' : undefined}
-                data-resume-id={card.id}
+        <div className={s.toolbar} data-admin-toolbar>
+          <div className={s.searchBox}>
+            <Icon name="search" size={17} className={s.searchIcon} />
+            <input
+              type="search"
+              className={s.searchInput}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="搜索简历标题或 slug…"
+              aria-label="搜索简历"
+            />
+            {query && (
+              <button type="button" className={s.searchClear} onClick={() => setQuery('')} aria-label="清除搜索">
+                <Icon name="x" size={13} />
+              </button>
+            )}
+          </div>
+          <div className={s.filters} role="group" aria-label="按状态筛选">
+            {FILTERS.map((f) => (
+              <button
+                key={f.key}
+                type="button"
+                className={s.filterChip}
+                aria-pressed={stateFilter === f.key}
+                data-filter={f.key}
+                onClick={() => setStateFilter(f.key)}
               >
-                <div className={s.cardTop}>
-                  <span className={s.sector}>S-{String(i + 1).padStart(2, '0')}</span>
-                  <span className={s.state} title={card.publishedTitle ?? '展示页只显示已发布的版本，编辑完记得发布'}>
-                    <i className={s.lamp} aria-hidden="true" />
-                    {LIBRARY_STATE_LABEL[card.state]}
-                  </span>
-                </div>
-                <h3 className={s.cardTitle}>
-                  {/* 整张卡片可点：链接用 ::after 铺满卡片，操作区浮在它上面 */}
-                  <Link className={s.cardLink} href={`/edit/${card.id}`}>{card.title}</Link>
-                </h3>
-                <div className={s.cardMeta}>
-                  <span className={s.slug}>/r/{card.slug}</span>
-                  <span title={card.updatedFull}>更新于 {card.updatedLabel}</span>
-                </div>
-                <div className={s.cardActions}>
-                  <Link className={`${s.link} ${s.cardPrimary}`} href={`/edit/${card.id}`}>
-                    <Icon name="edit" size={14} />
-                    继续编辑
-                  </Link>
-                  <div className={s.menuWrap} data-card-menu-root>
-                    <button
-                      type="button"
-                      className={`${s.link} ${s.menuBtn}`}
-                      aria-haspopup="menu"
-                      aria-expanded={menuOpen}
-                      aria-label={`${card.title} 的更多操作`}
-                      onClick={() => setOpenMenuId(menuOpen ? null : card.id)}
-                    >
-                      <Icon name="more" size={15} />
-                      更多
-                    </button>
-                    {menuOpen && (
-                      <div className={s.cardMenu} role="menu" aria-label={`${card.title} 的更多操作`}>
-                        {card.state === 'draft' ? (
-                          <a role="menuitem" className={s.menuItem} href={`/r/${card.slug}?draft=1`} target="_blank" rel="noopener noreferrer">
-                            <InkIcon name="eye" size={14} />草稿预览
-                          </a>
-                        ) : (
-                          <a role="menuitem" className={s.menuItem} href={`/r/${card.slug}`} target="_blank" rel="noopener noreferrer">
-                            <InkIcon name="eye" size={14} />打开展示页
-                          </a>
-                        )}
-                        <a
-                          role="menuitem"
-                          className={s.menuItem}
-                          href={card.state === 'draft' ? `/r/${card.slug}/print?draft=1` : `/r/${card.slug}/print`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          <InkIcon name="print" size={14} />打印 / PDF 预览
-                        </a>
-                        <a role="menuitem" className={s.menuItem} href={`/api/resumes/${card.id}/export`} download={`${card.slug}.resumate.json`}>
-                          <InkIcon name="download" size={14} />导出 JSON
-                        </a>
-                        <button type="button" role="menuitem" className={s.menuItem} onClick={() => { setOpenMenuId(null); setDuplicating(card); }}>
-                          <InkIcon name="copy" size={14} />复制为新简历…
-                        </button>
-                        <div className={s.menuSep} role="separator" />
-                        <button
-                          type="button"
-                          role="menuitem"
-                          className={`${s.menuItem} ${s.menuItemDanger}`}
-                          onClick={() => void handleDelete(card)}
-                          disabled={busyId === card.id}
-                        >
-                          <InkIcon name="trash" size={14} />{busyId === card.id ? '删除中…' : '删除简历'}
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </article>
-            );
-          })}
+                {f.label}
+                <span className={s.filterCount}>{f.key === 'all' ? live.length : counts[f.key]}</span>
+              </button>
+            ))}
+          </div>
+          <label className={s.sortBox}>
+            <span className={s.sortLabel}>排序</span>
+            <select className={s.sortSelect} value={sort} onChange={(e) => setSort(e.target.value as LibrarySort)} aria-label="排序方式">
+              {SORTS.map((o) => (
+                <option key={o.key} value={o.key}>{o.label}</option>
+              ))}
+            </select>
+          </label>
         </div>
-      )}
+
+        {visible.length === 0 ? (
+          <div className={s.filterEmpty} data-filter-empty>
+            <span className={s.filterEmptyIcon} aria-hidden="true">
+              <Icon name="search" size={20} />
+            </span>
+            <p>没有匹配的简历</p>
+            <button type="button" className={s.filterEmptyBtn} onClick={resetFilters}>清除搜索与筛选</button>
+          </div>
+        ) : (
+          <div className={s.grid}>
+            {visible.map((card, i) => {
+              const menuOpen = openMenuId === card.id;
+              return (
+                <article
+                  key={card.id}
+                  className={s.card}
+                  data-state={card.state}
+                  data-menu-open={menuOpen ? 'true' : undefined}
+                  data-resume-id={card.id}
+                >
+                  <div className={s.cardTop}>
+                    <span className={s.sector}>S-{String(i + 1).padStart(2, '0')}</span>
+                    <span className={s.state} title={card.publishedTitle ?? '展示页只显示已发布的版本，编辑完记得发布'}>
+                      <i className={s.lamp} aria-hidden="true" />
+                      {LIBRARY_STATE_LABEL[card.state]}
+                    </span>
+                  </div>
+                  <h3 className={s.cardTitle}>
+                    {/* 整张卡片可点：链接用 ::after 铺满卡片，操作区浮在它上面 */}
+                    <Link className={s.cardLink} href={`/edit/${card.id}`}>{card.title}</Link>
+                  </h3>
+                  <div className={s.cardMeta}>
+                    <span className={s.slug}>/r/{card.slug}</span>
+                    <span title={card.updatedFull}>更新于 {card.updatedLabel}</span>
+                  </div>
+                  <div className={s.cardActions}>
+                    <Link className={`${s.link} ${s.cardPrimary}`} href={`/edit/${card.id}`}>
+                      <Icon name="edit" size={14} />
+                      继续编辑
+                    </Link>
+                    <div className={s.menuWrap} data-card-menu-root>
+                      <button
+                        type="button"
+                        className={`${s.link} ${s.menuBtn}`}
+                        aria-haspopup="menu"
+                        aria-expanded={menuOpen}
+                        aria-label={`${card.title} 的更多操作`}
+                        onClick={(e) => {
+                          if (menuOpen) {
+                            setOpenMenuId(null);
+                            return;
+                          }
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          const below = window.innerHeight - rect.bottom;
+                          const above = rect.top;
+                          setMenuUpId(below < 280 && above > below ? card.id : null);
+                          setOpenMenuId(card.id);
+                        }}
+                      >
+                        <Icon name="more" size={15} />
+                        更多
+                      </button>
+                      {menuOpen && (
+                        <div
+                          className={s.cardMenu}
+                          role="menu"
+                          aria-label={`${card.title} 的更多操作`}
+                          data-placement={menuUpId === card.id ? 'top' : undefined}
+                        >
+                          {card.state === 'draft' ? (
+                            <a role="menuitem" className={s.menuItem} href={`/r/${card.slug}?draft=1`} target="_blank" rel="noopener noreferrer">
+                              <Icon name="eye" size={15} />草稿预览
+                            </a>
+                          ) : (
+                            <a role="menuitem" className={s.menuItem} href={`/r/${card.slug}`} target="_blank" rel="noopener noreferrer">
+                              <Icon name="eye" size={15} />打开展示页
+                            </a>
+                          )}
+                          <a
+                            role="menuitem"
+                            className={s.menuItem}
+                            href={card.state === 'draft' ? `/r/${card.slug}/print?draft=1` : `/r/${card.slug}/print`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            <Icon name="print" size={15} />打印 / PDF 预览
+                          </a>
+                          <a role="menuitem" className={s.menuItem} href={`/api/resumes/${card.id}/export`} download={`${card.slug}.resumate.json`}>
+                            <Icon name="download" size={15} />导出 JSON
+                          </a>
+                          <button type="button" role="menuitem" className={s.menuItem} onClick={() => { setOpenMenuId(null); setDuplicating(card); }}>
+                            <Icon name="copy" size={15} />复制为新简历…
+                          </button>
+                          <div className={s.menuSep} role="separator" />
+                          <button
+                            type="button"
+                            role="menuitem"
+                            className={`${s.menuItem} ${s.menuItemDanger}`}
+                            onClick={() => void handleDelete(card)}
+                            disabled={busyId === card.id}
+                          >
+                            <Icon name="trash" size={15} />{busyId === card.id ? '删除中…' : '删除简历'}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
 
       {duplicating && (
         <DuplicateDialog source={duplicating} existingSlugs={existingSlugs} onClose={() => setDuplicating(null)} />

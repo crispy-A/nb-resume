@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { InkIcon } from '@/components/ui/ink-icon';
+import { Icon } from '@/components/ui/icon';
 import { toast } from '@/components/ui/form';
 import s from './admin.module.css';
 
@@ -33,7 +33,7 @@ export function NewResumeButton({ template = 'sample', className = s.primary, la
 
   return (
     <button type="button" className={className} onClick={create} disabled={loading}>
-      <InkIcon name="plus" size={16} />
+      <Icon name="plus" size={16} />
       {loading ? '创建中…' : label ?? '新建简历'}
     </button>
   );

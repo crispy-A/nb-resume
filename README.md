@@ -78,12 +78,18 @@ npm run dev                 # http://localhost:3000
 - **移动端（≤760px）顶栏重构**：只保留 `☰ 菜单 | 当前模块 | 保存状态 | 预览 | 发布` 五个控件（核心按钮触控高度 ≥44px，发布按钮保留文案并按状态显示「发布 / 发布修改 / 已发布」）。简历标题输入、返回后台、撤销 / 重做、A4 预览、打印 / PDF 预览、下载 PDF、导出 JSON、退出登录、删除简历都收进侧栏抽屉底部的移动工具区（`[data-mobile-bar]`，桌面端不显示，行高 ≥44px，切到「体检」标签时仍在）。
 - 编辑器卡片与按钮的键盘可达性、`prefers-reduced-motion` 均已覆盖；模块排序仍只有拖拽（键盘上移 / 下移属于提案 P1）。
 
-## 视觉资产
+## 视觉风格：流光玻璃（Luminous Glass）
 
-首页 `/` 与后台 `/admin` 共用「巨构档案库」视觉：背景主图与墨线图标由即梦（Dreamina）图片模型 Seedream 5.0 Lite 生成（2026-12-18，画布「巨构艺术 · 绿谷月环」：https://jimeng.jianying.com/ai-tool/ai-canvas/f38e555a-0dce-4b74-b832-727208b128ad ）。
+首页 `/` 与后台 `/admin` 共用**玻璃拟态**视觉：浅色极光渐变背景上漂浮半透明磨砂面板，配细白高光描边、顶部 inset 反光和柔和投影；蓝紫 → 青是主强调渐变，信息层级用深墨色文字保持清晰。全部由 CSS 实现，不再依赖位图插画或墨线图标。
 
-- `public/backgrounds/archive-bg-2560.webp` / `archive-bg-1280.webp`：浅色巨构档案库宽幅背景（2560×1440 / 1280×720，约 389KB / 118KB）。`components/megastructure/backdrop.tsx` 把它作为 `.art` 图层：默认 1280 档、≥1100px 用 2560 档、≤760px 改裁切焦点（`72% bottom` 保留太阳与右侧塔楼）；上面叠纸色套印 `.wash`（multiply，把高光统一压回奶油纸色）、柠檬黄日晕 `.sunGlow`、蓝图网格、纸纹、薄雾、扫描光带与纸色面纱。动效：指针视差（`--px/--py`）、52s 呼吸缩放、14s 日晕呼吸、薄雾横移、扫描光带；`prefers-reduced-motion: reduce` 下全部停用。
-- `public/icons/ink-{search,plus,upload,copy,eye,print,download,trash}.png`：同批生成的墨线图标（白底转 alpha 遮罩、裁切居中、144px 见方）。`components/ui/ink-icon.tsx` 用 `mask-image` + `currentColor` 着色，自动跟随按钮 / 菜单文字颜色与禁用 / hover 状态，用于后台搜索框、新建 / 导入按钮、卡片「更多」菜单和首页卡片「查看简历」CTA。
+- **共享层 `components/glass/`**：
+  - `glass.module.css`：主题 token（`--glass-panel`、`--glass-border`、`--glass-blur`、`--glass-shadow` 等；`.theme` 同时重绑 `--bg / --fg / --accent` 等全站 token，让 Toast、共享按钮跟随）、极光背景各层、玻璃顶栏 `.nav`、品牌字标与 `.eyebrow` 胶囊标签。
+  - `backdrop.tsx`：柔光底 → 紫 / 青 / 桃 / 玫瑰四团大色光 → 两块透明玻璃棱镜 → 细网格 → 指针柔光 → 颗粒。
+  - `brand.tsx`：`.nav` 里的 ResuMate 字标（渐变玻璃方块 + 名称）；`use-glass-pointer.ts`：把指针位置写进 `--gx / --gy`，背景 `.sheen` 的柔光跟随指针，不触发 React 渲染。
+- **页面版式**：`app/home.module.css`（玻璃顶栏、大标题 hero + 叠放的玻璃简历卡装饰、玻璃列表面板、带单字玻璃头像的简历卡片）与 `app/admin.module.css`（hero 操作区、玻璃列表面板、搜索 / 筛选 / 排序、状态卡片、更多菜单、复制对话框、首启引导）。两侧共用 `Icon`（`components/ui/icon.tsx`）线性图标。
+- **状态色**：已发布 = 青绿，有修改 = 琥珀，未发布 = 灰紫；圆点 + 文字双通道，颜色在卡片右上角透出一层柔光。卡片「更多」菜单在下方空间不足时自动向上展开。
+- **动效与降级**：背景色团漂移 / 棱镜慢转（28–70s）、首页玻璃卡轻浮与日晕（7–22s）、加载指示等；`prefers-reduced-motion: reduce` 下全部停用，JS 指针柔光也会跳过。玻璃面板依赖 `backdrop-filter` 与 `color-mix()`（现代 Chrome / Edge / Safari / Firefox）。
+- **对比度**：正文与底色的对比度沿用 `--fg / --fg-2 / --fg-3` 深墨色系，辅助小字在磨砂浅底上仍需 ≥ 4.5:1；改玻璃透明度或背景色时请复测。
 
 ## 纸面版式
 
@@ -199,7 +205,8 @@ components/
   resume/sheet.tsx      A4 纸面（预览与打印共用）
   showcase/             展示页（Hero、项目轮播 / 移动端列表、详情面板、样式菜单）
   auth/                 退出登录
-  ui/                   Icon、InkIcon（即梦墨线图标遮罩）、表单控件、Toast
+  glass/                玻璃拟态共享层：主题 token、极光背景、品牌字标、指针柔光
+  ui/                   Icon（线性图标）、表单控件、Toast
 lib/auth/               session（令牌、口令校验）· throttle（登录限速）· guard（请求期校验）
 lib/resume/
   schema.ts             所有类型、Zod schema、模块元信息、要点分析器
