@@ -562,3 +562,98 @@
   .typoRange { height: 36px; }
   .typoBoldToggle { min-height: 44px; }
 }
+
+/* ---------- 打开编辑页的入场动效 ----------
+   只在首次挂载时播放一次：EditorPage 首次渲染带 data-enter，700ms 后由 effect 摘掉，
+   之后新增 / 删除 / 重排模块或切布局都不会重播。
+   只动 opacity / transform（走合成层，不触发布局）；总时长 ≤ 500ms；prefers-reduced-motion: reduce 时不生成任何动画。
+   顶栏只做透明度：它里面有 position: fixed 的外观面板，transform 会改变 fixed 的参照块。 */
+@media (prefers-reduced-motion: no-preference) {
+  .app[data-enter] .topbar { animation: editorFadeIn 200ms var(--ease-out) backwards; }
+  .app[data-enter] .nav { animation: editorNavIn 280ms var(--ease-out) 40ms backwards; }
+  .app[data-enter] .preview { animation: editorPreviewIn 300ms var(--ease-out) 100ms backwards; }
+  .app[data-enter] .module { animation: editorSectionIn 300ms var(--ease-out) 80ms backwards; }
+  .app[data-enter] .module:nth-child(2) { animation-delay: 110ms; }
+  .app[data-enter] .module:nth-child(3) { animation-delay: 140ms; }
+  .app[data-enter] .module:nth-child(4) { animation-delay: 170ms; }
+  .app[data-enter] .module:nth-child(n + 5) { animation-delay: 200ms; }
+}
+@keyframes editorFadeIn { from { opacity: 0; } }
+@keyframes editorNavIn { from { opacity: 0; transform: translateX(-12px); } }
+@keyframes editorPreviewIn { from { opacity: 0; transform: translateX(14px); } }
+@keyframes editorSectionIn { from { opacity: 0; transform: translateY(10px); } }
+
+/* ---------- 打开编辑页时的骨架屏（app/edit/[id] 的 Suspense fallback，见 editor-skeleton.tsx） ----------
+   结构与编辑器一致（顶栏 + 左栏 + 中栏 + 右栏纸面），呼吸动画只动 opacity。 */
+.skeleton {
+  display: grid;
+  grid-template-rows: 52px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  height: 100vh;
+  background: var(--bg);
+}
+.skeletonBar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-elev);
+}
+.skeletonBar i { display: block; width: 84px; height: 10px; border-radius: 999px; background: var(--bg-muted); }
+.skeletonBar i:first-child { width: 112px; }
+.skeletonBar i:last-child { margin-left: auto; width: 56px; }
+.skeletonBody {
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr) 460px;
+  min-height: 0;
+}
+.skeletonNav {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 14px;
+  border-right: 1px solid var(--line);
+  background: var(--bg-elev);
+}
+.skeletonNav i,
+.skeletonMain i { display: block; height: 12px; border-radius: 6px; background: var(--bg-muted); }
+.skeletonMain { display: flex; flex-direction: column; gap: 12px; padding: 34px 32px; }
+.skeletonMain i:nth-child(1) { height: 22px; width: 42%; margin-bottom: 8px; background: var(--line); }
+.skeletonMain i:nth-child(2) { width: 96%; }
+.skeletonMain i:nth-child(3) { width: 84%; }
+.skeletonMain i:nth-child(4) { width: 90%; }
+.skeletonMain i:nth-child(5) { width: 70%; }
+.skeletonMain i:nth-child(6) { width: 88%; margin-top: 14px; }
+.skeletonMain i:nth-child(7) { width: 76%; }
+.skeletonMain i:nth-child(8) { width: 60%; }
+.skeletonPaper {
+  display: grid;
+  place-items: start center;
+  padding: 24px 16px;
+  border-left: 1px solid var(--line);
+  background: var(--bg);
+}
+.skeletonPaper i {
+  display: block;
+  width: min(420px, 100%);
+  aspect-ratio: 420 / 594;
+  border-radius: 4px;
+  background: var(--bg-elev);
+  box-shadow: var(--shadow-md);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .skeletonNav, .skeletonMain, .skeletonPaper i { animation: skeletonPulse 1.2s ease-in-out infinite; }
+  .skeletonMain { animation-delay: 120ms; }
+  .skeletonPaper i { animation-delay: 240ms; }
+}
+@keyframes skeletonPulse { 50% { opacity: 0.55; } }
+@media (max-width: 1200px) {
+  .skeletonBody { grid-template-columns: 210px minmax(0, 1fr); }
+  .skeletonPaper { display: none; }
+}
+@media (max-width: 760px) {
+  .skeletonBody { grid-template-columns: minmax(0, 1fr); }
+  .skeletonNav { display: none; }
+  .skeletonMain { padding: 22px 16px; }
+}

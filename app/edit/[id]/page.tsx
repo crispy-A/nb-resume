@@ -3,6 +3,7 @@ import { Suspense } from 'react';
 import { requireAdminPage } from '@/lib/auth/guard';
 import { getResumeById } from '@/lib/resume/repo';
 import { EditorPage } from '@/components/editor/editor';
+import { EditorSkeleton } from '@/components/editor/editor-skeleton';
 
 interface EditPageProps {
   params: Promise<{ id: string }>;
@@ -10,7 +11,7 @@ interface EditPageProps {
 
 export default function EditPage({ params }: EditPageProps) {
   return (
-    <Suspense fallback={<div style={{ padding: 40, color: 'var(--fg-3)' }}>加载编辑器…</div>}>
+    <Suspense fallback={<EditorSkeleton />}>
       <EditorLoader params={params} />
     </Suspense>
   );

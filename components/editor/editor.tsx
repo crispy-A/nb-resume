@@ -95,6 +95,7 @@ export function EditorPage({ initialResume }: EditorPageProps) {
   /** 删除后整页跳转时，别被 beforeunload 的「未保存」提示拦一道（内容已经删掉了） */
   const skipUnloadGuard = useRef(false);
   const mainRef = useRef<HTMLDivElement>(null);
+  const appRef = useRef<HTMLDivElement>(null);
   const basicsModule = state.content.modules.find((m) => m.type === 'basics');
   const basicsName = (basicsModule?.items as { name?: string } | undefined)?.name ?? '';
 
@@ -103,6 +104,14 @@ export function EditorPage({ initialResume }: EditorPageProps) {
     setPanel(null);
     document.getElementById(`m-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
+
+  // 打开编辑页的入场动效（纯 CSS，见 editor.module.css）只在首次挂载播放：
+  // 根节点带着 data-enter 渲染，动画放完后直接摘掉属性，之后新增 / 删除 / 重排模块或切布局都不会重播。
+  // 只改 DOM 属性、不 setState，不触发重渲染。
+  useEffect(() => {
+    const timer = window.setTimeout(() => appRef.current?.removeAttribute('data-enter'), 700);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   // 滚动侦测：中栏哪个模块在视口中
   useEffect(() => {
@@ -257,7 +266,7 @@ export function EditorPage({ initialResume }: EditorPageProps) {
   const navToggleLabel = mobileTopbar ? '模块导航' : navCollapsed ? '展开模块导航' : '收起模块导航';
 
   return (
-    <div className={e.app}>
+    <div className={e.app} ref={appRef} data-enter="">
       <header className={e.topbar}>
         <div className={e.topbarLeft}>
           <Link href="/admin" className={e.backLink} aria-label="返回后台" title="返回后台">
