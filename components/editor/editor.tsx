@@ -183,6 +183,16 @@ export function EditorPage({ initialResume }: EditorPageProps) {
     return () => mq.removeEventListener('change', sync);
   }, []);
 
+  // 窄屏抽屉 / 预览浮层：Esc 关闭（点遮罩由 .scrim 的 onClick 负责）
+  useEffect(() => {
+    if (!panel) return;
+    function onKey(ev: KeyboardEvent) {
+      if (ev.key === 'Escape') setPanel(null);
+    }
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [panel]);
+
   const toggleNav = () => {
     if (window.matchMedia('(max-width: 760px)').matches) {
       setPanel((p) => (p === 'nav' ? null : 'nav'));
@@ -373,7 +383,7 @@ export function EditorPage({ initialResume }: EditorPageProps) {
             href={viewHref}
             target="_blank"
             rel="noopener noreferrer"
-            className={`${s.btn} ${e.previewBtn}`}
+            className={`${s.btn} ${s.btnPrimary} ${e.previewBtn}`}
             title="打开展示页（只读查看已保存的内容）"
             aria-label="预览"
           >
@@ -409,6 +419,9 @@ export function EditorPage({ initialResume }: EditorPageProps) {
           </div>
         </div>
       </header>
+
+      {/* 窄屏（≤1200）抽屉 / 预览浮层的遮罩：只在打开时渲染，点外部关闭 */}
+      {panel && <div className={e.scrim} aria-hidden="true" onClick={() => setPanel(null)} />}
 
       <div className={`${e.layout} ${desktopNavCollapsed ? e.layoutNavCollapsed : ''}`}>
         {/* 左栏：模块导航（移动端为抽屉；桌面端可用顶栏按钮收起 / 展开） */}

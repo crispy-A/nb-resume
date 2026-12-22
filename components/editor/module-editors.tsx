@@ -9,7 +9,7 @@ import { Icon } from '@/components/ui/icon';
 import { LinksEditor, SubProjectsEditor } from './shared';
 import { RichTextEditor } from './rich-text-editor';
 import { ImageUrlField } from './image-field';
-import { MODULE_ORDER, MODULE_META, type Module } from '@/lib/resume/schema';
+import { MODULE_ORDER, MODULE_META, formatDate, formatPeriod, type DateRange, type Module } from '@/lib/resume/schema';
 import type { Editor } from '@/lib/resume/editor';
 
 /** 日期精度由值推断：'YYYY-MM' → 月，其余（含空）→ 天 */
@@ -61,41 +61,58 @@ function BasicsEditor({ module, editor }: EditorProps & { module: Extract<Module
   const b = module.items;
   const set = (patch: Partial<typeof b>) => editor.updateModuleItems(module.id, () => ({ ...b, ...patch }));
   return (
-    <div className={s.formGrid}>
-      <Field label="姓名" required error={requiredHint(b, 'name')}>
-        <input className={s.input} data-basics-field="name" value={b.name} maxLength={30} onChange={(e) => set({ name: e.target.value })} />
-      </Field>
-      <Field label="求职头衔" help="展示页 Hero 主标题下方的一行字">
-        <input className={s.input} value={b.headline} maxLength={60} onChange={(e) => set({ headline: e.target.value })} />
-      </Field>
-      <Field label="一句话简介" className={s.spanFull} help={`${b.summary.length} / 300 字，建议 80 字以内`}>
-        <textarea className={s.textarea} rows={3} maxLength={300} value={b.summary} onChange={(e) => set({ summary: e.target.value })} />
-      </Field>
-      <Field label="所在城市">
-        <input className={s.input} value={b.location} maxLength={40} onChange={(e) => set({ location: e.target.value })} />
-      </Field>
-      <Field label="头像 URL" help="留空则显示姓名首字；也可以直接上传">
-        <div data-basics-field="avatar">
-          <ImageUrlField value={b.avatarUrl} onChange={(v) => set({ avatarUrl: v })} placeholder="https:// 或点上传" />
+    <div className={f.groupStack}>
+      <section className={f.fieldGroup}>
+        <h3 className={f.fieldGroupTitle}>基本信息</h3>
+        <div className={s.formGrid}>
+          <Field label="姓名" required error={requiredHint(b, 'name')}>
+            <input className={s.input} data-basics-field="name" value={b.name} maxLength={30} onChange={(e) => set({ name: e.target.value })} />
+          </Field>
+          <Field label="求职头衔" help="展示页 Hero 主标题下方的一行字">
+            <input className={s.input} value={b.headline} maxLength={60} onChange={(e) => set({ headline: e.target.value })} />
+          </Field>
+          <Field label="所在城市">
+            <input className={s.input} value={b.location} maxLength={40} onChange={(e) => set({ location: e.target.value })} />
+          </Field>
+          <Field label="头像 URL" help="留空则显示姓名首字">
+            <div data-basics-field="avatar">
+              <ImageUrlField value={b.avatarUrl} onChange={(v) => set({ avatarUrl: v })} placeholder="https://…" />
+            </div>
+          </Field>
         </div>
-      </Field>
-      <Field label="邮箱">
-        <input className={s.input} type="email" data-basics-field="email" value={b.email} maxLength={80} onChange={(e) => set({ email: e.target.value })} />
-      </Field>
-      <Field label="电话">
-        <input className={s.input} data-basics-field="phone" value={b.phone} maxLength={30} onChange={(e) => set({ phone: e.target.value })} />
-      </Field>
-      <Field label="社交链接" className={s.spanFull} help="输入格式：标签,URL，例如 GitHub,https://github.com/me；没写协议头会自动补 https://">
-        <div data-basics-field="links">
-          <LinksEditor value={b.links} onChange={(links) => set({ links })} max={10} />
+      </section>
+
+      <section className={f.fieldGroup}>
+        <h3 className={f.fieldGroupTitle}>展示信息</h3>
+        <div className={s.formGrid}>
+          <Field label="一句话简介" className={s.spanFull} help={`${b.summary.length} / 300 字`}>
+            <textarea className={s.textarea} rows={3} maxLength={300} value={b.summary} onChange={(e) => set({ summary: e.target.value })} />
+          </Field>
+          <Field label="Hero 轮播头衔" className={s.spanFull} help="每行一个，最多 6 个，展示页打字轮播">
+            <TagsInput value={b.headlines} onChange={(headlines) => set({ headlines })} max={6} maxLength={40} placeholder="输入后回车添加" />
+          </Field>
+          <div className={s.spanFull}>
+            <SwitchRow title="对外开放机会" desc="开启后展示页显示绿色脉冲徽章" checked={b.openToWork} onChange={(openToWork) => set({ openToWork })} />
+          </div>
         </div>
-      </Field>
-      <Field label="Hero 轮播头衔" className={s.spanFull} help="每行一个，最多 6 个，展示页打字轮播">
-        <TagsInput value={b.headlines} onChange={(headlines) => set({ headlines })} max={6} maxLength={40} placeholder="输入后回车添加" />
-      </Field>
-      <div className={s.spanFull}>
-        <SwitchRow title="对外开放机会" desc="开启后展示页显示绿色脉冲徽章" checked={b.openToWork} onChange={(openToWork) => set({ openToWork })} />
-      </div>
+      </section>
+
+      <section className={f.fieldGroup}>
+        <h3 className={f.fieldGroupTitle}>联系方式</h3>
+        <div className={s.formGrid}>
+          <Field label="邮箱">
+            <input className={s.input} type="email" data-basics-field="email" value={b.email} maxLength={80} onChange={(e) => set({ email: e.target.value })} />
+          </Field>
+          <Field label="电话">
+            <input className={s.input} data-basics-field="phone" value={b.phone} maxLength={30} onChange={(e) => set({ phone: e.target.value })} />
+          </Field>
+          <Field label="社交链接" className={s.spanFull} help="输入格式：标签,URL，例如 GitHub,https://github.com/me；没写协议头会自动补 https://">
+            <div data-basics-field="links">
+              <LinksEditor value={b.links} onChange={(links) => set({ links })} max={10} />
+            </div>
+          </Field>
+        </div>
+      </section>
     </div>
   );
 }
@@ -150,18 +167,23 @@ function ListEditor({ module, editor, variant }: ListEditorProps) {
     <div className={f.stack12}>
       {items.map((item, index) => {
         const isExpanded = expandedId === item.id;
+        const summary = summarizeItem(variant, item);
+        const meta = summarizeMeta(variant, item);
         return (
           <article key={item.id} data-item-id={item.id} className={`${f.card} ${isExpanded && f.cardOpen}`}>
             {/* 标题区是真按钮（键盘可达），点击统一冒泡到 header 处理，避免双触发 */}
             <header className={`${f.cardHead} ${isExpanded && f.cardHeadOpen}`} onClick={() => setExpandedId(isExpanded ? null : item.id)}>
               <button type="button" className={f.cardToggle} aria-expanded={isExpanded}>
                 <span className={f.cardIndex}>{String(index + 1).padStart(2, '0')}</span>
-                <span className={`${f.cardTitle} ${summarizeItem(variant, item) !== '（未填写）' && f.cardTitleFilled}`}>{summarizeItem(variant, item)}</span>
+                <span className={`${f.cardTitle} ${summary !== '（未填写）' && f.cardTitleFilled}`}>{summary}</span>
               </button>
+              {meta && <span className={f.cardMeta}>{meta}</span>}
               <div className={f.cardActions} onClick={(e) => e.stopPropagation()}>
-                <button type="button" className={s.iconBtn} onClick={() => moveItem(item.id, -1)} disabled={index === 0} aria-label="上移"><Icon name="up" size={14} /></button>
-                <button type="button" className={s.iconBtn} onClick={() => moveItem(item.id, 1)} disabled={index === items.length - 1} aria-label="下移"><Icon name="down" size={14} /></button>
-                <button type="button" className={`${s.iconBtn} ${s.iconBtnDanger}`} onClick={() => removeItem(item.id)} aria-label="删除"><Icon name="trash" size={14} /></button>
+                <div className={f.cardTools}>
+                  <button type="button" className={s.iconBtn} onClick={() => moveItem(item.id, -1)} disabled={index === 0} aria-label="上移"><Icon name="up" size={14} /></button>
+                  <button type="button" className={s.iconBtn} onClick={() => moveItem(item.id, 1)} disabled={index === items.length - 1} aria-label="下移"><Icon name="down" size={14} /></button>
+                  <button type="button" className={`${s.iconBtn} ${s.iconBtnDanger}`} onClick={() => removeItem(item.id)} aria-label="删除"><Icon name="trash" size={14} /></button>
+                </div>
                 <Icon name={isExpanded ? 'chevronUp' : 'chevronDown'} size={14} className={f.cardChevron} />
               </div>
             </header>
@@ -208,6 +230,21 @@ function summarizeItem(variant: ListVariant, item: unknown): string {
     case 'languages': return (i.name as string) || '（未填写）';
     case 'portfolio': return (i.title as string) || '（未填写）';
     case 'custom': return (i.title as string) || '（未填写）';
+  }
+}
+
+/** 列表头次要信息（时间 · 城市等），在卡片头右侧用浅灰小字展示 */
+function summarizeMeta(variant: ListVariant, item: unknown): string {
+  const i = item as Record<string, unknown>;
+  const period = i.period && typeof i.period === 'object' ? formatPeriod(i.period as DateRange) : '';
+  switch (variant) {
+    case 'education': return period;
+    case 'experience':
+    case 'projects': return [period, typeof i.location === 'string' ? i.location : ''].filter(Boolean).join(' · ');
+    case 'credentials': return typeof i.date === 'string' ? formatDate(i.date) : '';
+    case 'languages': return typeof i.level === 'number' ? '★'.repeat(i.level) : '';
+    case 'portfolio': return '';
+    case 'custom': return period;
   }
 }
 

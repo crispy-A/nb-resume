@@ -33,16 +33,32 @@
 }
 
 .section {
+  position: relative;
   padding: calc(7px * var(--s)) 0;
   border-bottom: 1px solid color-mix(in oklch, var(--sheet-fg) 10%, transparent);
   transition: background-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
   scroll-margin-top: 12px;
 }
 .section:last-child { border-bottom: 0; }
-.sectionFocus {
-  background: var(--accent-soft);
-  box-shadow: 0 0 0 calc(6px * var(--s)) var(--accent-soft);
-  border-radius: 3px;
+/* 当前编辑模块：只在区块左上角（顶部内边距里）画一条短强调线，不铺底色——纸面保持真实观感 */
+.sectionFocus::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: calc(1px * var(--s));
+  width: calc(18px * var(--s));
+  height: calc(2px * var(--s));
+  border-radius: 1px;
+  background: var(--accent);
+}
+/* 校招蓝：普通区块的短横线贴近标题上沿（区块顶部 padding 是 7px） */
+.sheet[data-layout='classic'] .section:not(.campusHeaderSection).sectionFocus::before { top: calc(4px * var(--s)); }
+/* 校招蓝的页眉区块顶部没有内边距：把标记移到头像与姓名之间的 10px 间隙里做一条竖向短蓝条 */
+.sheet[data-layout='classic'] .campusHeaderSection.sectionFocus::before {
+  left: calc(39px * var(--s));
+  top: calc(1px * var(--s));
+  width: calc(3px * var(--s));
+  height: calc(32px * var(--s));
 }
 
 .sectionTitle {
