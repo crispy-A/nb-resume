@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import puppeteer from 'puppeteer-core';
 import { SESSION_COOKIE, createSessionToken } from '@/lib/auth/session';
+import { withBase } from '@/lib/base-path';
 
 /**
  * 服务端生成 PDF（下载时按需生成；文件落后于 updatedAt 就重生成）
@@ -105,7 +106,7 @@ async function renderPdf(slug: string): Promise<string> {
       }
     });
     // 内部纸面模板的 @page A4 / 12mm 与 --s: 1.7 都在 @media print 里，page.pdf() 会按打印媒体渲染
-    await page.goto(`${base}/internal/pdf/${encodeURIComponent(slug)}`, { waitUntil: 'networkidle0', timeout: 30_000 });
+    await page.goto(`${base}${withBase(`/internal/pdf/${encodeURIComponent(slug)}`)}`, { waitUntil: 'networkidle0', timeout: 30_000 });
     // 字体就绪后再出纸，避免首屏字体未加载就被截断
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     await page.pdf({ path: file, preferCSSPageSize: true, printBackground: true });

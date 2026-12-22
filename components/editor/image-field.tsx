@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react';
 import { Icon } from '@/components/ui/icon';
 import { toast } from '@/components/ui/form';
+import { withBase } from '@/lib/base-path';
 import s from '@/components/ui/ui.module.css';
 import f from './fields.module.css';
 
@@ -20,7 +21,7 @@ export function ImageUrlField({ value, onChange, placeholder = 'https://' }: { v
     try {
       const form = new FormData();
       form.append('file', file);
-      const res = await fetch('/api/uploads', { method: 'POST', body: form });
+      const res = await fetch(withBase('/api/uploads'), { method: 'POST', body: form });
       const body = (await res.json().catch(() => null)) as { url?: string; message?: string } | null;
       if (!res.ok || !body?.url) throw new Error(body?.message ?? `上传失败（${res.status}）`);
       onChange(body.url);

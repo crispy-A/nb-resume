@@ -2,6 +2,7 @@ import { writeFile } from 'node:fs/promises';
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdminApi } from '@/lib/auth/guard';
 import { MAX_UPLOAD_BYTES, MIME_BY_EXT, ensureUploadsDir, sniffImageType, uploadFilePath, uploadName } from '@/lib/uploads';
+import { withBase } from '@/lib/base-path';
 
 
 /**
@@ -36,5 +37,6 @@ export async function POST(req: NextRequest) {
   ensureUploadsDir();
   const name = uploadName(ext);
   await writeFile(uploadFilePath(name), buf);
-  return NextResponse.json({ url: `/api/uploads/${name}`, name, bytes: buf.length, type: MIME_BY_EXT[ext] }, { status: 201 });
+  // 返回的地址带 basePath（子路径部署时存进简历的图片链接可以直接被 <img>/PDF 使用）；根部署时就是 /api/uploads/...
+  return NextResponse.json({ url: withBase(`/api/uploads/${name}`), name, bytes: buf.length, type: MIME_BY_EXT[ext] }, { status: 201 });
 }

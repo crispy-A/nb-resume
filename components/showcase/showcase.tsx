@@ -7,6 +7,7 @@ import { toBlocks, THEMES, type Block, type Entry } from '@/lib/resume/render';
 import type { ModuleType, Resume, ThemeId } from '@/lib/resume/schema';
 import { typographyCssVars } from '@/lib/resume/typography';
 import { richTextToPlainText } from '@/lib/resume/rich-text';
+import { withBase } from '@/lib/base-path';
 import { RichTextView } from '@/components/resume/rich-text-view';
 
 /** 各模块在展示页上的英文小标签 */
@@ -69,7 +70,7 @@ export function Showcase({ resume }: { resume: Resume }) {
       {!twoColumn && <Toc items={sections.map((b) => ({ id: b.moduleId, label: b.title }))} />}
       <Animations />
       <div className={s.wrap}>
-        {basics?.kind === 'basics' && <Hero basics={basics} pdfUrl={`/r/${resume.slug}/resume.pdf`} projectsId={projects?.moduleId} />}
+        {basics?.kind === 'basics' && <Hero basics={basics} pdfUrl={withBase(`/r/${resume.slug}/resume.pdf`)} projectsId={projects?.moduleId} />}
         {twoColumn ? (
           <div className={s.twoCol}>
             <main>

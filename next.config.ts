@@ -1,7 +1,11 @@
 import type { NextConfig } from "next";
 
+/** 子路径部署（如 nginx 的 /nbResume）：构建时设 NEXT_PUBLIC_BASE_PATH，默认空串 = 根路径 */
+const basePath = (process.env.NEXT_PUBLIC_BASE_PATH ?? "").replace(/\/+$/, "");
+
 const nextConfig: NextConfig = {
   /* config options here */
+  basePath: basePath || undefined,
   cacheComponents: true,
   partialPrefetching: true,
   // 自托管：产出 .next/standalone（含最小 server.js），Docker 镜像只带运行时需要的文件

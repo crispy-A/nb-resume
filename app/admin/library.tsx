@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Icon } from '@/components/ui/icon';
 import { toast } from '@/components/ui/form';
+import { withBase } from '@/lib/base-path';
 import {
   filterAndSortLibrary, suggestCopyTitle, uniqueCopySlug, validateCopySlug,
   type LibraryCard, type LibrarySort,
@@ -61,7 +62,7 @@ export function ResumeLibrary({ items }: { items: LibraryCard[] }) {
     if (!confirm(`删除「${card.title}」？删除后无法恢复。`)) return;
     setBusyId(card.id);
     try {
-      const res = await fetch(`/api/resumes/${card.id}`, { method: 'DELETE' });
+      const res = await fetch(withBase(`/api/resumes/${card.id}`), { method: 'DELETE' });
       if (!res.ok) throw new Error(`服务端返回 ${res.status}`);
       setDeletedIds((prev) => new Set(prev).add(card.id));
       toast(`已删除「${card.title}」`);
@@ -185,7 +186,7 @@ export function ResumeLibrary({ items }: { items: LibraryCard[] }) {
                           aria-label={`${card.title} 的更多操作`}
                           data-placement={menuUpId === card.id ? 'top' : undefined}
                         >
-                          <a role="menuitem" className={s.menuItem} href={`/r/${card.slug}`} target="_blank" rel="noopener noreferrer">
+                          <a role="menuitem" className={s.menuItem} href={withBase(`/r/${card.slug}`)} target="_blank" rel="noopener noreferrer">
                             <Icon name="eye" size={15} />打开展示页
                           </a>
                           <button type="button" role="menuitem" className={s.menuItem} onClick={() => { setOpenMenuId(null); setDuplicating(card); }}>
@@ -274,7 +275,7 @@ function DuplicateDialog({ source, existingSlugs, onClose }: { source: LibraryCa
     setSubmitting(true);
     setServerError(null);
     try {
-      const res = await fetch(`/api/resumes/${source.id}/duplicate`, {
+      const res = await fetch(withBase(`/api/resumes/${source.id}/duplicate`), {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ title: titleTrimmed, slug: slug.trim(), copyAppearance }),

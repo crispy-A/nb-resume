@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'r
 import type { ZodError } from 'zod';
 import type { LayoutId, Module, ModuleType, Resume, ResumeContent, ResumeTypography, ThemeId } from './schema';
 import { createModule, createId, DEFAULT_TYPOGRAPHY, MODULE_META, ResumeContentSchema } from './schema';
+import { withBase } from '@/lib/base-path';
 
 /* ---------- actions ---------- */
 
@@ -228,7 +229,7 @@ export function useEditor(initialResume: Resume) {
         try {
           setSaveStatus('saving');
           setSaveError(null);
-          const res = await fetch(`/api/resumes/${current.id}`, {
+          const res = await fetch(withBase(`/api/resumes/${current.id}`), {
             method: 'PATCH',
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify({ title: snapshot.title, theme: snapshot.theme, layout: snapshot.layout, typography: snapshot.typography, content: parsed.data }),

@@ -2,6 +2,7 @@ import { io } from 'next/cache';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { NextResponse } from 'next/server';
+import { withBase } from '@/lib/base-path';
 import { SESSION_COOKIE, verifySessionToken } from './session';
 
 /**
@@ -23,7 +24,7 @@ export async function isAuthenticated(): Promise<boolean> {
 /** 页面用：未登录就跳到登录页（proxy 会带上回跳地址，这里是不带参数的兜底） */
 export async function requireAdminPage(): Promise<void> {
   if (await isAuthenticated()) return;
-  redirect('/?start=1');
+  redirect(withBase('/?start=1'));
 }
 
 /** Route Handler 用：通过返回 null，否则返回可直接 return 的 401 响应 */

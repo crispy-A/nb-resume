@@ -152,7 +152,7 @@ npm run dev                 # http://localhost:3000
 docker compose up -d --build     # http://localhost:3000；数据卷挂在 ./data
 ```
 
-- 镜像是多阶段构建的 standalone 产物（`.next/standalone` + `public` + `.next/static` + `db/migrations`），以非 root 用户运行，内置健康检查；运行镜像里另装了 chromium 与 Noto CJK 字体用于 PDF 导出（约 900MB）。
+- 镜像是多阶段构建的 standalone 产物（`.next/standalone` + `.next/static` + `db/migrations`），以非 root 用户运行，内置健康检查；运行镜像里另装了 chromium 与 Noto CJK 字体用于 PDF 导出（约 900MB）。
 - **启动即迁移并确保密钥**：`instrumentation.ts` 在服务开始处理请求前把 `db/migrations` 里未应用的迁移跑一遍（幂等），并生成 / 加载 `data/auth-key.json`（首次启动生成，重启沿用）；`next build` 阶段不碰数据库也不生成密钥，所以构建机不需要数据卷或密钥。
 - 环境变量：`DATABASE_PATH`（默认 `/app/data/resumes.db`）、`AUTH_KEY_PATH`（可选，默认 `data/auth-key.json`）、`PORT` / `HOSTNAME`、`TZ`（后台里"更新于"按时区显示，compose 默认 `Asia/Shanghai`）、`SITE_URL`（正式域名，见 SEO）。镜像里已设 `PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium`；PDF 与上传的图片固定落在数据卷的 `data/pdf`、`data/uploads`。不再需要 `ADMIN_PASSWORD`。
 - 前面建议挂一层反向代理（nginx / Caddy）做 TLS 与请求限制。应用已带 `X-Accel-Buffering: no`，nginx 不用额外关缓冲；展示页是流式渲染的。
@@ -160,6 +160,8 @@ docker compose up -d --build     # http://localhost:3000；数据卷挂在 ./dat
 - 首次部署：容器起来后在浏览器打开首页点 START，复制并保存界面展示的项目密钥；请先在本机或可信网络下完成这一步，再对公网开放。
 
 不用 Docker 时等价的三步：`npm run build`，把 `.next/static/`、`db/migrations/` 拷进 `.next/standalone/`，然后 `node .next/standalone/server.js`（或直接 `next start`）；同样首次点首页 START 领取密钥。
+
+**子路径部署**（例如挂在 `http://host/nbResume/`）：构建与运行时都设 `NEXT_PUBLIC_BASE_PATH=/nbResume`（`next.config.ts` 的 `basePath` 跟随它；静态资源、链接、redirect、上传地址、PDF 内部模板都会带上前缀，默认空串＝根路径）。反向代理要把**完整前缀**原样转给应用：nginx 用 `location /nbResume/ { proxy_pass http://127.0.0.1:3100; }`（`proxy_pass` 末尾不要带 `/`，否则前缀会被剥掉）。
 
 ## 技术栈
 

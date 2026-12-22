@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNod
 import { useRouter } from 'next/navigation';
 import { Icon } from '@/components/ui/icon';
 import { toast } from '@/components/ui/form';
+import { withBase } from '@/lib/base-path';
 import s from './start-gate.module.css';
 
 type AuthStartResponse =
@@ -84,7 +85,7 @@ export function useStartGate(): {
     opening.current = true;
     previousFocus.current = trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     try {
-      const res = await fetch('/api/auth/start', { method: 'POST', cache: 'no-store' });
+      const res = await fetch(withBase('/api/auth/start'), { method: 'POST', cache: 'no-store' });
       const body = (await res.json().catch(() => null)) as AuthStartResponse | null;
       if (!res.ok || !body || !('state' in body)) {
         throw new Error(body && 'message' in body ? body.message : `入口暂时不可用（${res.status}）`);
@@ -203,7 +204,7 @@ export function useStartGate(): {
     setSubmitting(true);
     setError(null);
     try {
-      const res = await fetch('/api/auth/claim', {
+      const res = await fetch(withBase('/api/auth/claim'), {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ key: generatedKey }),
@@ -235,7 +236,7 @@ export function useStartGate(): {
     setSubmitting(true);
     setError(null);
     try {
-      const res = await fetch('/api/auth/login', {
+      const res = await fetch(withBase('/api/auth/login'), {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ key: inputKey.trim() }),

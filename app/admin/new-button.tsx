@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Icon } from '@/components/ui/icon';
 import { toast } from '@/components/ui/form';
+import { withBase } from '@/lib/base-path';
 import s from './admin.module.css';
 
 type Template = 'sample' | 'blank';
@@ -26,7 +27,7 @@ export function NewResumeButton({ template = 'sample', className = s.primary, la
   const create = async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/resumes', {
+      const res = await fetch(withBase('/api/resumes'), {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ title: '我的简历', template }),

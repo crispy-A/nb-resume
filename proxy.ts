@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { BASE_PATH, withBase } from '@/lib/base-path';
 import { SESSION_COOKIE, verifySessionToken } from '@/lib/auth/session';
 
 /**
@@ -35,7 +36,11 @@ function isSameOrigin(origin: string, request: NextRequest): boolean {
 }
 
 export function proxy(request: NextRequest) {
-  const { pathname } = request.nextUrl;
+  // 子路径部署时 nextUrl.pathname 可能带也可能不带 basePath（不同版本行为不同），这里统一归一化成应用内路径
+  const rawPath = request.nextUrl.pathname;
+  const pathname = BASE_PATH && (rawPath === BASE_PATH || rawPath.startsWith(`${BASE_PATH}/`))
+    ? rawPath.slice(BASE_PATH.length) || '/'
+    : rawPath;
   if (PUBLIC_API.has(pathname)) return NextResponse.next();
 
   const isProtectedPage = pathname === '/admin' || pathname.startsWith('/admin/') || pathname.startsWith('/edit/') || pathname.startsWith('/r/') || pathname.startsWith('/internal/');
@@ -57,7 +62,7 @@ export function proxy(request: NextRequest) {
     return NextResponse.json({ error: 'UNAUTHORIZED', message: '未登录或登录已过期，请重新登录' }, { status: 401 });
   }
   const next = pathname + request.nextUrl.search;
-  return NextResponse.redirect(new URL(`/?start=1&next=${encodeURIComponent(next)}`, request.nextUrl));
+  return NextResponse.redirect(new URL(withBase(`/?start=1&next=${encodeURIComponent(next)}`), request.nextUrl));
 }
 
 export const config = {

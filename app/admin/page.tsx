@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
 import Link from 'next/link';
 import { requireAdminPage } from '@/lib/auth/guard';
+import { withBase } from '@/lib/base-path';
 import { listResumes } from '@/lib/resume/repo';
 import type { LibraryCard } from '@/lib/resume/library';
 import { GlassBrand } from '@/components/glass/brand';
@@ -47,8 +48,7 @@ export default function AdminPage() {
           </nav>
           <div className={s.sideFoot}>
             {/* 用普通链接整页返回：首页带内联 scrollRestoration 脚本，客户端软导航会触发 React 的 script 警告 */}
-            {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-            <a className={s.backHome} href="/" aria-label="返回首页" title="返回首页">
+            <a className={s.backHome} href={withBase('/')} aria-label="返回首页" title="返回首页">
               <Icon name="home" size={16} />
               <span className={s.backHomeLabel}>返回首页</span>
             </a>

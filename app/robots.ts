@@ -1,6 +1,7 @@
 import type { MetadataRoute } from 'next';
 import { io } from 'next/cache';
 import { siteUrl } from '@/lib/site';
+import { withBase } from '@/lib/base-path';
 
 /**
  * 后台、接口与需要登录的简历展示页都不给爬；只放行公开的首页。
@@ -9,7 +10,7 @@ import { siteUrl } from '@/lib/site';
 export default async function robots(): Promise<MetadataRoute.Robots> {
   await io();
   return {
-    rules: [{ userAgent: '*', allow: '/', disallow: ['/admin', '/edit/', '/api/', '/internal/', '/r/'] }],
-    sitemap: `${siteUrl()}/sitemap.xml`,
+    rules: [{ userAgent: '*', allow: withBase('/'), disallow: [withBase('/admin'), withBase('/edit/'), withBase('/api/'), withBase('/internal/'), withBase('/r/')] }],
+    sitemap: `${siteUrl()}${withBase('/sitemap.xml')}`,
   };
 }

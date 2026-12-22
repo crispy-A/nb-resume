@@ -25,6 +25,7 @@ import { clampFontScale, clampLineHeight, isDefaultTypography, stepFontScale, st
 import { moduleNavStatus } from '@/lib/resume/module-status';
 import { THEMES } from '@/lib/resume/render';
 import { toast } from '@/components/ui/form';
+import { withBase } from '@/lib/base-path';
 import { LogoutButton } from '@/components/auth/logout-button';
 
 const MODULE_ICON: Record<ModuleType, IconName> = {
@@ -220,19 +221,18 @@ export function EditorPage({ initialResume }: EditorPageProps) {
     if (activeId === id) setActiveId(rest[0]?.id ?? null);
   };
 
-  const viewUrl = `/r/${state.slug}`;
+  const viewUrl = withBase(`/r/${state.slug}`);
   const viewHref = viewUrl;
 
   const handleDelete = async () => {
     if (!confirm(`删除「${state.title}」？删除后无法恢复。`)) return;
     setDeleting(true);
     try {
-      const res = await fetch(`/api/resumes/${state.id}`, { method: 'DELETE' });
+      const res = await fetch(withBase(`/api/resumes/${state.id}`), { method: 'DELETE' });
       if (!res.ok) throw new Error(`服务端返回 ${res.status}`);
       skipUnloadGuard.current = true;
       // 必须整页跳转：客户端路由缓存里还留着这份简历的页面，整页刷新才会清掉
-      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-      window.location.assign('/admin');
+      window.location.assign(withBase('/admin'));
     } catch (err) {
       setDeleting(false);
       toast(`删除失败：${err instanceof Error ? err.message : '网络错误'}`);

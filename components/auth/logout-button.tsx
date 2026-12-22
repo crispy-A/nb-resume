@@ -1,6 +1,7 @@
 'use client';
 
 import { Icon } from '@/components/ui/icon';
+import { withBase } from '@/lib/base-path';
 import s from '@/components/ui/ui.module.css';
 
 /**
@@ -9,10 +10,9 @@ import s from '@/components/ui/ui.module.css';
  */
 export function LogoutButton({ withLabel = false, menuItem = false, className = '' }: { withLabel?: boolean; menuItem?: boolean; className?: string }) {
   const logout = async () => {
-    await fetch('/api/auth/logout', { method: 'POST' }).catch(() => null);
+    await fetch(withBase('/api/auth/logout'), { method: 'POST' }).catch(() => null);
     // 必须整页跳转而不是 router.push：客户端路由缓存里还留着后台页面的数据，整页刷新才会清掉
-    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-    window.location.assign('/');
+    window.location.assign(withBase('/'));
   };
   if (menuItem) {
     return (
