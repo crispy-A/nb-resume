@@ -9,6 +9,7 @@ import {
   filterAndSortLibrary, suggestCopyTitle, uniqueCopySlug, validateCopySlug,
   type LibraryCard, type LibrarySort,
 } from '@/lib/resume/library';
+import { NewResumeButton } from './new-button';
 import s from './admin.module.css';
 
 const SORTS: { key: LibrarySort; label: string }[] = [
@@ -79,13 +80,13 @@ export function ResumeLibrary({ items }: { items: LibraryCard[] }) {
         共 {live.length} 份简历。{visible.length !== live.length ? `当前搜索显示 ${visible.length} 份。` : ''}
       </p>
 
-      <section className={s.library} aria-label="我的简历">
+      <section className={s.library} aria-labelledby="my-resumes-title">
         <div className={s.listHead}>
           <div className={s.listHeading}>
-            <h2 className={s.listTitle}>
+            <h1 className={s.listTitle} id="my-resumes-title">
               <b>我的简历</b>
               <span className={s.listTitleEn}>MY RESUMES</span>
-            </h2>
+            </h1>
             <span className={s.listCount}>
               <span className={s.countFiles}>{String(live.length).padStart(2, '0')} 份简历</span>
             </span>
@@ -116,6 +117,7 @@ export function ResumeLibrary({ items }: { items: LibraryCard[] }) {
                 ))}
               </select>
             </label>
+            <NewResumeButton iconOnly />
           </div>
         </div>
 

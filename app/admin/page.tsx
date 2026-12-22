@@ -1,10 +1,10 @@
 import { Suspense } from 'react';
+import Link from 'next/link';
 import { requireAdminPage } from '@/lib/auth/guard';
 import { listResumes } from '@/lib/resume/repo';
 import type { LibraryCard } from '@/lib/resume/library';
 import { GlassBrand } from '@/components/glass/brand';
 import { Icon } from '@/components/ui/icon';
-import { NewResumeButton } from './new-button';
 import { Onboarding } from './onboarding';
 import { ResumeLibrary } from './library';
 import { AdminStage } from './stage';
@@ -15,8 +15,9 @@ const dayFormat = new Intl.DateTimeFormat('zh-CN', { month: 'short', day: 'numer
 const dateFormat = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: 'short', day: 'numeric' });
 
 /**
- * 后台：简历列表 + 首启引导。整页在登录态后面（proxy 拦截 + ResumeList 内再校验一次）；
- * 首页在 `/`，展示页在 /r/[slug]（两者都需要管理会话查看简历内容）。
+ * 后台「我的简历」页：左侧是页面导航（目前只有「我的简历」这一页），右侧是简历列表 + 首启引导。
+ * 新建简历是页面级操作，放在列表工具行的最右端（圆形 + 按钮，见 library.tsx）。
+ * 整页在登录态后面（proxy 拦截 + ResumeList 内再校验一次）；首页在 `/`，展示页在 /r/[slug]。
  * 视觉上走「流光玻璃」主题（材质与背景见 components/glass，版式见 admin.module.css），只作用于本页。
  * 列表的搜索 / 排序 / 卡片菜单在客户端组件 library.tsx 里做；时间标签在这里按服务端 TZ 格式化好再传过去。
  */
@@ -26,17 +27,24 @@ export default function AdminPage() {
   return (
     <AdminStage>
       <div className={s.shell}>
-        {/* 侧边导航：品牌 / 新建 / 返回首页；窄屏由 CSS 折回顶部横栏 */}
+        {/* 侧边导航：品牌 / 页面导航 / 返回首页；窄屏由 CSS 折回顶部横栏 */}
         <aside className={s.sidebar} aria-label="后台导航">
           <div className={s.sideBrand}>
             <GlassBrand />
           </div>
           <div className={s.sideRule} aria-hidden="true" />
-          <div className={s.sideActions}>
-            <Suspense fallback={null}>
-              <NewResumeButton />
-            </Suspense>
-          </div>
+          <nav className={s.sideNav} aria-label="页面导航">
+            <ul className={s.sideNavList}>
+              <li>
+                <Link className={s.sideNavItem} href="/admin" aria-current="page">
+                  <span className={s.sideNavIcon} aria-hidden="true">
+                    <Icon name="file" size={16} />
+                  </span>
+                  <span className={s.sideNavLabel}>我的简历</span>
+                </Link>
+              </li>
+            </ul>
+          </nav>
           <div className={s.sideFoot}>
             {/* 用普通链接整页返回：首页带内联 scrollRestoration 脚本，客户端软导航会触发 React 的 script 警告 */}
             {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
@@ -48,7 +56,6 @@ export default function AdminPage() {
         </aside>
 
         <main className={s.content}>
-          <h1 className={s.srOnly}>简历管理</h1>
           <Suspense fallback={<div className={s.empty}>正在加载简历…</div>}>
             <ResumeList />
           </Suspense>

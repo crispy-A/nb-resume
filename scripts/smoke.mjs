@@ -427,6 +427,8 @@ async function browser(resume) {
     const aSearch = `document.querySelector('[data-admin-toolbar] input[type="search"]')`;
     const cards = `document.querySelectorAll('[data-resume-id]').length`;
     check('后台工具栏：搜索框 + 排序，状态筛选已删除', await ev(`(() => { const t = document.querySelector('[data-admin-toolbar]'); return !!t && !!t.querySelector('input[type="search"]') && t.querySelectorAll('[data-filter]').length === 0 && !!t.querySelector('select'); })()`), true);
+    check('后台侧栏是页面导航：「我的简历」当前页高亮，侧栏不再有新建按钮', await ev(`(() => { const a = document.querySelector('aside nav[aria-label="页面导航"] a[href="/admin"]'); return !!a && a.textContent.includes('我的简历') && a.getAttribute('aria-current') === 'page' && !document.querySelector('aside button'); })()`), true);
+    check('新建简历移到工具行最右端：44px 圆形 + 按钮，无可见文字，aria-label 为新建简历', await ev(`(() => { const t = document.querySelector('[data-admin-toolbar]'); const b = t?.lastElementChild; if (!b || b.tagName !== 'BUTTON') return false; const r = b.getBoundingClientRect(); return b.getAttribute('aria-label') === '新建简历' && b.dataset.tooltip === '新建简历' && b.hasAttribute('data-new-resume') && b.textContent.trim() === '' && !!b.querySelector('svg') && Math.abs(r.width - r.height) < 0.5 && Math.round(r.width) >= 44 && parseFloat(getComputedStyle(b).borderRadius) > 20; })()`), true);
     check('后台列表初始一张卡（冒烟简历）', await ev(cards), 1);
     await ev(`window.__set(${aSearch}, 'smoke-'); 1`);
     check('后台搜索：按 slug 过滤到 1 张卡', await waitFor(`${cards} === 1 && !!document.querySelector('[data-resume-id="${resume.id}"]')`), true);
@@ -463,6 +465,15 @@ async function browser(resume) {
     await ev(`[...document.querySelectorAll('[data-resume-id="${dupId}"] [role="menuitem"]')].find((el) => el.textContent.includes('删除简历')).click(); 1`);
     check('卡片菜单删除：确认后卡片消失', await waitFor(`!document.querySelector('[data-resume-id="${dupId}"]')`, 10000), true);
     check('删除已落库（接口 404）', (await call(`/api/resumes/${dupId}`)).status, 404);
+
+    // 页面级圆形 + 按钮：新建示例简历并直接进入编辑器（随后清理自己创建的这份）
+    await waitFor(hydrated('[data-admin-toolbar]'), 20000);
+    await ev(`document.querySelector('[data-admin-toolbar] button[aria-label="新建简历"]').click(); 1`);
+    check('工具行圆形 + 新建简历：创建成功并进入新简历编辑器', await waitFor(`location.pathname.startsWith('/edit/') && location.pathname !== '/edit/${resume.id}'`, 30000), true);
+    const plusId = await ev(`location.pathname.split('/').pop()`);
+    const plusData = (await call(`/api/resumes/${plusId}`)).json;
+    check('圆形 + 按钮新建的是默认示例简历（标题「我的简历」）', [plusData?.resume?.title, plusData?.resume?.slug?.startsWith('resume-'), (plusData?.resume?.content?.modules?.length ?? 0) > 0], ['我的简历', true, true]);
+    await call(`/api/resumes/${plusId}`, { method: 'DELETE' });
 
     const denied = await asVisitor(`/r/${resume.slug}`);
     check('未登录访问展示页：307 跳首页 START 入口', [denied.status, denied.location.startsWith('/?start=1')], [307, true]);

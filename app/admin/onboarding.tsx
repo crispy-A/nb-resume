@@ -13,7 +13,7 @@ export function Onboarding() {
           <span className={g.eyebrowDot} aria-hidden="true" />
           GET STARTED · 从这里开始
         </p>
-        <h2 className={s.onboardTitle}>先建第一份简历</h2>
+        <h1 className={s.onboardTitle}>先建第一份简历</h1>
         <p className={s.onboardHint}>两种起点，之后都能随便改。保存后即可在展示页查看最新内容。</p>
       </div>
       <div className={s.onboardGrid}>
