@@ -100,7 +100,7 @@
   box-shadow: var(--shadow-md); padding: 6px; animation: menuIn 150ms var(--ease-out);
 }
 
-/* 顶栏「外观」下拉框：纸面版式横向预览 + 文字排版 + 非校招蓝时的展示页主题 */
+/* 顶栏「外观」下拉框：纸面版式横向预览 + 文字排版 + 四套版式通用的展示页主题 */
 .appearanceWrap { position: relative; }
 .appearancePanel {
   position: fixed;

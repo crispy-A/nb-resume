@@ -39,7 +39,7 @@ status: implemented
 
 ### 范围说明
 
-- 校招蓝同时作用于 `/r/[slug]` 展示页：`Showcase` 在该版式下改用 `CampusShowcase`，以浅蓝灰背景 + A4 分页纸面展示同一份内容（顶部「编辑简历 / 下载 PDF」），不再显示主题化 Hero / 主题切换；`twoColumn` / `minimal` / `academic` 仍走原来的主题化展示页。
-- 校招蓝为固定蓝白配色、固定宋体与结构，不跟随「展示页主题」换肤；展示页主题选项目前只影响另外三套版式。
+- 校招蓝是**纸面版式**：只影响编辑器的 A4 分页预览与服务端 PDF（`Sheet` / `PaginatedSheet`），不影响 `/r/[slug]` 展示页。
+- `/r/[slug]` 展示页统一使用主题化网页 `Showcase`（四套版式通用，含校招蓝）：Hero、TOC、时间轴、项目轮播，按该简历保存的 `theme` 换肤；原 `CampusShowcase` 已删除。校招蓝的蓝白宋体只保留在纸面上。
 - 不复制参考 PDF 的学校校徽；右上角是文字标记。需要真实校徽时可后续增加「学校标记图片」字段。
 - 参考稿的「985」小标签、全日制等文案不在现有 schema 中；经历 / 项目简化后新增 `department`、`detail`、`submoduleMode`（项目补 `location`），全部使用同一份 `ResumeContent` 与自动保存；旧数据由 schema `preprocess` 自动迁移（详见 [富文本编辑框说明](rich-text-editor.md)）。

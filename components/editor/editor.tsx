@@ -284,7 +284,7 @@ export function EditorPage({ initialResume }: EditorPageProps) {
               onChange={(typography) => editor.dispatch({ type: 'SET_TYPOGRAPHY', typography })}
             />
           )}
-          {/* 外观：纸面版式 +（非校招蓝时）展示页主题；窄屏下文字排版也收在这里 */}
+          {/* 外观：纸面版式 + 展示页主题（四套版式通用）；窄屏下文字排版也收在这里 */}
           <div className={e.appearanceWrap} ref={appearanceRef}>
             <button
               type="button"
@@ -322,7 +322,7 @@ export function EditorPage({ initialResume }: EditorPageProps) {
                   {mobileTopbar && (
                     <TypographyPicker value={state.typography} onChange={(typography) => editor.dispatch({ type: 'SET_TYPOGRAPHY', typography })} />
                   )}
-                  {state.layout !== 'classic' && <ThemePicker value={state.theme} onChange={(theme) => editor.dispatch({ type: 'SET_THEME', theme })} sampleName={basicsName} />}
+                  <ThemePicker value={state.theme} onChange={(theme) => editor.dispatch({ type: 'SET_THEME', theme })} sampleName={basicsName} />
                 </div>
               </div>
             )}

@@ -29,7 +29,7 @@ const layoutPreviews: {
     name: '校招蓝',
     en: 'Campus',
     image: showcaseCampus,
-    alt: '校招蓝版式的只读展示页：蓝白配色、单字头像与校名页眉',
+    alt: '校招蓝版式对应的主题化展示页：编辑部主题的姓名首屏与简历 PDF 入口',
   },
   {
     id: 'twoColumn',
@@ -303,7 +303,7 @@ export function LandingPage() {
               <div className={s.shotWrap}>
                 <Image
                   src={showcaseCampus}
-                  alt="ResuMate 只读展示页：校招蓝版式，展示个人信息、经历与简历 PDF 下载"
+                  alt="ResuMate 展示页（HTML 网页版）：编辑部主题的姓名首屏与简历 PDF 下载入口"
                   className={s.shot}
                   sizes="(max-width: 900px) 92vw, 620px"
                   placeholder="blur"
@@ -397,7 +397,7 @@ export function LandingPage() {
               同一份内容，<span className={s.accent}>不同的气质。</span>
             </h2>
             <p className={`${s.lede} ${s.reveal}`} style={enter(2)}>
-              校招蓝、双栏经典、极简单栏、学术 CV 四套版式，按场景切换。校招蓝固定蓝白纸面；其余三套可搭配编辑部、午夜、薄荷、樱花四套主题。
+              校招蓝、双栏经典、极简单栏、学术 CV 四套纸面版式，按场景切换；展示页统一为主题化网页，可搭配编辑部、午夜、薄荷、樱花四套主题。
             </p>
             <p className={`${s.layoutLine} ${s.reveal}`} style={enter(3)}>
               <span className={s.layoutLabel}>四套主题</span>

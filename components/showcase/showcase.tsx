@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import s from './showcase.module.css';
 import { Icon } from '@/components/ui/icon';
-import { CampusShowcase } from './campus-showcase';
 import { toBlocks, THEMES, type Block, type Entry } from '@/lib/resume/render';
 import type { ModuleType, Resume, ThemeId } from '@/lib/resume/schema';
 import { typographyCssVars } from '@/lib/resume/typography';
@@ -43,13 +42,8 @@ function featuredFirst(entries: Entry[]): Entry[] {
   return featured.length > 0 && featured.length < entries.length ? [...featured, ...entries.filter((e) => !e.featured)] : entries;
 }
 
-/** 校招蓝（classic）是固定纸面版式，展示页直接复用分页纸面；其余版式继续主题化展示页。 */
+/** 展示页统一用主题化网页呈现（Hero / TOC / 时间轴 / 项目轮播）；纸面版式只影响 A4 预览与 PDF。 */
 export function Showcase({ resume }: { resume: Resume }) {
-  if (resume.layout === 'classic') return <CampusShowcase resume={resume} />;
-  return <ThemedShowcase resume={resume} />;
-}
-
-function ThemedShowcase({ resume }: { resume: Resume }) {
   const blocks = useMemo(() => toBlocks(resume.content), [resume.content]);
   const basics = blocks.find((b) => b.kind === 'basics');
   // 除 basics 外按编辑器里的模块顺序渲染，标题用模块自己的标题
@@ -69,7 +63,7 @@ function ThemedShowcase({ resume }: { resume: Resume }) {
   const mainSections = twoColumn ? sections.filter((b) => !RAIL_TYPES.has(b.moduleType)) : sections;
 
   return (
-    <div className={s.page} data-theme={theme} data-layout={resume.layout} style={typographyCssVars(resume.typography)}>
+    <div className={s.page} data-showcase="web" data-theme={theme} data-layout={resume.layout} style={typographyCssVars(resume.typography)}>
       <ProgressBar />
       <Toolbar theme={theme} onTheme={setTheme} />
       {!twoColumn && <Toc items={sections.map((b) => ({ id: b.moduleId, label: b.title }))} />}

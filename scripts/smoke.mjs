@@ -342,6 +342,14 @@ async function browser(resume) {
       }
       return false;
     };
+    const waitForTheme = async (theme) => {
+      const t0 = Date.now();
+      while (Date.now() - t0 < 10000) {
+        if ((await call(`/api/resumes/${resume.id}`)).json?.resume?.theme === theme) return true;
+        await sleep(200);
+      }
+      return false;
+    };
     await type('冒烟测试');
     check('编辑内容已自动保存落库', await waitForDb('冒烟测试'), true);
     const showcaseAfterSave = await call(`/r/${resume.slug}`);
@@ -350,10 +358,16 @@ async function browser(resume) {
     check('「更多」菜单：保存后即可下载 PDF', (await openMore()) && (await ev(`!!document.querySelector('header a[aria-label="下载 PDF"]')`)), true);
     await closeMore();
     check('展示页引用了上传的图片地址', showcaseAfterSave.text.includes('/api/uploads/'), true);
-    check('默认校招蓝展示页：固定纸面分页（不再走主题 Hero），与预览 / PDF 同版式', [showcaseAfterSave.text.includes('data-campus-showcase'), showcaseAfterSave.text.includes('data-layout="classic"'), showcaseAfterSave.text.includes('--font-scale:1')], [true, true, true]);
+    check('默认校招蓝展示页：主题化网页 Hero（不再走 A4 纸面分页）', [showcaseAfterSave.text.includes('data-showcase="web"'), showcaseAfterSave.text.includes('data-layout="classic"'), showcaseAfterSave.text.includes('data-theme="editorial"'), showcaseAfterSave.text.includes('--font-scale:1'), !showcaseAfterSave.text.includes('data-campus-showcase')], [true, true, true, true, true]);
 
     // 版式：从顶栏「外观」下拉框切换，改动即时生效、不经过发布；纸面预览 / 展示页 / PDF 共用同一套
     check('重新打开外观下拉框', await openAppearance(), true);
+    check('校招蓝版式下外观也提供展示页主题（四套）：网页展示与纸面版式解耦', await ev(`(() => { const p = document.querySelector('[data-appearance-panel] [data-theme-picker]'); return !!p && p.querySelectorAll('button[data-theme]').length === 4; })()`), true);
+    await ev(`document.querySelector('[data-appearance-panel] [data-theme-picker] button[data-theme="midnight"]').click(); 1`);
+    check('校招蓝展示页主题可切换为午夜并落库', await waitForTheme('midnight'), true);
+    check('展示页读取新主题：classic 也走 midnight 主题化网页', (await call(`/r/${resume.slug}`)).text.includes('data-theme="midnight"'), true);
+    await ev(`document.querySelector('[data-appearance-panel] [data-theme-picker] button[data-theme="editorial"]').click(); 1`);
+    check('主题切回编辑部（后续沿用默认主题）', await waitForTheme('editorial'), true);
     await ev(`document.querySelector('button[aria-label="双栏经典"]').click(); 1`);
     check('切到双栏后纸面预览按新结构重排', await waitFor(`document.querySelector('[data-sheet]')?.dataset.layout === 'twoColumn' && document.querySelector('[data-sheet]')?.textContent.includes('联系方式')`), true);
     check('版式改动自动落库（不需要发布）', await waitForLayout('twoColumn'), true);
@@ -406,7 +420,7 @@ async function browser(resume) {
     check('未登录不能下载 PDF（307 跳 START 入口）', [anonPdf.status, anonPdf.head.startsWith('%PDF')], [307, false]);
     const pdf = await fetchBinary(`/r/${resume.slug}/resume.pdf`);
     check('登录后下载 PDF：200、application/pdf、%PDF 头、体积合理', [pdf.status, pdf.type, pdf.head, pdf.bytes > 50_000], [200, 'application/pdf', '%PDF-', true]);
-    check('校招蓝展示页顶栏的「下载 PDF」指向真 PDF', showcaseAfterSave.text.includes(`/r/${resume.slug}/resume.pdf`), true);
+    check('展示页 Hero 的「简历 PDF」按钮指向真 PDF', showcaseAfterSave.text.includes(`/r/${resume.slug}/resume.pdf`), true);
 
     await type('冒烟测试改');
     check('再次保存后展示页立即读到新内容', [await waitForDb('冒烟测试改'), (await call(`/r/${resume.slug}`)).text.includes('冒烟测试改')], [true, true]);
