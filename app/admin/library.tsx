@@ -81,40 +81,42 @@ export function ResumeLibrary({ items }: { items: LibraryCard[] }) {
 
       <section className={s.library} aria-label="我的简历">
         <div className={s.listHead}>
-          <h2 className={s.listTitle}>
-            <b>我的简历</b>
-            <span className={s.listTitleEn}>MY RESUMES</span>
-          </h2>
-          <span className={s.listCount}>
-            <span className={s.countFiles}>{String(live.length).padStart(2, '0')} 份简历</span>
-          </span>
-        </div>
-
-        <div className={s.toolbar} data-admin-toolbar>
-          <div className={s.searchBox}>
-            <Icon name="search" size={17} className={s.searchIcon} />
-            <input
-              type="search"
-              className={s.searchInput}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="搜索简历标题或 slug…"
-              aria-label="搜索简历"
-            />
-            {query && (
-              <button type="button" className={s.searchClear} onClick={() => setQuery('')} aria-label="清除搜索">
-                <Icon name="x" size={13} />
-              </button>
-            )}
+          <div className={s.listHeading}>
+            <h2 className={s.listTitle}>
+              <b>我的简历</b>
+              <span className={s.listTitleEn}>MY RESUMES</span>
+            </h2>
+            <span className={s.listCount}>
+              <span className={s.countFiles}>{String(live.length).padStart(2, '0')} 份简历</span>
+            </span>
           </div>
-          <label className={s.sortBox}>
-            <span className={s.sortLabel}>排序</span>
-            <select className={s.sortSelect} value={sort} onChange={(e) => setSort(e.target.value as LibrarySort)} aria-label="排序方式">
-              {SORTS.map((o) => (
-                <option key={o.key} value={o.key}>{o.label}</option>
-              ))}
-            </select>
-          </label>
+
+          <div className={s.toolbar} data-admin-toolbar>
+            <div className={s.searchBox}>
+              <Icon name="search" size={17} className={s.searchIcon} />
+              <input
+                type="search"
+                className={s.searchInput}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="搜索简历标题或 slug…"
+                aria-label="搜索简历"
+              />
+              {query && (
+                <button type="button" className={s.searchClear} onClick={() => setQuery('')} aria-label="清除搜索">
+                  <Icon name="x" size={13} />
+                </button>
+              )}
+            </div>
+            <label className={s.sortBox}>
+              <span className={s.sortLabel}>排序</span>
+              <select className={s.sortSelect} value={sort} onChange={(e) => setSort(e.target.value as LibrarySort)} aria-label="排序方式">
+                {SORTS.map((o) => (
+                  <option key={o.key} value={o.key}>{o.label}</option>
+                ))}
+              </select>
+            </label>
+          </div>
         </div>
 
         {visible.length === 0 ? (

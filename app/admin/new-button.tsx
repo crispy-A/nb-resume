@@ -32,9 +32,15 @@ export function NewResumeButton({ template = 'sample', className = s.primary, la
   };
 
   return (
-    <button type="button" className={className} onClick={create} disabled={loading}>
+    <button
+      type="button"
+      className={className}
+      onClick={create}
+      disabled={loading}
+      aria-label={loading ? '创建中…' : label ?? '新建简历'}
+    >
       <Icon name="plus" size={16} />
-      {loading ? '创建中…' : label ?? '新建简历'}
+      <span className={s.newResumeLabel}>{loading ? '创建中…' : label ?? '新建简历'}</span>
     </button>
   );
 }

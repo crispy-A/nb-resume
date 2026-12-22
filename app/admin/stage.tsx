@@ -17,7 +17,7 @@ export function AdminStage({ children }: { children: ReactNode }) {
   return (
     <div ref={ref} className={`${g.theme} ${s.stage}`}>
       <GlassBackdrop />
-      <main className={s.foreground}>{children}</main>
+      <div className={s.foreground}>{children}</div>
     </div>
   );
 }

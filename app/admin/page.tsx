@@ -1,12 +1,9 @@
-import Link from 'next/link';
 import { Suspense } from 'react';
 import { requireAdminPage } from '@/lib/auth/guard';
 import { listResumes } from '@/lib/resume/repo';
 import type { LibraryCard } from '@/lib/resume/library';
-import { LogoutButton } from '@/components/auth/logout-button';
 import { GlassBrand } from '@/components/glass/brand';
 import { Icon } from '@/components/ui/icon';
-import g from '@/components/glass/glass.module.css';
 import { NewResumeButton } from './new-button';
 import { Onboarding } from './onboarding';
 import { ResumeLibrary } from './library';
@@ -28,41 +25,36 @@ export const metadata = { title: '后台' };
 export default function AdminPage() {
   return (
     <AdminStage>
-      <header className={g.nav}>
-        <GlassBrand tag="WORKSPACE" />
-        <Link className={s.homeLink} href="/">
-          <Icon name="home" size={15} />
-          查看站点首页
-        </Link>
-      </header>
+      <div className={s.shell}>
+        {/* 侧边导航：品牌 / 新建 / 返回首页；窄屏由 CSS 折回顶部横栏 */}
+        <aside className={s.sidebar} aria-label="后台导航">
+          <div className={s.sideBrand}>
+            <GlassBrand />
+          </div>
+          <div className={s.sideRule} aria-hidden="true" />
+          <div className={s.sideActions}>
+            <Suspense fallback={null}>
+              <NewResumeButton />
+            </Suspense>
+          </div>
+          <div className={s.sideFoot}>
+            {/* 用普通链接整页返回：首页带内联 scrollRestoration 脚本，客户端软导航会触发 React 的 script 警告 */}
+            {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+            <a className={s.backHome} href="/" aria-label="返回首页" title="返回首页">
+              <Icon name="home" size={16} />
+              <span className={s.backHomeLabel}>返回首页</span>
+            </a>
+          </div>
+        </aside>
 
-      <section className={s.hero}>
-        <div className={s.heroCopy}>
-          <p className={g.eyebrow}>
-            <span className={g.eyebrowDot} aria-hidden="true" />
-            RESUME STUDIO · 简历工作台
-          </p>
-          <h1 className={s.title}>简历管理</h1>
-          <p className={s.subtitle}>整理、打磨每一份简历，让好内容被清晰看见。</p>
-        </div>
-        <Suspense fallback={null}>
-          <DashboardActions />
-        </Suspense>
-      </section>
-
-      <Suspense fallback={<div className={s.empty}>正在加载简历…</div>}>
-        <ResumeList />
-      </Suspense>
+        <main className={s.content}>
+          <h1 className={s.srOnly}>简历管理</h1>
+          <Suspense fallback={<div className={s.empty}>正在加载简历…</div>}>
+            <ResumeList />
+          </Suspense>
+        </main>
+      </div>
     </AdminStage>
-  );
-}
-
-function DashboardActions() {
-  return (
-    <div className={s.actions}>
-      <NewResumeButton />
-      <LogoutButton className={s.iconAction} />
-    </div>
   );
 }
 
