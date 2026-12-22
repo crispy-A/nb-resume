@@ -76,6 +76,8 @@ async function renderPdf(slug: string): Promise<string> {
   const browser = await puppeteer.launch({
     executablePath,
     headless: true,
+    // 默认启动超时 30s 在 2 核小内存主机上不够：冷启动 Chrome 实测近 20s，放宽到 60s
+    timeout: 60_000,
     // 容器里以非 root 用户运行、没有 user namespace，Chromium 的沙箱起不来；
     // --disable-dev-shm-usage：容器的 /dev/shm 默认只有 64MB，大页面会崩
     args: ['--no-sandbox', '--disable-dev-shm-usage'],
