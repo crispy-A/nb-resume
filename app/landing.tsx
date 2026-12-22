@@ -65,7 +65,7 @@ const editorPoints: { icon: IconName; title: string; desc: string }[] = [
   { icon: 'lines', title: '模块自由编排', desc: '拖拽排序 · 随时显隐 · 重命名' },
   { icon: 'file', title: 'A4 分页预览', desc: '自动续页，与 PDF 同源' },
   { icon: 'edit', title: '通用富文本', desc: '加粗 · 列表 · 对齐 · 链接' },
-  { icon: 'check', title: '简历体检', desc: '要点质量、必填项、链接逐项检查' },
+  { icon: 'palette', title: '外观主题', desc: '四套纸面版式 · 四套展示页主题' },
 ];
 
 const shipPoints: { icon: IconName; title: string; desc: string }[] = [
@@ -367,7 +367,7 @@ export function LandingPage() {
               <div className={s.shotWrap}>
                 <Image
                   src={editorShot}
-                  alt="ResuMate 编辑器：左侧模块导航与体检入口、中间编辑表单、右侧 A4 分页预览"
+                  alt="ResuMate 编辑器：左侧模块导航、中间编辑表单、右侧 A4 分页预览"
                   className={s.shot}
                   sizes="(max-width: 900px) 94vw, 640px"
                   placeholder="blur"

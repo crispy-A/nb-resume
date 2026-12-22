@@ -304,16 +304,21 @@ async function browser(resume) {
     check('「更多」菜单：有退出登录（管理会话始终需要）', await ev(`!!document.querySelector('header button[aria-label="退出登录"]')`), true);
     check('「更多」菜单：再点一次收起', await closeMore(), true);
 
-    // 简历体检：左侧栏「体检」标签 → 状态行 + 可执行问题 → 定位回编辑区
-    await ev(`document.querySelector('#nav-tab-check').click(); 1`);
-    check('体检面板：左侧栏切到体检，状态行与问题列表齐全', await waitFor(`(() => { const p = document.querySelector('[data-checkup]'); return !!p && p.querySelectorAll('[data-section]').length >= 7 && p.querySelector('[data-section="bullets"]')?.textContent.includes('条缺少数字') && p.querySelectorAll('[data-issue]').length >= 1; })()`), true);
-    check('体检面板：示例模板报 3 项建议完善（要点开头偏弱），不再有公开可见性检查', await ev(`(() => { const p = document.querySelector('[data-checkup]'); return p.querySelector('[data-checkup-summary]')?.dataset.checkupSummary === 'warn' && !p.querySelector('[data-section="publish"]') && document.querySelector('#nav-tab-check [data-check-count]')?.textContent === '3'; })()`), true);
-    check('体检面板：每条问题都有可操作的定位按钮', await ev(`(() => { const items = [...document.querySelectorAll('[data-checkup] [data-issue]')]; return items.length >= 3 && items.every((li) => !!li.querySelector('[data-locate]')); })()`), true);
-    await ev(`document.querySelector('[data-checkup] [data-issue] [data-locate]').click(); 1`);
-    check('体检定位：滚动并聚焦到对应条目的富文本编辑框', await waitFor(`document.activeElement?.matches?.('[data-rich-text-input]') && !!document.activeElement.closest('[data-item-id]')`, 8000), true);
-    await ev(`document.querySelector('#nav-tab-modules').click(); 1`);
-    check('体检切回模块标签：模块导航恢复', await waitFor(`!!document.querySelector('#nav-tab-modules[aria-selected="true"]') && !!document.querySelector('aside [data-module]')`), true);
+    // 体检功能已整体删除：无体检标签 / 面板 / 顶栏未完善入口；左栏直接是模块导航
+    check('体检已全部移除：无体检标签 / 面板 / 未完善入口，左栏只剩模块导航', await ev(`(() => { const t = document.body.innerText; return !document.querySelector('[data-checkup]') && !document.querySelector('#nav-tab-check') && !document.querySelector('#nav-tab-modules') && !document.querySelector('[class*="incompleteBadge"]') && !document.querySelector('[role="tablist"]') && !t.includes('体检'); })()`), true);
     check('左栏模块状态：✓ 完整 / 条数 / 技能分组统计 / 已隐藏', await ev(`(() => { const items = [...document.querySelectorAll('aside [data-module]')]; const find = (t) => items.find((el) => el.textContent.includes(t)); const basics = find('个人信息'); const exp = find('实习经历'); const skills = find('专业技能'); const hidden = find('开源贡献'); return !!basics && basics.dataset.navStatus === 'ok' && basics.textContent.includes('✓ 完整') && exp?.dataset.navStatus === 'muted' && exp.textContent.includes('2 条') && skills?.textContent.includes('3 组 · 11 项') && hidden?.dataset.navStatus === 'muted' && hidden.textContent.includes('已隐藏'); })()`), true);
+
+    // 左栏收起 / 展开（桌面）：顶栏按钮切换，主编辑区变宽，偏好写入 localStorage
+    const desktopNavBtn = `document.querySelector('header button[aria-controls="editor-nav"]')`;
+    check('桌面端顶栏有左栏收起按钮（aria-expanded=true）', await ev(`(() => { const b = ${desktopNavBtn}; return !!b && b.getAttribute('aria-expanded') === 'true' && b.getAttribute('aria-label') === '收起模块导航'; })()`), true);
+    const mainWidthBefore = await ev(`Math.round(document.querySelector('main')?.getBoundingClientRect().width ?? 0)`);
+    await ev(`${desktopNavBtn}.click(); 1`);
+    check('点收起：左栏隐藏（aria-expanded=false，.display:none）', await waitFor(`(() => { const b = ${desktopNavBtn}; const a = document.querySelector('#editor-nav'); return b?.getAttribute('aria-expanded') === 'false' && b.getAttribute('aria-label') === '展开模块导航' && !!a && getComputedStyle(a).display === 'none' && a.getBoundingClientRect().width === 0; })()`), true);
+    const mainWidthAfter = await ev(`Math.round(document.querySelector('main')?.getBoundingClientRect().width ?? 0)`);
+    check('左栏收起后中间编辑区变宽（>100px）', mainWidthAfter > mainWidthBefore + 100, true);
+    check('收起偏好写入 localStorage', await ev(`localStorage.getItem('resumate.editor.nav-collapsed')`), '1');
+    await ev(`${desktopNavBtn}.click(); 1`);
+    check('再点展开：左栏恢复、偏好写回', await waitFor(`(() => { const b = ${desktopNavBtn}; const a = document.querySelector('#editor-nav'); return b?.getAttribute('aria-expanded') === 'true' && b.getAttribute('aria-label') === '收起模块导航' && !!a && getComputedStyle(a).display !== 'none' && a.getBoundingClientRect().width > 150 && localStorage.getItem('resumate.editor.nav-collapsed') === '0'; })()`), true);
 
     // 保存即生效：没有草稿 / 发布两态；展示页只对管理会话可见
     const type = (value) => ev(`(async () => { const el = ${nameInput}; for (const n of ${JSON.stringify([...value].map((_, i, a) => a.slice(0, i + 1).join('')))}) { window.__set(el, n); await new Promise(r => setTimeout(r, 100)); } return el.value; })()`);

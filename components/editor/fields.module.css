@@ -57,23 +57,6 @@
 .skillRow { display: grid; gap: 8px; align-items: center; grid-template-columns: 140px minmax(0, 1fr) auto; }
 .skillRowLevels { grid-template-columns: 140px minmax(0, 1fr) 110px auto; }
 
-/* ---- 要点行 ---- */
-.bulletItem { display: flex; flex-direction: column; gap: 4px; }
-.bulletRow {
-  display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 6px; align-items: start;
-  border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg-elev);
-  transition: border-color var(--dur-fast) var(--ease-out);
-}
-.bulletRow:focus-within { border-color: var(--accent); }
-.bulletIndex { font-family: var(--font-mono); font-size: 11px; color: var(--fg-3); padding-top: 10px; text-align: center; }
-.bulletInput {
-  border: 0; background: transparent; font: inherit; color: var(--fg); padding: 9px 0; resize: none; outline: none;
-  width: 100%; line-height: 1.55; min-height: 38px; overflow: hidden;
-}
-.bulletActions { display: flex; align-items: center; gap: 4px; padding-right: 6px; align-self: center; }
-.bulletIssues { display: flex; flex-wrap: wrap; gap: 6px; padding-left: 32px; }
-.bulletHint { font-weight: 400; color: var(--fg-3); margin-left: 8px; }
-
 /* ---- 链接行 ---- */
 .linkRow { display: grid; grid-template-columns: 100px minmax(0, 1fr) auto; gap: 6px; align-items: center; }
 .linkRowCompact { grid-template-columns: 90px minmax(0, 1fr) auto; }

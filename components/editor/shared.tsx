@@ -1,120 +1,10 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import s from '@/components/ui/ui.module.css';
 import f from './fields.module.css';
 import { Icon } from '@/components/ui/icon';
-import { BULLET_MAX } from '@/lib/resume/schema';
-import { analyzeBullet } from '@/lib/resume/bullet-quality';
 import { RichTextEditor } from './rich-text-editor';
-
-/* ---------- BulletsEditor：要点编辑 + 实时检测 ---------- */
-export function BulletsEditor({
-  value, onChange, max = 12, placeholder, focusIndex = null,
-}: {
-  value: string[];
-  onChange: (v: string[]) => void;
-  max?: number;
-  placeholder?: string;
-  /** 从体检面板「定位到这条要点」进来时：挂载后滚动并聚焦这一条 */
-  focusIndex?: number | null;
-}) {
-  const rootRef = useRef<HTMLDivElement>(null);
-  const update = (i: number, text: string) => onChange(value.map((b, j) => (j === i ? text : b)));
-  const remove = (i: number) => onChange(value.filter((_, j) => j !== i));
-  const add = () => {
-    if (value.length >= max) return;
-    onChange([...value, '']);
-  };
-
-  useEffect(() => {
-    if (focusIndex == null) return;
-    const raf = requestAnimationFrame(() => {
-      const ta = rootRef.current?.querySelector<HTMLTextAreaElement>(`textarea[data-bullet-index="${focusIndex}"]`);
-      if (!ta) return;
-      ta.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      ta.focus({ preventScroll: true });
-      const end = ta.value.length;
-      try {
-        ta.setSelectionRange(end, end);
-      } catch {
-        /* 类型不支持选区时忽略 */
-      }
-    });
-    return () => cancelAnimationFrame(raf);
-  }, [focusIndex]);
-
-  return (
-    <div className={f.stack8} ref={rootRef}>
-      {value.map((text, i) => (
-        <BulletRow key={i} index={i} text={text} onChange={(t) => update(i, t)} onRemove={() => remove(i)} onEnter={add} canRemove={value.length > 1} placeholder={placeholder} />
-      ))}
-      {value.length < max && (
-        <button type="button" className={`${s.btn} ${f.addBtn}`} onClick={add}>
-          <Icon name="plus" size={14} />
-          添加要点
-        </button>
-      )}
-    </div>
-  );
-}
-
-function BulletRow({ index, text, onChange, onRemove, onEnter, canRemove, placeholder }: { index: number; text: string; onChange: (t: string) => void; onRemove: () => void; onEnter: () => void; canRemove: boolean; placeholder?: string }) {
-  const ref = useRef<HTMLTextAreaElement>(null);
-  const result = analyzeBullet(text);
-
-  useEffect(() => {
-    const ta = ref.current;
-    if (!ta) return;
-    ta.style.height = 'auto';
-    ta.style.height = `${ta.scrollHeight}px`;
-  }, [text]);
-
-  return (
-    <div className={f.bulletItem}>
-      <div className={f.bulletRow}>
-        <span className={f.bulletIndex}>{String(index + 1).padStart(2, '0')}</span>
-        {/* bullet-input 是 e2e 脚本用的全局钩子，别删 */}
-        <textarea
-          ref={ref}
-          data-bullet-index={index}
-          className={`bullet-input ${f.bulletInput}`}
-          rows={1}
-          value={text}
-          maxLength={BULLET_MAX}
-          placeholder={placeholder ?? '以动词开头，带一个数字，例如：主导 xx 重构，包体积减少 38%'}
-          onChange={(e) => onChange(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              onEnter();
-            }
-            if (e.key === 'Backspace' && text === '' && canRemove) {
-              e.preventDefault();
-              onRemove();
-            }
-          }}
-        />
-        <div className={f.bulletActions}>
-          <span className={`${s.badge} ${result.level === 'ok' ? s.badgeOk : result.level === 'warn' ? s.badgeWarn : s.badgeDanger}`}>{result.label}</span>
-          <button type="button" className={`${s.iconBtn} ${s.iconBtnDanger}`} onClick={onRemove} aria-label="删除要点" disabled={!canRemove} style={{ opacity: canRemove ? undefined : 0 }}>
-            <Icon name="x" size={14} />
-          </button>
-        </div>
-      </div>
-      {result.issues.length > 0 && (
-        <div className={f.bulletIssues}>
-          {result.issues.map((issue, k) => (
-            <span key={k} className={`${s.badge} ${issue.level === 'danger' ? s.badgeDanger : s.badgeWarn}`} style={{ fontWeight: 400 }}>
-              <Icon name="alert" size={11} />
-              {issue.text}
-            </span>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
 
 /* ---------- LinksEditor：label + url 列表 ---------- */
 export interface LinkValue {
@@ -159,8 +49,8 @@ export interface SubProjectValue {
   links?: LinkValue[];
 }
 
-export function SubProjectsEditor({ value, onChange, newId, noun = '子模块', openId: openIdProp = null }: { value: SubProjectValue[]; onChange: (v: SubProjectValue[]) => void; newId: (p: string) => string; noun?: string; openId?: string | null }) {
-  const [openId, setOpenId] = useState<string | null>(openIdProp ?? value[0]?.id ?? null);
+export function SubProjectsEditor({ value, onChange, newId, noun = '子模块' }: { value: SubProjectValue[]; onChange: (v: SubProjectValue[]) => void; newId: (p: string) => string; noun?: string }) {
+  const [openId, setOpenId] = useState<string | null>(value[0]?.id ?? null);
   const update = (id: string, patch: Partial<SubProjectValue>) => onChange(value.map((sp) => (sp.id === id ? { ...sp, ...patch } : sp)));
   const remove = (id: string) => onChange(value.filter((sp) => sp.id !== id));
   const move = (id: string, dir: -1 | 1) => {

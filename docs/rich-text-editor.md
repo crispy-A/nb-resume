@@ -30,7 +30,7 @@ updated: 2026-12-22
   - 只有扁平要点（或没有子项目）的旧数据 → `submoduleMode: false`，扁平要点转成主编辑框的 `<ul><li>`；
   - 旧 `summary` / `tags` / `links` 等也会转成主 `detail` 的段落 / 列表 / 链接；
   - 迁移是幂等的：已有 `detail` 的内容不重新生成。
-- 默认模板 sample 显式设置 `submoduleMode: false`，同时把原示例内容写进新的 `detail`，并保留旧字段供既有测试与体检兼容。
+- 默认模板 sample 显式设置 `submoduleMode: false`，同时把原示例内容写进新的 `detail`，并保留旧字段供既有测试与旧数据兼容。
 - 必填规则不变：experience 仍要求 `org`（公司名称），projects 仍要求 `name`（经历名称）。
 
 ### 富文本存储格式
@@ -82,14 +82,9 @@ placeholder, ariaLabel
 - 旧的公司链接、技术栈 / 标签、一句话介绍、封面 URL、链接、展示页精选等字段不再出现在这两个表单；数据保留在 schema 以兼容旧内容与展示页精选排序；
 - 子模块模式默认关闭；开启时若原本没有子模块，会自动加一个空子模块；关闭只隐藏、不删除数据；
 - 开启后每个子模块仅三个字段：**名称 / 角色 / 通用编辑框**（`SubProjectsEditor`）；支持添加、删除、上移 / 下移、折叠；其它旧字段不再提供 UI；
-- 体检定位到旧「要点」目标时：切到对应模块、展开条目；有可见子模块则聚焦对应子模块的富文本编辑框，否则聚焦主编辑框。
 
-## 4. 体检兼容
+## 4. 验证
 
-`checkup.ts` 在条目仍有非空旧 `bullets` 时沿用自己的逻辑（默认模板与旧数据迁移就绪）；当某条目没有旧要点时，改为读取富文本里的 `<li>`（主编辑框，以及启用子模块模式时的各子模块 `detail`），生成同样的要点质量提示与定位目标（主编辑框的 `subId` 为空字符串）。
-
-## 5. 验证
-
-- 单测：`tests/rich-text.test.ts` 覆盖白名单清洗、空值 / 链接归一化、默认新字段、旧数据迁移、富文本列表进入体检；`tests/editor.test.ts` 重写为无全局历史后的 reducer 行为。
+- 单测：`tests/rich-text.test.ts` 覆盖白名单清洗、空值 / 链接归一化、默认新字段、旧数据迁移；`tests/editor.test.ts` 重写为无全局历史后的 reducer 行为。
 - 浏览器走查脚本（gitignored）：`prototypes/_shots/editor-type-audit/inspect-richtext.mjs`、`richtext-interactions.mjs`，分别检查简化表单 / 月份日历 / 工具栏，和真实选区加粗 / 斜体 / 对齐 / 列表 / 缩进 / 链接 / 撤销重做 / 落库。
 - `scripts/smoke.mjs` 新增表单简化、默认非子模块模式、月份日历、工具栏、选区加粗与编辑框内撤销重做、子模块三字段等断言；删除全局撤销重做 / 移动端撤销按钮 / 旧要点输入框相关断言。

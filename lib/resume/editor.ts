@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { ZodError } from 'zod';
 import type { LayoutId, Module, ModuleType, Resume, ResumeContent, ResumeTypography, ThemeId } from './schema';
-import { createModule, createId, DEFAULT_TYPOGRAPHY, MODULE_META, ResumeContentSchema, countIncomplete } from './schema';
+import { createModule, createId, DEFAULT_TYPOGRAPHY, MODULE_META, ResumeContentSchema } from './schema';
 
 /* ---------- actions ---------- */
 
@@ -289,8 +289,6 @@ export function useEditor(initialResume: Resume) {
       modules: state.content.modules.length,
       items,
       visible: state.content.modules.filter((m) => m.visible).length,
-      /** 必填未填的条目数（这些条目不会出现在预览 / 展示页） */
-      incomplete: countIncomplete(state.content),
     };
   }, [state.content]);
 

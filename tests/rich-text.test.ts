@@ -9,7 +9,6 @@ import {
 import { ResumeContentSchema } from '../lib/resume/schema';
 import { buildDefaultContent } from '../lib/resume/default-content';
 import { toBlocks } from '../lib/resume/render';
-import { buildCheckup } from '../lib/resume/checkup';
 
 test('富文本白名单：保留加粗 / 斜体 / 对齐 / 列表 / 缩进 / 安全链接，去掉脚本与事件', () => {
   const dirty = '<p style="text-align: justify; color:red" onclick="evil()"><strong>粗体</strong><em>斜体</em><script>alert(1)</script><a href="javascript:alert(2)" onmouseover="x">坏链接</a><a href="example.com/team">好链接</a></p><ul><li><b>一</b></li></ul><blockquote style="margin-left:40px">缩进</blockquote><img src=x onerror="evil">';
@@ -86,29 +85,4 @@ test('旧数据的扁平要点不需要子模块模式：转成主编辑框的�
   const block = toBlocks(parsed).find((b) => b.kind === 'entries');
   assert.ok(block && block.kind === 'entries');
   assert.equal(block.entries[0].detail, item.detail);
-});
-
-test('新富文本条目的列表项会进入要点质量检查（主编辑框与子模块）', () => {
-  const parsed = ResumeContentSchema.parse({
-    modules: [{
-      id: 'm1', type: 'projects', title: '项目经历', visible: true,
-      items: [{
-        id: 'p1', name: '作品集', role: '', department: '', location: '',
-        period: { start: '2025-01', end: null },
-        detail: '<ul><li>负责某功能</li></ul>',
-        submoduleMode: true,
-        subprojects: [{ id: 's1', name: '子模块', role: '', detail: '<ul><li>主导重构，首屏提升 30%</li></ul>', summary: '', tags: [], bullets: [], links: [] }],
-        summary: '', tags: [], links: [], coverUrl: '', featured: true,
-      }],
-    }],
-  });
-  const report = buildCheckup(parsed);
-  assert.equal(report.bulletStats.total, 2);
-  const issues = report.issues.filter((i) => i.section === 'bullets');
-  assert.equal(issues.length, 1);
-  assert.equal(issues[0].target.kind, 'bullet');
-  if (issues[0].target.kind === 'bullet') {
-    assert.equal(issues[0].target.subId, '');
-    assert.equal(issues[0].target.bulletIndex, 0);
-  }
 });

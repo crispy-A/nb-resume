@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { analyzeBullet, countIncomplete, formatPeriod, isComplete, normalizeUrl, ResumeContentSchema } from '../lib/resume/schema';
+import { formatPeriod, isComplete, normalizeUrl, ResumeContentSchema } from '../lib/resume/schema';
 import { buildDefaultContent } from '../lib/resume/default-content';
 
 test('normalizeUrl：补协议头、放行安全协议、丢弃其余', () => {
@@ -28,22 +28,12 @@ test('formatPeriod：月精度 / 天精度 / 混合精度 / 至今', () => {
   assert.equal(f('', null), '');
 });
 
-test('必填规则：custom 以标题为必填，未填的条目计入未完善', () => {
+test('必填规则：custom 以标题为必填，空白标题不算完整', () => {
   assert.equal(isComplete('custom', { title: '开源贡献' }), true);
   assert.equal(isComplete('custom', { title: '   ' }), false);
   assert.equal(isComplete('experience', { org: '某公司', role: '' }), true, '职位不是必填');
-  const content = buildDefaultContent();
-  const custom = content.modules.find((m) => m.type === 'custom')!;
-  custom.items.push({ id: 'c2', title: '', subtitle: '', body: '' });
-  assert.equal(countIncomplete(content), 1);
 });
 
 test('默认模板通过 schema', () => {
   assert.equal(ResumeContentSchema.safeParse(buildDefaultContent()).success, true);
-});
-
-test('analyzeBullet：弱开头 / 缺数字 / 量化且动词开头', () => {
-  assert.equal(analyzeBullet('参与设计系统建设').level, 'danger');
-  assert.equal(analyzeBullet('主导审批流重构，包体积减少 38%').level, 'ok');
-  assert.equal(analyzeBullet('主导审批流重构').level, 'warn');
 });

@@ -1,13 +1,12 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import e from './editor.module.css';
 import s from '@/components/ui/ui.module.css';
 import { Icon, type IconName } from '@/components/ui/icon';
 import { PaginatedSheet } from '@/components/resume/paginated-sheet';
 import { ModuleEditor, ADDABLE_TYPES } from './module-editors';
-import { CheckupPanel } from './checkup-panel';
 import { useEditor, type Editor } from '@/lib/resume/editor';
 import {
   MODULE_META,
@@ -23,7 +22,6 @@ import {
   type ThemeId,
 } from '@/lib/resume/schema';
 import { clampFontScale, clampLineHeight, isDefaultTypography, stepFontScale, stepLineHeight } from '@/lib/resume/typography';
-import { buildCheckup, type CheckIssue, type CheckTarget, type LocateRequest } from '@/lib/resume/checkup';
 import { moduleNavStatus } from '@/lib/resume/module-status';
 import { THEMES } from '@/lib/resume/render';
 import { toast } from '@/components/ui/form';
@@ -33,6 +31,42 @@ const MODULE_ICON: Record<ModuleType, IconName> = {
   basics: 'user', about: 'quote', education: 'cap', experience: 'briefcase', projects: 'code',
   skills: 'zap', credentials: 'award', languages: 'globe', portfolio: 'image', custom: 'lines',
 };
+/** 桌面端左栏折叠偏好的 localStorage key（仅浏览器本地，不进数据库） */
+const NAV_COLLAPSED_KEY = 'resumate.editor.nav-collapsed';
+const NAV_COLLAPSED_EVENT = 'resumate:nav-collapsed';
+/** localStorage 不可用时的内存兜底（仅本页会话） */
+let navCollapsedMemory = false;
+
+function readNavCollapsed(): boolean {
+  try {
+    return window.localStorage.getItem(NAV_COLLAPSED_KEY) === '1';
+  } catch {
+    return navCollapsedMemory;
+  }
+}
+
+function writeNavCollapsed(next: boolean): void {
+  navCollapsedMemory = next;
+  try {
+    window.localStorage.setItem(NAV_COLLAPSED_KEY, next ? '1' : '0');
+  } catch {
+    /* localStorage 不可用时退回内存兜底 */
+  }
+  window.dispatchEvent(new Event(NAV_COLLAPSED_EVENT));
+}
+
+function subscribeNavCollapsed(onChange: () => void): () => void {
+  window.addEventListener('storage', onChange);
+  window.addEventListener(NAV_COLLAPSED_EVENT, onChange);
+  return () => {
+    window.removeEventListener('storage', onChange);
+    window.removeEventListener(NAV_COLLAPSED_EVENT, onChange);
+  };
+}
+
+function getServerNavCollapsed(): boolean {
+  return false;
+}
 
 interface EditorPageProps {
   initialResume: Resume;
@@ -45,11 +79,8 @@ export function EditorPage({ initialResume }: EditorPageProps) {
   const [showAddMenu, setShowAddMenu] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [pageCount, setPageCount] = useState(1);
-  /** 侧栏视图：模块导航 / 简历体检 */
-  const [navMode, setNavMode] = useState<'modules' | 'check'>('modules');
-  /** 体检面板的「定位」请求：nonce 变化时目标模块的列表编辑器重新挂载并展开到目标条目 / 要点 */
-  const [locate, setLocate] = useState<LocateRequest | null>(null);
-  const locateSeq = useRef(0);
+  /** 桌面端左栏是否收起（移动端仍用 ☰ 抽屉；偏好存 localStorage，由 useSyncExternalStore 同步） */
+  const navCollapsed = useSyncExternalStore(subscribeNavCollapsed, readNavCollapsed, getServerNavCollapsed);
   /** 窄屏下左栏 / 右栏变成浮层，由顶栏按钮唤出 */
   const [panel, setPanel] = useState<'nav' | 'preview' | null>(null);
   /** 顶栏「更多」菜单是否展开 */
@@ -143,6 +174,14 @@ export function EditorPage({ initialResume }: EditorPageProps) {
     return () => mq.removeEventListener('change', sync);
   }, []);
 
+  const toggleNav = () => {
+    if (window.matchMedia('(max-width: 760px)').matches) {
+      setPanel((p) => (p === 'nav' ? null : 'nav'));
+      return;
+    }
+    writeNavCollapsed(!readNavCollapsed());
+  };
+
   const addModule = (type: ModuleType) => {
     const id = editor.addModule(type);
     setShowAddMenu(false);
@@ -164,8 +203,6 @@ export function EditorPage({ initialResume }: EditorPageProps) {
 
   const viewUrl = `/r/${state.slug}`;
   const viewHref = viewUrl;
-  /** 简历体检报告：每次内容变化都重新算（纯函数，数据量小） */
-  const checkup = buildCheckup(state.content);
 
   const handleDelete = async () => {
     if (!confirm(`删除「${state.title}」？删除后无法恢复。`)) return;
@@ -182,46 +219,6 @@ export function EditorPage({ initialResume }: EditorPageProps) {
       toast(`删除失败：${err instanceof Error ? err.message : '网络错误'}`);
     }
   };
-
-  /** 打开左侧栏的体检标签（窄屏下侧栏是浮层，顺手唤出） */
-  const openCheck = () => {
-    setNavMode('check');
-    if (window.matchMedia('(max-width: 760px)').matches) setPanel('nav');
-  };
-
-  /** 执行体检问题的「定位」：按目标类型滚动 / 展开 / 聚焦 */
-  const locateTarget = (t: CheckTarget) => {
-    if (t.kind === 'none') return;
-    if (t.kind === 'field') {
-      goTo(t.moduleId);
-      const selector =
-        t.field === 'name' ? '[data-basics-field="name"]'
-          : t.field === 'email' ? '[data-basics-field="email"]'
-            : t.field === 'phone' ? '[data-basics-field="phone"]'
-              : t.field === 'link' ? '[data-basics-field="links"]'
-                : '[data-basics-field="avatar"]';
-      requestAnimationFrame(() => {
-        const el = document.querySelector<HTMLElement>(`#m-${t.moduleId} ${selector}`);
-        if (!el) return;
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        // 链接 / 头像字段的外层是包装 div，真正能聚焦的是里面的输入框
-        if (t.field === 'link' || t.field === 'avatar') el.querySelector<HTMLInputElement>('input')?.focus({ preventScroll: true });
-        else el.focus({ preventScroll: true });
-      });
-      return;
-    }
-    if (t.kind === 'module') {
-      goTo(t.moduleId);
-      return;
-    }
-    // item / bullet：换 nonce 让目标模块的列表编辑器重挂载（初始化时直接展开到条目 / 子项目并聚焦要点）
-    locateSeq.current += 1;
-    setLocate({ nonce: locateSeq.current, target: t });
-    setActiveId(t.moduleId);
-    setPanel(null);
-  };
-
-  const handleLocateIssue = (issue: CheckIssue) => locateTarget(issue.target);
 
   /* ---------- 统一状态区（文档 6.1）：顶栏只保留一个状态位 ---------- */
 
@@ -255,6 +252,9 @@ export function EditorPage({ initialResume }: EditorPageProps) {
   );
   // data-status 保留旧取值域（idle / saving / saved / error）：冒烟脚本靠它判断「自动保存到达已保存」
   const dataStatus = phase === 'save-error' ? 'error' : phase === 'saving' ? 'saving' : phase === 'saved' ? 'saved' : 'idle';
+  /** 桌面端左栏收起（移动端不看这个状态，仍用 ☰ 抽屉） */
+  const desktopNavCollapsed = navCollapsed && !mobileTopbar;
+  const navToggleLabel = mobileTopbar ? '模块导航' : navCollapsed ? '展开模块导航' : '收起模块导航';
 
   return (
     <div className={e.app}>
@@ -264,11 +264,19 @@ export function EditorPage({ initialResume }: EditorPageProps) {
             <Icon name="arrowLeft" size={16} />
             <span className={e.backLabel}>返回后台</span>
           </Link>
-          <button type="button" className={`${s.btn} ${s.btnGhost} ${s.btnIcon} ${e.mToggleNav}`} onClick={() => setPanel((p) => (p === 'nav' ? null : 'nav'))} aria-label="模块导航" aria-expanded={panel === 'nav'}>
+          <button
+            type="button"
+            className={`${s.btn} ${s.btnGhost} ${s.btnIcon} ${e.mToggleNav}`}
+            onClick={toggleNav}
+            aria-label={navToggleLabel}
+            title={navToggleLabel}
+            aria-controls="editor-nav"
+            aria-expanded={mobileTopbar ? panel === 'nav' : !navCollapsed}
+          >
             <Icon name="lines" />
           </button>
           {/* 移动端顶栏中间：当前模块（桌面端显示简历标题输入框） */}
-          <span className={e.mobileCurrent} data-mobile-current>{navMode === 'check' ? '简历体检' : (state.content.modules.find((m) => m.id === activeId)?.title ?? '编辑内容')}</span>
+          <span className={e.mobileCurrent} data-mobile-current>{state.content.modules.find((m) => m.id === activeId)?.title ?? '编辑内容'}</span>
           <input
             className={e.titleInput}
             value={state.title}
@@ -329,17 +337,6 @@ export function EditorPage({ initialResume }: EditorPageProps) {
           </div>
         </div>
         <div className={e.topbarRight}>
-          {editor.stats.incomplete > 0 && (
-            <button
-              type="button"
-              className={`${s.badge} ${s.badgeWarn} ${e.incompleteBadge}`}
-              onClick={openCheck}
-              title="打开简历体检，逐条定位未完善的内容"
-              aria-label={`${editor.stats.incomplete} 处未完善，打开简历体检`}
-            >
-              {editor.stats.incomplete} 处未完善
-            </button>
-          )}
           {statusAction ? (
             <button
               type="button"
@@ -404,64 +401,26 @@ export function EditorPage({ initialResume }: EditorPageProps) {
         </div>
       </header>
 
-      <div className={`${e.layout} ${navMode === 'check' ? e.layoutCheck : ''}`}>
-        {/* 左栏：模块导航 / 简历体检（两个标签共用一栏） */}
-        <aside className={`${e.nav} ${panel === 'nav' ? e.navOpen : ''}`} aria-label="侧栏">
-          <div className={e.navTabs}>
-            <div className={e.navTablist} role="tablist" aria-label="侧栏视图">
-              <button
-                type="button"
-                role="tab"
-                id="nav-tab-modules"
-                aria-selected={navMode === 'modules'}
-                aria-controls="nav-panel"
-                className={e.navTab}
-                onClick={() => setNavMode('modules')}
-              >
-                模块
-              </button>
-              <button
-                type="button"
-                role="tab"
-                id="nav-tab-check"
-                aria-selected={navMode === 'check'}
-                aria-controls="nav-panel"
-                className={e.navTab}
-                onClick={() => setNavMode('check')}
-              >
-                体检
-                {checkup.issues.length > 0 ? (
-                  <span className={e.tabBadge} data-tone={checkup.summary.level === 'fail' ? 'fail' : 'warn'} data-check-count>
-                    {checkup.issues.length}
-                  </span>
-                ) : (
-                  <span className={e.tabOk} aria-hidden="true">✓</span>
-                )}
-                <span className={e.srOnly}>{checkup.issues.length > 0 ? `${checkup.summary.text}` : '通过'}</span>
-              </button>
+      <div className={`${e.layout} ${desktopNavCollapsed ? e.layoutNavCollapsed : ''}`}>
+        {/* 左栏：模块导航（移动端为抽屉；桌面端可用顶栏按钮收起 / 展开） */}
+        <aside id="editor-nav" className={`${e.nav} ${panel === 'nav' ? e.navOpen : ''} ${desktopNavCollapsed ? e.navHidden : ''}`} aria-label="侧栏">
+          <div className={e.navPanel}>
+            <div className={e.navHead}>
+              <span>简历模块</span>
+              <span className={e.navHeadRight}>
+                <span className={e.navHeadCount}>{editor.stats.visible}/{editor.stats.modules} 显示</span>
+                <button type="button" className={e.panelClose} onClick={() => setPanel(null)} aria-label="收起侧栏"><Icon name="x" size={14} /></button>
+              </span>
             </div>
-            <button type="button" className={e.panelClose} onClick={() => setPanel(null)} aria-label="收起侧栏"><Icon name="x" size={14} /></button>
+            <NavList modules={state.content.modules} activeId={activeId} onSelect={goTo} onToggle={(id) => editor.dispatch({ type: 'TOGGLE_VISIBLE', id })} onMove={(id, to) => editor.dispatch({ type: 'MOVE_MODULE', id, toIndex: to })} />
+            <div className={e.navFoot}>
+              <button type="button" className={`${s.btn} ${s.btnSm}`} style={{ width: '100%', justifyContent: 'center' }} onClick={() => setShowAddMenu((v) => !v)}>
+                <Icon name="plus" size={14} />
+                添加模块
+              </button>
+              {showAddMenu && <AddMenu onPick={addModule} onClose={() => setShowAddMenu(false)} existing={state.content.modules.map((m) => m.type)} />}
+            </div>
           </div>
-          {navMode === 'modules' ? (
-            <div className={e.navPanel} id="nav-panel" role="tabpanel" aria-labelledby="nav-tab-modules">
-              <div className={e.navHead}>
-                <span>简历模块</span>
-                <span style={{ textTransform: 'none', letterSpacing: 0 }}>{editor.stats.visible}/{editor.stats.modules} 显示</span>
-              </div>
-              <NavList modules={state.content.modules} activeId={activeId} onSelect={goTo} onToggle={(id) => editor.dispatch({ type: 'TOGGLE_VISIBLE', id })} onMove={(id, to) => editor.dispatch({ type: 'MOVE_MODULE', id, toIndex: to })} />
-              <div className={e.navFoot}>
-                <button type="button" className={`${s.btn} ${s.btnSm}`} style={{ width: '100%', justifyContent: 'center' }} onClick={() => setShowAddMenu((v) => !v)}>
-                  <Icon name="plus" size={14} />
-                  添加模块
-                </button>
-                {showAddMenu && <AddMenu onPick={addModule} onClose={() => setShowAddMenu(false)} existing={state.content.modules.map((m) => m.type)} />}
-              </div>
-            </div>
-          ) : (
-            <div className={e.navPanel} id="nav-panel" role="tabpanel" aria-labelledby="nav-tab-check">
-              <CheckupPanel report={checkup} onLocate={handleLocateIssue} />
-            </div>
-          )}
           {/* 移动端（≤760）工具区：桌面顶栏的返回后台 / 标题 / A4 预览 / 更多操作都收进抽屉底部，
               顶栏只保留 ☰ | 当前模块 | 保存状态 | 预览（文档 9.2 / 原则 5） */}
           <div className={e.navMobileBar} data-mobile-bar>
@@ -514,7 +473,6 @@ export function EditorPage({ initialResume }: EditorPageProps) {
               module={m}
               active={m.id === activeId}
               editor={editor}
-              locate={locate}
               onRemove={() => removeModule(m.id)}
             />
           ))}
@@ -662,7 +620,7 @@ function AddMenu({ onPick, onClose, existing }: { onPick: (t: ModuleType) => voi
 
 /* ---------- 模块区块 ---------- */
 
-function ModuleSection({ module, active, editor, locate, onRemove }: { module: Module; active: boolean; editor: Editor; locate?: LocateRequest | null; onRemove: () => void }) {
+function ModuleSection({ module, active, editor, onRemove }: { module: Module; active: boolean; editor: Editor; onRemove: () => void }) {
   const meta = MODULE_META[module.type];
   const [editingTitle, setEditingTitle] = useState(false);
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -715,7 +673,7 @@ function ModuleSection({ module, active, editor, locate, onRemove }: { module: M
       </header>
       {meta.singleton === false && <p className={e.moduleDesc}>自定义模块：适合校园经历、开源贡献、志愿服务等。标题可随意命名。</p>}
       {module.type === 'basics' && <p className={e.moduleDesc}>招聘方看到的第一眼。头像建议用正装或干净背景的方照，一句话简介控制在 80 字以内。</p>}
-      <ModuleEditor module={module} editor={editor} locate={locate} />
+      <ModuleEditor module={module} editor={editor} />
     </section>
   );
 }

@@ -556,17 +556,6 @@ export function isComplete(moduleType: ModuleType, item: unknown): boolean {
   return missingRequired(moduleType, item).length === 0;
 }
 
-/** 整份简历里必填未填的条目数（basics 算一条） */
-export function countIncomplete(content: ResumeContent): number {
-  let n = 0;
-  for (const m of content.modules) {
-    if (Array.isArray(m.items)) {
-      for (const it of m.items) if (!isComplete(m.type, it)) n++;
-    } else if (!isComplete(m.type, m.items)) n++;
-  }
-  return n;
-}
-
 /** 时间范围展示：两端精度不同时统一到月；同月省略月份前缀 */
 export function formatPeriod(p: DateRange): string {
   if (!p.start) return p.end ? formatDate(p.end) : '';
@@ -586,6 +575,3 @@ export function formatPeriod(p: DateRange): string {
   const endText = sy === ey ? (sm === em ? ed : `${em}.${ed}`) : formatDate(end!);
   return `${sy}.${sm}.${sd} – ${endText}`;
 }
-
-/** 要点质量分析：实现在 lib/resume/bullet-quality.ts（按语言策略组织）；这里保留导出以兼容既有 import */
-export { analyzeBullet, type BulletAnalysis, type BulletIssue, type BulletIssueCode, type BulletQualityStrategy } from './bullet-quality';

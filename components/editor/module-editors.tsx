@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import s from '@/components/ui/ui.module.css';
 import f from './fields.module.css';
 import { Field, TagsInput, SwitchRow } from '@/components/ui/form';
@@ -11,7 +11,6 @@ import { RichTextEditor } from './rich-text-editor';
 import { ImageUrlField } from './image-field';
 import { MODULE_ORDER, MODULE_META, type Module } from '@/lib/resume/schema';
 import type { Editor } from '@/lib/resume/editor';
-import type { LocateRequest } from '@/lib/resume/checkup';
 
 /** 日期精度由值推断：'YYYY-MM' → 月，其余（含空）→ 天 */
 function precisionOf(v: string | null | undefined): 'day' | 'month' {
@@ -36,27 +35,20 @@ function requiredHint<T extends object>(item: T, field: keyof T): string | undef
 interface EditorProps {
   module: Module;
   editor: Editor;
-  /** 体检面板「定位」请求：目标模块据此展开到对应条目 / 子项目 / 要点 */
-  locate?: LocateRequest | null;
 }
 
-export function ModuleEditor({ module, editor, locate }: EditorProps) {
-  const here = locate && 'moduleId' in locate.target && locate.target.moduleId === module.id ? locate : null;
-  const target = here?.target;
-  const listTarget = target && (target.kind === 'item' || target.kind === 'bullet') ? target : null;
-  // 定位请求带新 nonce 时重挂载列表编辑器：展开状态在 useState 初始化里直接取到目标条目，不用 effect 里 setState
-  const listKey = listTarget && here ? `locate-${here.nonce}` : 'list';
+export function ModuleEditor({ module, editor }: EditorProps) {
   switch (module.type) {
     case 'basics': return <BasicsEditor module={module} editor={editor} />;
     case 'about': return <AboutEditor module={module} editor={editor} />;
-    case 'education': return <ListEditor key={listKey} module={module} editor={editor} variant="education" locate={here} />;
-    case 'experience': return <ListEditor key={listKey} module={module} editor={editor} variant="experience" locate={here} />;
-    case 'projects': return <ListEditor key={listKey} module={module} editor={editor} variant="projects" locate={here} />;
+    case 'education': return <ListEditor module={module} editor={editor} variant="education" />;
+    case 'experience': return <ListEditor module={module} editor={editor} variant="experience" />;
+    case 'projects': return <ListEditor module={module} editor={editor} variant="projects" />;
     case 'skills': return <SkillsEditor module={module} editor={editor} />;
-    case 'credentials': return <ListEditor key={listKey} module={module} editor={editor} variant="credentials" locate={here} />;
-    case 'languages': return <ListEditor key={listKey} module={module} editor={editor} variant="languages" locate={here} />;
-    case 'portfolio': return <ListEditor key={listKey} module={module} editor={editor} variant="portfolio" locate={here} />;
-    case 'custom': return <ListEditor key={listKey} module={module} editor={editor} variant="custom" locate={here} />;
+    case 'credentials': return <ListEditor module={module} editor={editor} variant="credentials" />;
+    case 'languages': return <ListEditor module={module} editor={editor} variant="languages" />;
+    case 'portfolio': return <ListEditor module={module} editor={editor} variant="portfolio" />;
+    case 'custom': return <ListEditor module={module} editor={editor} variant="custom" />;
     default: return null;
   }
 }
@@ -137,33 +129,9 @@ interface ListEditorProps extends EditorProps {
   variant: ListVariant;
 }
 
-function ListEditor({ module, editor, variant, locate }: ListEditorProps) {
+function ListEditor({ module, editor, variant }: ListEditorProps) {
   const items = module.items as { id: string }[];
-  const target = locate?.target;
-  const locateItem = target && (target.kind === 'item' || target.kind === 'bullet') ? target : null;
-  const [expandedId, setExpandedId] = useState<string | null>(locateItem?.itemId ?? items[0]?.id ?? null);
-  const listRef = useRef<HTMLDivElement>(null);
-
-  // 定位到某条（item）或旧数据遗留的要点目标：滚到卡片并聚焦对应编辑框
-  useEffect(() => {
-    if (!locate || (locate.target.kind !== 'item' && locate.target.kind !== 'bullet')) return;
-    const target = locate.target;
-    const itemId = target.itemId;
-    const raf = requestAnimationFrame(() => {
-      const card = listRef.current?.querySelector<HTMLElement>(`[data-item-id="${itemId}"]`);
-      if (!card) return;
-      card.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      if (target.kind === 'bullet') {
-        const sub = card.querySelector<HTMLElement>(`[data-subproject-id="${target.subId}"]`);
-        const editable = (sub ?? card).querySelector<HTMLElement>('[data-rich-text-input]')
-          ?? card.querySelector<HTMLElement>('[data-rich-text-input], input, textarea, select');
-        editable?.focus({ preventScroll: true });
-        return;
-      }
-      card.querySelector<HTMLElement>('input, textarea, [data-rich-text-input], select')?.focus({ preventScroll: true });
-    });
-    return () => cancelAnimationFrame(raf);
-  }, [locate]);
+  const [expandedId, setExpandedId] = useState<string | null>(items[0]?.id ?? null);
 
   const addItem = () => {
     const id = editor.newId(variant.slice(0, 3));
@@ -179,7 +147,7 @@ function ListEditor({ module, editor, variant, locate }: ListEditorProps) {
   const moveItem = (itemId: string, dir: -1 | 1) => editor.dispatch({ type: 'MOVE_ITEM', id: module.id, itemId, dir });
 
   return (
-    <div className={f.stack12} ref={listRef}>
+    <div className={f.stack12}>
       {items.map((item, index) => {
         const isExpanded = expandedId === item.id;
         return (
@@ -199,7 +167,7 @@ function ListEditor({ module, editor, variant, locate }: ListEditorProps) {
             </header>
             {isExpanded && (
               <div onClick={(e) => e.stopPropagation()}>
-                <ItemFields variant={variant} item={item} editor={editor} locate={locate} onChange={(next) => editor.updateModuleItems(module.id, (prev) => (prev as { id: string }[]).map((i) => (i.id === item.id ? next : i)))} />
+                <ItemFields variant={variant} item={item} editor={editor} onChange={(next) => editor.updateModuleItems(module.id, (prev) => (prev as { id: string }[]).map((i) => (i.id === item.id ? next : i)))} />
               </div>
             )}
           </article>
@@ -244,10 +212,8 @@ function summarizeItem(variant: ListVariant, item: unknown): string {
 }
 
 /* ---------- 各变体表单 ---------- */
-function ItemFields({ variant, item, onChange, editor, locate }: { variant: ListVariant; item: { id: string }; onChange: (next: unknown) => void; editor: Editor; locate?: LocateRequest | null }) {
+function ItemFields({ variant, item, onChange, editor }: { variant: ListVariant; item: { id: string }; onChange: (next: unknown) => void; editor: Editor }) {
   const set = (patch: Record<string, unknown>) => onChange({ ...item, ...patch });
-  // 只有「定位到这条要点」才需要把目标传给子项目编辑器（重新挂载时直接展开对应子项目和要点）
-  const locateBullet = locate && locate.target.kind === 'bullet' && locate.target.itemId === item.id ? locate.target : null;
   switch (variant) {
     case 'education': {
       const e = item as Extract<Module, { type: 'education' }>['items'][number];
@@ -299,7 +265,7 @@ function ItemFields({ variant, item, onChange, editor, locate }: { variant: List
           </div>
           {e.submoduleMode && (
             <Field label="子模块" className={s.spanFull}>
-              <SubProjectsEditor value={e.subprojects} onChange={(subprojects) => set({ subprojects })} newId={editor.newId} noun="子模块" openId={locateBullet?.subId ?? null} />
+              <SubProjectsEditor value={e.subprojects} onChange={(subprojects) => set({ subprojects })} newId={editor.newId} noun="子模块" />
             </Field>
           )}
         </div>
@@ -336,7 +302,7 @@ function ItemFields({ variant, item, onChange, editor, locate }: { variant: List
           </div>
           {p.submoduleMode && (
             <Field label="子模块" className={s.spanFull}>
-              <SubProjectsEditor value={p.subprojects} onChange={(subprojects) => set({ subprojects })} newId={editor.newId} noun="子模块" openId={locateBullet?.subId ?? null} />
+              <SubProjectsEditor value={p.subprojects} onChange={(subprojects) => set({ subprojects })} newId={editor.newId} noun="子模块" />
             </Field>
           )}
         </div>
