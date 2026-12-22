@@ -1,16 +1,17 @@
 /**
  * 简历体检（纯函数）
  * ------------------
- * 把已有的必填检查（missingRequired / isComplete）、要点质量（analyzeBullet）和
- * 发布状态组合成一份可执行的检查报告：每个问题都带「定位」目标（模块 / 条目 / 要点 / 字段），
+ * 把已有的必填检查（missingRequired / isComplete）和要点质量（analyzeBullet）
+ * 组合成一份可执行的检查报告：每个问题都带「定位」目标（模块 / 条目 / 要点 / 字段），
  * 编辑器据此滚动、展开并聚焦到对应输入框。
  *
  * 质量等级（文档 7.3，文字 + 图标，不依赖颜色）：
- * - pass ✓ 通过 / warn ! 建议完善 / fail × 无法展示 / info ○ 尚未发布或未填写
+ * - pass ✓ 通过 / warn ! 建议完善 / fail × 无法展示 / info ○ 尚未填写
  */
 import { analyzeBullet, ZH_BULLET_STRATEGY, type BulletQualityStrategy } from './bullet-quality';
 import { getBasics, hasContact, hasName } from './readiness';
 import { isComplete, missingRequired, normalizeUrl, type Module, type ModuleType, type ResumeContent, type SubProject } from './schema';
+import { richTextListItems } from './rich-text';
 
 export type CheckLevel = 'pass' | 'warn' | 'fail' | 'info';
 
@@ -20,7 +21,6 @@ export type CheckTarget =
   | { kind: 'item'; moduleId: string; itemId: string }
   | { kind: 'bullet'; moduleId: string; itemId: string; subId: string; bulletIndex: number }
   | { kind: 'field'; moduleId: string; field: 'name' | 'email' | 'phone' | 'link' | 'avatar' }
-  | { kind: 'publish' }
   | { kind: 'none' };
 
 /** 一次定位请求：nonce 变化时目标模块的编辑器会重新挂载并展开到目标条目 */
@@ -38,8 +38,7 @@ export type CheckIssueCode =
   | 'bullet-no-verb'
   | 'bullet-no-metric'
   | 'bullet-too-long'
-  | 'unsafe-link'
-  | 'unpublished-changes';
+  | 'unsafe-link';
 
 export interface CheckIssue {
   /** 稳定 id（React key + 测试断言） */
@@ -72,8 +71,6 @@ export interface CheckupReport {
 }
 
 export interface CheckupOptions {
-  published: boolean;
-  hasUnpublishedChanges: boolean;
   /** 要点质量策略：默认中文；双语时按简历语言传入 */
   strategy?: BulletQualityStrategy;
 }
@@ -114,7 +111,7 @@ function truncate(s: string, max = 26): string {
 
 const LEVEL_RANK: Record<CheckIssue['level'], number> = { fail: 0, warn: 1 };
 
-export function buildCheckup(content: ResumeContent, opts: CheckupOptions): CheckupReport {
+export function buildCheckup(content: ResumeContent, opts: CheckupOptions = {}): CheckupReport {
   const strategy = opts.strategy ?? ZH_BULLET_STRATEGY;
   const sections: CheckSection[] = [];
 
@@ -142,7 +139,7 @@ export function buildCheckup(content: ResumeContent, opts: CheckupOptions): Chec
         section: 'identity',
         level: 'fail',
         title: '还没有填写姓名',
-        detail: '展示页缺少最基本的身份信息，发布前会要求你确认。',
+        detail: '展示页缺少最基本的身份信息，建议补上姓名。',
         actionLabel: '去填写',
         target: { kind: 'field', moduleId: basicsModule!.id, field: 'name' },
       });
@@ -195,34 +192,44 @@ export function buildCheckup(content: ResumeContent, opts: CheckupOptions): Chec
         if (!BULLET_MODULE_TYPES.includes(m.type)) return;
         const itemName = itemDisplayName(item);
         const subs = ((item as unknown as { subprojects?: SubProject[] }).subprojects ?? []);
-        subs.forEach((sp) => {
-          const subName = (sp.name ?? '').trim();
-          sp.bullets.forEach((text, bIdx) => {
-            const t = (text ?? '').trim();
-            if (!t) return;
-            bulletTotal += 1;
-            const analysis = analyzeBullet(t, strategy);
-            if (analysis.issues.some((i) => i.code === 'no-metric')) bulletWithoutMetric += 1;
-            if (analysis.level === 'ok') return;
-            moduleBulletProblems += 1;
-            const owner = itemName && subName
-              ? `「${itemName} › ${subName}」`
-              : itemName
-                ? `「${itemName}」`
-                : `${m.title}第 ${idx + 1} 条${subName ? `「${subName}」` : ''}`;
-            const first = analysis.issues[0];
-            bulletIssues.push({
-              id: `bullet:${m.id}:${item.id}:${sp.id}:${bIdx}`,
-              code: `bullet-${first.code}` as CheckIssueCode,
-              section: 'bullets',
-              level: 'warn',
-              title: `${owner}第 ${bIdx + 1} 条要点：${analysis.issues.map((i) => i.short).join('、')}`,
-              detail: `${analysis.issues.map((i) => i.text).join('；')}。`,
-              actionLabel: '定位到这条要点',
-              target: { kind: 'bullet', moduleId: m.id, itemId: item.id, subId: sp.id, bulletIndex: bIdx },
-            });
+        const richItem = item as unknown as { detail?: string; submoduleMode?: boolean };
+        const hasLegacyBullets = subs.some((sp) => (sp.bullets ?? []).some((text) => (text ?? '').trim()));
+        const inspectBullet = (text: string, bIdx: number, sp: SubProject | null) => {
+          const t = (text ?? '').trim();
+          if (!t) return;
+          bulletTotal += 1;
+          const analysis = analyzeBullet(t, strategy);
+          if (analysis.issues.some((i) => i.code === 'no-metric')) bulletWithoutMetric += 1;
+          if (analysis.level === 'ok') return;
+          moduleBulletProblems += 1;
+          const subName = (sp?.name ?? '').trim();
+          const owner = itemName && subName
+            ? `「${itemName} › ${subName}」`
+            : itemName
+              ? `「${itemName}」`
+              : `${m.title}第 ${idx + 1} 条${subName ? `「${subName}」` : ''}`;
+          const first = analysis.issues[0];
+          const subId = sp?.id ?? '';
+          bulletIssues.push({
+            id: `bullet:${m.id}:${item.id}:${subId}:${bIdx}`,
+            code: `bullet-${first.code}` as CheckIssueCode,
+            section: 'bullets',
+            level: 'warn',
+            title: `${owner}第 ${bIdx + 1} 条要点：${analysis.issues.map((i) => i.short).join('、')}`,
+            detail: `${analysis.issues.map((i) => i.text).join('；')}。`,
+            actionLabel: '定位到这条要点',
+            target: { kind: 'bullet', moduleId: m.id, itemId: item.id, subId, bulletIndex: bIdx },
           });
-        });
+        };
+        subs.forEach((sp) => (sp.bullets ?? []).forEach((text, bIdx) => inspectBullet(text, bIdx, sp)));
+        // 新数据的要点来自通用富文本编辑框里的列表项；旧的 `bullets` 字段存在时保持原逻辑，
+        // 避免同一批内容被重复统计（默认模板两者同源）。
+        if (!hasLegacyBullets) {
+          richTextListItems(richItem.detail ?? '').forEach((text, bIdx) => inspectBullet(text, bIdx, null));
+          if (richItem.submoduleMode) {
+            subs.forEach((sp) => richTextListItems(sp.detail ?? '').forEach((text, bIdx) => inspectBullet(text, bIdx, sp)));
+          }
+        }
       });
     }
 
@@ -364,34 +371,6 @@ export function buildCheckup(content: ResumeContent, opts: CheckupOptions): Chec
       statusText = '通过';
     }
     sections.push({ key: 'links', label: '链接检查', level, statusText, issues });
-  }
-
-  /* ---- 公开可见性 ---- */
-  {
-    const issues: CheckIssue[] = [];
-    let level: CheckLevel;
-    let statusText: string;
-    if (!opts.published) {
-      level = 'info';
-      statusText = '尚未发布';
-    } else if (opts.hasUnpublishedChanges) {
-      level = 'warn';
-      statusText = '有未发布的修改';
-      issues.push({
-        id: 'publish:changed',
-        code: 'unpublished-changes',
-        section: 'publish',
-        level: 'warn',
-        title: '有未发布的修改',
-        detail: '访客看到的还是上一次发布的内容，点「发布修改」同步到公开页。',
-        actionLabel: '去发布',
-        target: { kind: 'publish' },
-      });
-    } else {
-      level = 'pass';
-      statusText = '已发布';
-    }
-    sections.push({ key: 'publish', label: '公开可见性', level, statusText, issues });
   }
 
   /* ---- 汇总 ---- */

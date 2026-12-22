@@ -6,17 +6,10 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Icon } from '@/components/ui/icon';
 import { toast } from '@/components/ui/form';
 import {
-  LIBRARY_STATE_LABEL, countByState, filterAndSortLibrary, suggestCopyTitle, uniqueCopySlug, validateCopySlug,
-  type LibraryCard, type LibrarySort, type LibraryStateFilter,
+  filterAndSortLibrary, suggestCopyTitle, uniqueCopySlug, validateCopySlug,
+  type LibraryCard, type LibrarySort,
 } from '@/lib/resume/library';
 import s from './admin.module.css';
-
-const FILTERS: { key: LibraryStateFilter; label: string }[] = [
-  { key: 'all', label: '全部' },
-  { key: 'published', label: '已发布' },
-  { key: 'changed', label: '有修改' },
-  { key: 'draft', label: '未发布' },
-];
 
 const SORTS: { key: LibrarySort; label: string }[] = [
   { key: 'updated', label: '最近更新' },
@@ -25,13 +18,12 @@ const SORTS: { key: LibrarySort; label: string }[] = [
 ];
 
 /**
- * 后台简历档案区（客户端）：搜索 / 状态筛选 / 排序 / 卡片动作收敛（主按钮 + 「更多」菜单）
+ * 后台简历档案区（客户端）：搜索 / 排序 / 卡片动作收敛（主按钮 + 「更多」菜单）
  * 数据由服务端页面按登录态取好并格式化时间（服务端 TZ），这里只做展示与交互。
  */
 export function ResumeLibrary({ items }: { items: LibraryCard[] }) {
   const router = useRouter();
   const [query, setQuery] = useState('');
-  const [stateFilter, setStateFilter] = useState<LibraryStateFilter>('all');
   const [sort, setSort] = useState<LibrarySort>('updated');
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   /** 卡片菜单位置：按钮下方空间不足时向上展开（移动端卡片在视口底部时尤其需要） */
@@ -41,8 +33,7 @@ export function ResumeLibrary({ items }: { items: LibraryCard[] }) {
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const live = useMemo(() => items.filter((it) => !deletedIds.has(it.id)), [items, deletedIds]);
-  const counts = useMemo(() => countByState(live), [live]);
-  const visible = useMemo(() => filterAndSortLibrary(live, { query, state: stateFilter, sort }), [live, query, stateFilter, sort]);
+  const visible = useMemo(() => filterAndSortLibrary(live, { query, sort }), [live, query, sort]);
   const existingSlugs = useMemo(() => live.map((it) => it.slug), [live]);
 
   // 卡片「更多」菜单：点菜单外或按 Esc 关闭
@@ -62,14 +53,11 @@ export function ResumeLibrary({ items }: { items: LibraryCard[] }) {
     };
   }, [openMenuId]);
 
-  const resetFilters = () => {
-    setQuery('');
-    setStateFilter('all');
-  };
+  const clearQuery = () => setQuery('');
 
   const handleDelete = async (card: LibraryCard) => {
     setOpenMenuId(null);
-    if (!confirm(`删除「${card.title}」？公开链接会立刻失效，删除后无法恢复。`)) return;
+    if (!confirm(`删除「${card.title}」？删除后无法恢复。`)) return;
     setBusyId(card.id);
     try {
       const res = await fetch(`/api/resumes/${card.id}`, { method: 'DELETE' });
@@ -88,8 +76,7 @@ export function ResumeLibrary({ items }: { items: LibraryCard[] }) {
   return (
     <>
       <p className={s.srOnly}>
-        共 {live.length} 份简历：已发布 {counts.published}，有未发布的修改 {counts.changed}，未发布 {counts.draft}。
-        {visible.length !== live.length ? `当前筛选显示 ${visible.length} 份。` : ''}
+        共 {live.length} 份简历。{visible.length !== live.length ? `当前搜索显示 ${visible.length} 份。` : ''}
       </p>
 
       <section className={s.library} aria-label="我的简历">
@@ -100,9 +87,6 @@ export function ResumeLibrary({ items }: { items: LibraryCard[] }) {
           </h2>
           <span className={s.listCount}>
             <span className={s.countFiles}>{String(live.length).padStart(2, '0')} 份简历</span>
-            <span className={s.countItem} data-k="published"><i />已发布 {counts.published}</span>
-            <span className={s.countItem} data-k="changed"><i />有修改 {counts.changed}</span>
-            <span className={s.countItem} data-k="draft"><i />未发布 {counts.draft}</span>
           </span>
         </div>
 
@@ -123,21 +107,6 @@ export function ResumeLibrary({ items }: { items: LibraryCard[] }) {
               </button>
             )}
           </div>
-          <div className={s.filters} role="group" aria-label="按状态筛选">
-            {FILTERS.map((f) => (
-              <button
-                key={f.key}
-                type="button"
-                className={s.filterChip}
-                aria-pressed={stateFilter === f.key}
-                data-filter={f.key}
-                onClick={() => setStateFilter(f.key)}
-              >
-                {f.label}
-                <span className={s.filterCount}>{f.key === 'all' ? live.length : counts[f.key]}</span>
-              </button>
-            ))}
-          </div>
           <label className={s.sortBox}>
             <span className={s.sortLabel}>排序</span>
             <select className={s.sortSelect} value={sort} onChange={(e) => setSort(e.target.value as LibrarySort)} aria-label="排序方式">
@@ -154,7 +123,7 @@ export function ResumeLibrary({ items }: { items: LibraryCard[] }) {
               <Icon name="search" size={20} />
             </span>
             <p>没有匹配的简历</p>
-            <button type="button" className={s.filterEmptyBtn} onClick={resetFilters}>清除搜索与筛选</button>
+            <button type="button" className={s.filterEmptyBtn} onClick={clearQuery}>清除搜索</button>
           </div>
         ) : (
           <div className={s.grid}>
@@ -164,16 +133,11 @@ export function ResumeLibrary({ items }: { items: LibraryCard[] }) {
                 <article
                   key={card.id}
                   className={s.card}
-                  data-state={card.state}
                   data-menu-open={menuOpen ? 'true' : undefined}
                   data-resume-id={card.id}
                 >
                   <div className={s.cardTop}>
                     <span className={s.sector}>S-{String(i + 1).padStart(2, '0')}</span>
-                    <span className={s.state} title={card.publishedTitle ?? '展示页只显示已发布的版本，编辑完记得发布'}>
-                      <i className={s.lamp} aria-hidden="true" />
-                      {LIBRARY_STATE_LABEL[card.state]}
-                    </span>
                   </div>
                   <h3 className={s.cardTitle}>
                     {/* 整张卡片可点：链接用 ::after 铺满卡片，操作区浮在它上面 */}
@@ -217,26 +181,8 @@ export function ResumeLibrary({ items }: { items: LibraryCard[] }) {
                           aria-label={`${card.title} 的更多操作`}
                           data-placement={menuUpId === card.id ? 'top' : undefined}
                         >
-                          {card.state === 'draft' ? (
-                            <a role="menuitem" className={s.menuItem} href={`/r/${card.slug}?draft=1`} target="_blank" rel="noopener noreferrer">
-                              <Icon name="eye" size={15} />草稿预览
-                            </a>
-                          ) : (
-                            <a role="menuitem" className={s.menuItem} href={`/r/${card.slug}`} target="_blank" rel="noopener noreferrer">
-                              <Icon name="eye" size={15} />打开展示页
-                            </a>
-                          )}
-                          <a
-                            role="menuitem"
-                            className={s.menuItem}
-                            href={card.state === 'draft' ? `/r/${card.slug}/print?draft=1` : `/r/${card.slug}/print`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                          >
-                            <Icon name="print" size={15} />打印 / PDF 预览
-                          </a>
-                          <a role="menuitem" className={s.menuItem} href={`/api/resumes/${card.id}/export`} download={`${card.slug}.resumate.json`}>
-                            <Icon name="download" size={15} />导出 JSON
+                          <a role="menuitem" className={s.menuItem} href={`/r/${card.slug}`} target="_blank" rel="noopener noreferrer">
+                            <Icon name="eye" size={15} />打开展示页
                           </a>
                           <button type="button" role="menuitem" className={s.menuItem} onClick={() => { setOpenMenuId(null); setDuplicating(card); }}>
                             <Icon name="copy" size={15} />复制为新简历…
@@ -356,7 +302,7 @@ function DuplicateDialog({ source, existingSlugs, onClose }: { source: LibraryCa
         <p className={s.modalSub}>
           原简历：<b>{source.title}</b>
           <br />
-          只复制草稿内容；新简历默认是<strong>未发布</strong>状态（访客看不到），发布状态不会复制。
+          复制当前保存的完整内容，生成一份独立的<strong>新简历</strong>。
         </p>
         <form className={s.modalForm} onSubmit={submit} noValidate>
           <label className={s.modalField}>
@@ -373,7 +319,7 @@ function DuplicateDialog({ source, existingSlugs, onClose }: { source: LibraryCa
             {titleError && <span className={s.modalFieldError}>{titleError}</span>}
           </label>
           <label className={s.modalField}>
-            <span className={s.modalLabel}>新 slug（公开链接）</span>
+          <span className={s.modalLabel}>新 slug（展示页地址）</span>
             <input
               className={s.modalInput}
               value={slug}
@@ -388,14 +334,14 @@ function DuplicateDialog({ source, existingSlugs, onClose }: { source: LibraryCa
             {slugError ? (
               <span className={s.modalFieldError}>{slugError}</span>
             ) : (
-              <span className={s.modalFieldHelp}>公开链接：/r/{slug.trim()}</span>
+          <span className={s.modalFieldHelp}>展示页地址（需登录访问）：/r/{slug.trim()}</span>
             )}
           </label>
           <label className={s.modalCheck}>
             <input type="checkbox" checked={copyAppearance} onChange={(e) => setCopyAppearance(e.target.checked)} />
             <span>
-              同时复制主题和版式
-              <small>不勾选则使用默认外观（暖白主题 + 经典单栏）</small>
+              同时复制主题、版式与文字排版
+              <small>不勾选则使用默认外观（暖白主题 + 校招蓝 + 标准字号与行距）</small>
             </span>
           </label>
           {(serverError || titleError || slugError) && (

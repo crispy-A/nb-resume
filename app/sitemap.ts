@@ -1,12 +1,9 @@
 import type { MetadataRoute } from 'next';
-import { listPublished } from '@/lib/resume/repo';
+import { io } from 'next/cache';
 import { siteUrl } from '@/lib/site';
 
-/** 首页 + 所有已发布的简历（草稿和未发布的简历不进 sitemap） */
+/** 只有公开的首页；简历展示页已需要管理会话，不再对外索引 */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const published = await listPublished();
-  return [
-    { url: `${siteUrl()}/`, changeFrequency: 'weekly', priority: 1 },
-    ...published.map((r) => ({ url: `${siteUrl()}/r/${r.slug}`, changeFrequency: 'monthly' as const, priority: 0.8 })),
-  ];
+  await io();
+  return [{ url: `${siteUrl()}/`, changeFrequency: 'weekly', priority: 1 }];
 }

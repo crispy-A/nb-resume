@@ -14,7 +14,7 @@ RUN --mount=type=cache,target=/root/.npm npm ci --ignore-scripts
 # ---------- 构建 ----------
 FROM deps AS builder
 COPY . .
-# 构建期不碰数据库（instrumentation 在 build 阶段会跳过迁移），ADMIN_PASSWORD 是运行时才读的
+# 构建期不碰数据库和密钥（instrumentation 在 build 阶段会跳过迁移与密钥生成）
 # 注意：next/font/google 会在构建时从 fonts.gstatic.com 拉 woff2，国内网络偶发超时，
 # 失败就重跑一次构建（不要给 .next/cache 挂 buildkit 缓存，会破坏 turbopack 的缓存写入）
 ENV NEXT_TELEMETRY_DISABLED=1

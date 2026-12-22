@@ -27,6 +27,7 @@ export async function POST(req: NextRequest) {
       title: parsed.data.title,
       slug: parsed.data.slug,
       theme: parsed.data.theme,
+      typography: parsed.data.typography,
       content: parsed.data.template === 'blank' ? buildBlankContent() : buildDefaultContent(),
     });
   } catch (e) {

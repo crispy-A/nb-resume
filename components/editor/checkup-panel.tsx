@@ -25,7 +25,7 @@ interface CheckupPanelProps {
 
 /**
  * 简历体检面板（左侧栏「体检」标签）
- * - 上半部分：各检查项的汇总行（身份信息 / 联系方式 / 经历 / 要点质量 / 空白条目 / 链接检查 / 公开可见性）
+ * - 上半部分：各检查项的汇总行（身份信息 / 联系方式 / 经历 / 要点质量 / 空白条目 / 链接检查）
  * - 下半部分：可执行的问题列表，每条都能定位到对应模块、条目、要点或字段
  */
 export function CheckupPanel({ report, onLocate }: CheckupPanelProps) {
@@ -58,7 +58,7 @@ export function CheckupPanel({ report, onLocate }: CheckupPanelProps) {
       {issues.length === 0 ? (
         <p className={c.empty}>
           <Glyph level="pass" />
-          <span>没有需要处理的问题，可以发布了。</span>
+          <span>没有需要处理的问题。</span>
         </p>
       ) : (
         <div className={c.issuesBlock}>

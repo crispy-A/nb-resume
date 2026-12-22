@@ -6,6 +6,10 @@
 .stack8 { display: flex; flex-direction: column; gap: 8px; }
 .stack12 { display: flex; flex-direction: column; gap: 12px; }
 .stack14 { display: flex; flex-direction: column; gap: 14px; }
+.periodRow { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.periodRow > * { flex: 1 1 0; min-width: 0; }
+.periodDash { flex: 0 0 auto !important; color: var(--fg-3); }
+.modeRow { border-top: 1px dashed var(--line); padding-top: 12px; }
 
 /* 各处重复的"添加一条"虚线按钮 */
 .addBtn { align-self: flex-start; border-style: dashed; border-color: var(--fg-3); background: transparent; color: var(--fg-2); }

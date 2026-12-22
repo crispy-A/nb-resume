@@ -11,13 +11,13 @@ function withBasics(content: ResumeContent, patch: Record<string, unknown>): Res
   };
 }
 
-test('默认模板（未发布）：要点质量报「1 / 9 条缺少数字」，实习经历 3 项待优化，其余通过', () => {
+test('默认模板：要点质量报「1 / 9 条缺少数字」，实习经历 3 项待优化，其余通过', () => {
   const content = buildDefaultContent();
-  const report = buildCheckup(content, { published: false, hasUnpublishedChanges: false });
+  const report = buildCheckup(content);
 
   assert.deepEqual(
     report.sections.map((s) => s.key),
-    ['identity', 'contact', 'module-experience', 'module-projects', 'module-education', 'bullets', 'blank', 'links', 'publish'],
+    ['identity', 'contact', 'module-experience', 'module-projects', 'module-education', 'bullets', 'blank', 'links'],
   );
   const byKey = Object.fromEntries(report.sections.map((s) => [s.key, s]));
 
@@ -29,8 +29,6 @@ test('默认模板（未发布）：要点质量报「1 / 9 条缺少数字」�
   assert.deepEqual([byKey.bullets.level, byKey.bullets.statusText], ['warn', '1 / 9 条缺少数字']);
   assert.deepEqual([byKey.blank.level, byKey.blank.statusText], ['pass', '通过']);
   assert.deepEqual([byKey.links.level, byKey.links.statusText], ['pass', '通过']);
-  assert.deepEqual([byKey.publish.level, byKey.publish.statusText], ['info', '尚未发布']);
-
   assert.deepEqual(report.bulletStats, { total: 9, withoutMetric: 1 });
   assert.equal(report.issues.length, 3);
   assert.equal(report.summary.level, 'warn');
@@ -50,7 +48,7 @@ test('默认模板（未发布）：要点质量报「1 / 9 条缺少数字」�
 });
 
 test('空白模板：身份信息 ×、联系方式 !，其余为 ○/未填写；摘要为「1 处无法展示 · 1 项建议完善」', () => {
-  const report = buildCheckup(buildBlankContent(), { published: false, hasUnpublishedChanges: false });
+  const report = buildCheckup(buildBlankContent());
   const byKey = Object.fromEntries(report.sections.map((s) => [s.key, s]));
   assert.deepEqual([byKey.identity.level, byKey.identity.statusText], ['fail', '未填写']);
   assert.deepEqual([byKey.contact.level, byKey.contact.statusText], ['warn', '建议完善']);
@@ -68,7 +66,7 @@ test('空白模板：身份信息 ×、联系方式 !，其余为 ○/未填写�
 });
 
 test('模板占位名「你的名字」按未填写处理', () => {
-  const report = buildCheckup(withBasics(buildDefaultContent(), { name: '你的名字' }), { published: false, hasUnpublishedChanges: false });
+  const report = buildCheckup(withBasics(buildDefaultContent(), { name: '你的名字' }));
   const identity = report.sections.find((s) => s.key === 'identity')!;
   assert.equal(identity.level, 'fail');
   const issue = identity.issues[0];
@@ -83,10 +81,14 @@ test('空白条目：可见列表模块里缺必填字段的条目各有定位�
     id: 'prj_blank',
     name: '',
     role: '',
+    department: '',
+    location: '',
     period: { start: '2025-01', end: null },
+    detail: '',
+    submoduleMode: true,
     summary: '',
     tags: [],
-    subprojects: [{ id: 'sub_blank', name: '子模块', role: '', summary: '', tags: [], bullets: ['负责某功能，服务 10 万用户'], links: [] }],
+    subprojects: [{ id: 'sub_blank', name: '子模块', role: '', detail: '', summary: '', tags: [], bullets: ['负责某功能，服务 10 万用户'], links: [] }],
     links: [],
     coverUrl: '',
     featured: false,
@@ -94,7 +96,7 @@ test('空白条目：可见列表模块里缺必填字段的条目各有定位�
   const withBlank: ResumeContent = {
     modules: content.modules.map((m) => (m.type === 'projects' ? ({ ...m, items: [...m.items, blankProject] } as typeof m) : m)),
   };
-  const report = buildCheckup(withBlank, { published: false, hasUnpublishedChanges: false });
+  const report = buildCheckup(withBlank);
   const blank = report.sections.find((s) => s.key === 'blank')!;
   assert.deepEqual([blank.level, blank.statusText], ['fail', '1 项']);
   const issue = blank.issues[0];
@@ -114,7 +116,7 @@ test('空白条目：可见列表模块里缺必填字段的条目各有定位�
   const hidden: ResumeContent = {
     modules: withBlank.modules.map((m) => (m.type === 'projects' ? ({ ...m, visible: false } as typeof m) : m)),
   };
-  const hiddenReport = buildCheckup(hidden, { published: false, hasUnpublishedChanges: false });
+  const hiddenReport = buildCheckup(hidden);
   const hp = hiddenReport.sections.find((s) => s.key === 'module-projects')!;
   assert.deepEqual([hp.level, hp.statusText], ['info', '已隐藏']);
   assert.equal(hiddenReport.sections.find((s) => s.key === 'blank')!.issues.length, 0);
@@ -128,7 +130,7 @@ test('链接检查：会展示页被丢弃的地址标为 ×，站内地址与 h
       { label: '站内', url: '/api/uploads/abc.png' },
     ],
   });
-  const report = buildCheckup(content, { published: false, hasUnpublishedChanges: false });
+  const report = buildCheckup(content);
   const links = report.sections.find((s) => s.key === 'links')!;
   assert.deepEqual([links.level, links.statusText], ['fail', '1 条链接不安全']);
   const issue = links.issues[0];
@@ -139,23 +141,6 @@ test('链接检查：会展示页被丢弃的地址标为 ×，站内地址与 h
   assert.equal(issue.target.kind === 'field' && issue.target.field, 'link');
   // × 排在 ! 前面
   assert.equal(report.issues[0].code, 'unsafe-link');
-});
-
-test('公开可见性：有未发布修改给可执行的「去发布」；已发布且一致为 ✓', () => {
-  const content = buildDefaultContent();
-  const changed = buildCheckup(content, { published: true, hasUnpublishedChanges: true });
-  const sec = changed.sections.find((s) => s.key === 'publish')!;
-  assert.deepEqual([sec.level, sec.statusText], ['warn', '有未发布的修改']);
-  assert.equal(sec.issues[0].code, 'unpublished-changes');
-  assert.equal(sec.issues[0].actionLabel, '去发布');
-  assert.deepEqual(sec.issues[0].target, { kind: 'publish' });
-
-  const synced = buildCheckup(content, { published: true, hasUnpublishedChanges: false });
-  const s2 = synced.sections.find((s) => s.key === 'publish')!;
-  assert.deepEqual([s2.level, s2.statusText], ['pass', '已发布']);
-  assert.equal(s2.issues.length, 0);
-  // 默认模板已发布一致时仍剩 3 条要点建议（warn），不改变 summary 级别为 fail
-  assert.equal(synced.summary.level, 'warn');
 });
 
 test('全部通过的简历：摘要为 ✓ 通过，问题列表为空', () => {
@@ -173,10 +158,14 @@ test('全部通过的简历：摘要为 ✓ 通过，问题列表为空', () => 
             id: 'p1',
             name: '作品集站',
             role: '',
+            department: '',
+            location: '',
             period: { start: '2025-01', end: null },
+            detail: '',
+            submoduleMode: true,
             summary: '',
             tags: [],
-            subprojects: [{ id: 's1', name: '', role: '', summary: '', tags: [], bullets: ['主导站点重构，首屏时间减少 42%'], links: [] }],
+            subprojects: [{ id: 's1', name: '', role: '', detail: '', summary: '', tags: [], bullets: ['主导站点重构，首屏时间减少 42%'], links: [] }],
             links: [],
             coverUrl: '',
             featured: true,
@@ -185,7 +174,7 @@ test('全部通过的简历：摘要为 ✓ 通过，问题列表为空', () => 
       },
     ],
   };
-  const report = buildCheckup(clean, { published: true, hasUnpublishedChanges: false });
+  const report = buildCheckup(clean);
   assert.equal(report.issues.length, 0);
   assert.deepEqual(report.summary, { level: 'pass', text: '通过', fail: 0, warn: 0 });
   assert.ok(report.sections.every((s) => s.level === 'pass' || s.level === 'info'));
@@ -193,7 +182,7 @@ test('全部通过的简历：摘要为 ✓ 通过，问题列表为空', () => 
 
 test('没有个人信息模块：身份信息报缺失且不可定位，联系方式为未填写', () => {
   const content: ResumeContent = { modules: buildDefaultContent().modules.filter((m) => m.type !== 'basics') };
-  const report = buildCheckup(content, { published: false, hasUnpublishedChanges: false });
+  const report = buildCheckup(content);
   const identity = report.sections.find((s) => s.key === 'identity')!;
   assert.equal(identity.level, 'fail');
   assert.equal(identity.issues[0].code, 'missing-basics');
@@ -217,11 +206,11 @@ test('自定义策略可注入 buildCheckup（例如双语时按英文规则）'
       } as typeof m;
     }),
   } as ResumeContent;
-  const zh = buildCheckup(contentEn, { published: false, hasUnpublishedChanges: false });
+  const zh = buildCheckup(contentEn);
   const zhIssue = zh.issues.find((i) => i.code.startsWith('bullet-'))!;
   assert.ok(zhIssue.title.includes('开头不是动作动词'));
 
-  const en = buildCheckup(contentEn, { published: false, hasUnpublishedChanges: false, strategy: EN_BULLET_STRATEGY });
+  const en = buildCheckup(contentEn, { strategy: EN_BULLET_STRATEGY });
   assert.equal(en.bulletStats.total, zh.bulletStats.total);
   assert.equal(en.bulletStats.withoutMetric, zh.bulletStats.withoutMetric);
   const enIssue = en.issues.find((i) => i.code.startsWith('bullet-'))!;

@@ -1,0 +1,68 @@
+/* 编辑器右栏的 A4 多页预览（尺寸由 PaginatedSheet.tsx 的常量与行内样式提供）。 */
+
+.pager {
+  /* 与原 .sheetWrap 一致：纸面内所有 calc(Npx * var(--s)) 依赖它 */
+  --s: 1;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  margin: 0 auto;
+}
+
+/* 量栏数的隐藏副本：保留布局但不显示、不接收指针 / 焦点。 */
+.measure {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 420px;
+  height: 594px;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+  /* 与 .page 继承同一套排版基准，否则隐藏副本会用页面默认字号量出错误的栏数 */
+  color: var(--sheet-fg);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.pageWrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.page {
+  position: relative;
+  flex: 0 0 auto;
+  overflow: hidden;
+  background: var(--sheet-bg);
+  color: var(--sheet-fg);
+  box-shadow: var(--shadow-lg);
+  font-size: 10px;
+  line-height: 1.5;
+  transition: background-color var(--dur-base) var(--ease-out), color var(--dur-base) var(--ease-out);
+}
+
+.window {
+  position: relative;
+  overflow: hidden;
+}
+
+.shift {
+  width: 360px;
+  height: 530px;
+  will-change: transform;
+}
+
+.pageLabel {
+  color: var(--fg-3);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.05em;
+  line-height: 1.4;
+  user-select: none;
+}

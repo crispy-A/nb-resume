@@ -5,12 +5,24 @@ import Link from 'next/link';
 import e from './editor.module.css';
 import s from '@/components/ui/ui.module.css';
 import { Icon, type IconName } from '@/components/ui/icon';
-import { Sheet } from '@/components/resume/sheet';
+import { PaginatedSheet } from '@/components/resume/paginated-sheet';
 import { ModuleEditor, ADDABLE_TYPES } from './module-editors';
 import { CheckupPanel } from './checkup-panel';
 import { useEditor, type Editor } from '@/lib/resume/editor';
-import { MODULE_META, LAYOUT_IDS, LAYOUT_META, type LayoutId, type Module, type ModuleType, type Resume, type ResumeContent, type ThemeId } from '@/lib/resume/schema';
-import { firstPublishChecklist, publishBlockers, type FirstPublishChecklist } from '@/lib/resume/readiness';
+import {
+  MODULE_META,
+  LAYOUT_IDS,
+  LAYOUT_META,
+  DEFAULT_TYPOGRAPHY,
+  TYPOGRAPHY_LIMITS,
+  type LayoutId,
+  type Module,
+  type ModuleType,
+  type Resume,
+  type ResumeTypography,
+  type ThemeId,
+} from '@/lib/resume/schema';
+import { clampFontScale, clampLineHeight, isDefaultTypography, stepFontScale, stepLineHeight } from '@/lib/resume/typography';
 import { buildCheckup, type CheckIssue, type CheckTarget, type LocateRequest } from '@/lib/resume/checkup';
 import { moduleNavStatus } from '@/lib/resume/module-status';
 import { THEMES } from '@/lib/resume/render';
@@ -22,25 +34,17 @@ const MODULE_ICON: Record<ModuleType, IconName> = {
   skills: 'zap', credentials: 'award', languages: 'globe', portfolio: 'image', custom: 'lines',
 };
 
-/** 任务条「至少完成一段经历或项目」可跳转的模块类型 */
-const HISTORY_TYPES: ModuleType[] = ['education', 'experience', 'projects'];
-
 interface EditorPageProps {
   initialResume: Resume;
-  /** 发布状态（见 lib/resume/repo.ts 的 Publication）：publishedAt 为 null 表示从未发布 */
-  publication?: { publishedAt: Date | null; hasUnpublishedChanges: boolean };
-  /** 已发布的内容快照，用来判断"有没有未发布的修改" */
-  publishedContent?: ResumeContent | null;
-  /** 部署配置了口令时显示"退出登录"；开发模式免登录时不显示 */
-  authRequired?: boolean;
 }
 
-export function EditorPage({ initialResume, publication, publishedContent = null, authRequired = false }: EditorPageProps) {
-  const editor = useEditor(initialResume, { publishedAt: publication?.publishedAt ?? null, publishedContent });
+export function EditorPage({ initialResume }: EditorPageProps) {
+  const editor = useEditor(initialResume);
   const { state } = editor;
   const [activeId, setActiveId] = useState<string | null>(state.content.modules[0]?.id ?? null);
   const [showAddMenu, setShowAddMenu] = useState(false);
   const [zoom, setZoom] = useState(1);
+  const [pageCount, setPageCount] = useState(1);
   /** 侧栏视图：模块导航 / 简历体检 */
   const [navMode, setNavMode] = useState<'modules' | 'check'>('modules');
   /** 体检面板的「定位」请求：nonce 变化时目标模块的列表编辑器重新挂载并展开到目标条目 / 要点 */
@@ -51,65 +55,22 @@ export function EditorPage({ initialResume, publication, publishedContent = null
   /** 顶栏「更多」菜单是否展开 */
   const [moreOpen, setMoreOpen] = useState(false);
   const moreRef = useRef<HTMLDivElement>(null);
-  /** 首次发布任务条：是否打开过预览（存 localStorage，按简历记）与收起状态 */
-  const [previewed, setPreviewed] = useState(false);
-  const [taskCollapsed, setTaskCollapsed] = useState(false);
-  /** 发布成功面板：记住关掉的是哪一次发布；下一次发布成功后重新弹出 */
-  const [dismissedPublishAt, setDismissedPublishAt] = useState<Date | null>(null);
+  /** 顶栏「外观」下拉框是否展开 */
+  const [appearanceOpen, setAppearanceOpen] = useState(false);
+  const appearanceRef = useRef<HTMLDivElement>(null);
+  /** 窄屏顶栏放不下内联文字样式：≤760 时改为收进外观下拉框 */
+  const [mobileTopbar, setMobileTopbar] = useState(false);
   const [deleting, setDeleting] = useState(false);
   /** 删除后整页跳转时，别被 beforeunload 的「未保存」提示拦一道（内容已经删掉了） */
   const skipUnloadGuard = useRef(false);
   const mainRef = useRef<HTMLDivElement>(null);
   const basicsModule = state.content.modules.find((m) => m.type === 'basics');
-  const basicsId = basicsModule?.id ?? null;
   const basicsName = (basicsModule?.items as { name?: string } | undefined)?.name ?? '';
-
-  const previewStoreKey = `resumate:previewed:${state.id}`;
-  const taskStoreKey = `resumate:first-publish-collapsed:${state.id}`;
-  // 这两个偏好只存在于浏览器，挂载后再读；否则服务端渲染与水合结果对不上
-  /* eslint-disable react-hooks/set-state-in-effect -- 读取只存在于 localStorage 的偏好，挂载前服务端拿不到，只能在挂载后同步一次 */
-  useEffect(() => {
-    try {
-      setPreviewed(window.localStorage.getItem(previewStoreKey) === '1');
-      setTaskCollapsed(window.localStorage.getItem(taskStoreKey) === '1');
-    } catch {
-      /* 隐私模式下 localStorage 不可用：按默认值（未预览 / 展开）处理 */
-    }
-  }, [previewStoreKey, taskStoreKey]);
-  /* eslint-enable react-hooks/set-state-in-effect */
-
-  const markPreviewed = () => {
-    setPreviewed(true);
-    try {
-      window.localStorage.setItem(previewStoreKey, '1');
-    } catch {
-      /* 忽略 */
-    }
-  };
-
-  const toggleTaskCollapsed = () => {
-    const next = !taskCollapsed;
-    setTaskCollapsed(next);
-    try {
-      window.localStorage.setItem(taskStoreKey, next ? '1' : '0');
-    } catch {
-      /* 忽略 */
-    }
-  };
 
   const goTo = (id: string) => {
     setActiveId(id);
     setPanel(null);
     document.getElementById(`m-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
-
-  /** 跳到个人信息模块，并把焦点放到指定输入框（滚动稳定后再聚焦） */
-  const goToBasicsField = (selector: string) => {
-    if (!basicsId) return;
-    goTo(basicsId);
-    requestAnimationFrame(() => {
-      document.querySelector<HTMLElement>(`#m-${basicsId} ${selector}`)?.focus({ preventScroll: true });
-    });
   };
 
   // 滚动侦测：中栏哪个模块在视口中
@@ -140,11 +101,6 @@ export function EditorPage({ initialResume, publication, publishedContent = null
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, [state.dirty]);
 
-  // 发布失败给一条 toast；发布成功由右下角的结果面板告知（含公开链接与 PDF 状态）
-  useEffect(() => {
-    if (editor.publishError) toast(editor.publishError);
-  }, [editor.publishError]);
-
   // 「更多」菜单：点外面或按 Esc 关闭
   useEffect(() => {
     if (!moreOpen) return;
@@ -162,6 +118,31 @@ export function EditorPage({ initialResume, publication, publishedContent = null
     };
   }, [moreOpen]);
 
+  // 「外观」下拉框：点外面或按 Esc 关闭
+  useEffect(() => {
+    if (!appearanceOpen) return;
+    function onDown(ev: MouseEvent) {
+      if (appearanceRef.current && !appearanceRef.current.contains(ev.target as Node)) setAppearanceOpen(false);
+    }
+    function onKey(ev: KeyboardEvent) {
+      if (ev.key === 'Escape') setAppearanceOpen(false);
+    }
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [appearanceOpen]);
+
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 760px)');
+    const sync = () => setMobileTopbar(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
+
   const addModule = (type: ModuleType) => {
     const id = editor.addModule(type);
     setShowAddMenu(false);
@@ -174,7 +155,7 @@ export function EditorPage({ initialResume, publication, publishedContent = null
   const removeModule = (id: string) => {
     const m = state.content.modules.find((x) => x.id === id);
     if (!m) return;
-    if (!confirm(`删除模块「${m.title}」及其所有内容？此操作可用 Ctrl+Z 撤销。`)) return;
+    if (!confirm(`删除模块「${m.title}」及其所有内容？`)) return;
     editor.dispatch({ type: 'REMOVE_MODULE', id });
     // 用删除后的剩余模块算新的激活项，不能用还没更新的 state
     const rest = state.content.modules.filter((x) => x.id !== id);
@@ -182,28 +163,12 @@ export function EditorPage({ initialResume, publication, publishedContent = null
   };
 
   const viewUrl = `/r/${state.slug}`;
-  // 有未发布的修改时，"查看"和"打印"都走草稿预览（需登录），发布前先看到将要发布的样子
-  const viewHref = editor.hasUnpublishedChanges ? `${viewUrl}?draft=1` : viewUrl;
-  const printHref = editor.hasUnpublishedChanges ? `/r/${state.slug}/print?draft=1` : `/r/${state.slug}/print`;
-  const publishedOnce = editor.state.publishedAt !== null;
-  /** 简历体检报告：每次内容 / 发布状态变化都重新算（纯函数，数据量小） */
-  const checkup = buildCheckup(state.content, { published: publishedOnce, hasUnpublishedChanges: editor.hasUnpublishedChanges });
-
-  /**
-   * 发布：先做发布前检查。只有「会导致页面几乎为空」的问题才要求确认（确认后仍可发布）；
-   * 低风险问题（必填为空的条目不会展示）不拦，由任务条与状态区提醒。
-   */
-  const handlePublish = () => {
-    const blockers = publishBlockers(state.content);
-    if (blockers.length > 0) {
-      const ok = confirm(`发布前请确认：\n\n${blockers.map((b) => `· ${b}`).join('\n')}\n\n访客打开时会看到一份不完整的简历。仍要发布吗？`);
-      if (!ok) return;
-    }
-    editor.publish();
-  };
+  const viewHref = viewUrl;
+  /** 简历体检报告：每次内容变化都重新算（纯函数，数据量小） */
+  const checkup = buildCheckup(state.content);
 
   const handleDelete = async () => {
-    if (!confirm(`删除「${state.title}」？公开链接会立刻失效，删除后无法恢复。`)) return;
+    if (!confirm(`删除「${state.title}」？删除后无法恢复。`)) return;
     setDeleting(true);
     try {
       const res = await fetch(`/api/resumes/${state.id}`, { method: 'DELETE' });
@@ -227,10 +192,6 @@ export function EditorPage({ initialResume, publication, publishedContent = null
   /** 执行体检问题的「定位」：按目标类型滚动 / 展开 / 聚焦 */
   const locateTarget = (t: CheckTarget) => {
     if (t.kind === 'none') return;
-    if (t.kind === 'publish') {
-      handlePublish();
-      return;
-    }
     if (t.kind === 'field') {
       goTo(t.moduleId);
       const selector =
@@ -264,7 +225,7 @@ export function EditorPage({ initialResume, publication, publishedContent = null
 
   /* ---------- 统一状态区（文档 6.1）：顶栏只保留一个状态位 ---------- */
 
-  type StatusPhase = 'saving' | 'publishing' | 'draft' | 'changed' | 'synced' | 'save-error' | 'publish-error';
+  type StatusPhase = 'saving' | 'saved' | 'save-error' | 'idle';
   let phase: StatusPhase;
   let statusText: string;
   let statusShort: string;
@@ -276,32 +237,15 @@ export function EditorPage({ initialResume, publication, publishedContent = null
     statusShort = '保存失败';
     statusDetail = editor.saveError ?? '自动保存没有成功，请检查网络后重试';
     statusAction = () => toast(statusDetail!);
-  } else if (editor.publishError) {
-    phase = 'publish-error';
-    statusText = '发布失败 · 重试';
-    statusShort = '发布失败';
-    statusDetail = editor.publishError;
-    statusAction = handlePublish;
-  } else if (editor.publishing) {
-    phase = 'publishing';
-    statusText = '发布中…';
-    statusShort = '发布中…';
-  } else if (editor.saveStatus === 'saving') {
+  } else if (editor.saveStatus === 'saving' || state.dirty) {
+    // 防抖窗口内（已输入、尚未发出保存请求）也应显示「保存中」，不能显示上一轮的「已保存」
     phase = 'saving';
     statusText = '保存中';
     statusShort = '保存中';
-  } else if (!publishedOnce) {
-    phase = 'draft';
-    statusText = '已保存 · 草稿';
-    statusShort = '草稿';
-  } else if (editor.hasUnpublishedChanges) {
-    phase = 'changed';
-    statusText = '已保存 · 有未发布修改';
-    statusShort = '未发布修改';
   } else {
-    phase = 'synced';
-    statusText = '已发布 · 与公开页一致';
-    statusShort = '已发布';
+    phase = editor.saveStatus === 'saved' ? 'saved' : 'idle';
+    statusText = '已保存';
+    statusShort = '已保存';
   }
   const statusBody = (
     <>
@@ -309,28 +253,8 @@ export function EditorPage({ initialResume, publication, publishedContent = null
       <span className={e.statusShort}>{statusShort}</span>
     </>
   );
-  // 发布按钮文案：桌面端用完整文案，移动端（≤760）换成更短的版本，避免顶栏被挤爆
-  const publishLabelFull = editor.publishing ? '发布中…' : editor.hasUnpublishedChanges ? (publishedOnce ? '发布修改' : '发布并公开') : '已发布';
-  const publishLabelShort = editor.publishing ? '发布中…' : editor.hasUnpublishedChanges ? (publishedOnce ? '发布修改' : '发布') : '已发布';
   // data-status 保留旧取值域（idle / saving / saved / error）：冒烟脚本靠它判断「自动保存到达已保存」
-  const dataStatus = phase === 'save-error' || phase === 'publish-error' ? 'error' : phase === 'saving' || phase === 'publishing' ? 'saving' : editor.saveStatus === 'saved' ? 'saved' : 'idle';
-
-  /* ---------- 首次发布任务条 ---------- */
-
-  const checklist = firstPublishChecklist(state.content, { previewed, published: publishedOnce, incomplete: editor.stats.incomplete });
-  const historyTarget =
-    state.content.modules.find((m) => m.visible && HISTORY_TYPES.includes(m.type)) ??
-    state.content.modules.find((m) => HISTORY_TYPES.includes(m.type));
-  const goToHistory = () => {
-    if (historyTarget) goTo(historyTarget.id);
-    else {
-      // 没有可用的经历 / 项目 / 教育模块：直接把添加模块菜单打开（窄屏还要把导航浮层唤出来）
-      setPanel('nav');
-      setShowAddMenu(true);
-    }
-  };
-
-  const showPublishPanel = editor.lastPublishOkAt !== null && editor.state.publishedAt !== null && dismissedPublishAt !== editor.lastPublishOkAt;
+  const dataStatus = phase === 'save-error' ? 'error' : phase === 'saving' ? 'saving' : phase === 'saved' ? 'saved' : 'idle';
 
   return (
     <div className={e.app}>
@@ -352,7 +276,57 @@ export function EditorPage({ initialResume, publication, publishedContent = null
             onChange={(ev) => editor.dispatch({ type: 'SET_TITLE', title: ev.target.value })}
             aria-label="简历标题"
           />
-          <span className={e.crumb}>{viewUrl}</span>
+        </div>
+        <div className={e.topbarCenter}>
+          {!mobileTopbar && (
+            <TypographyToolbar
+              value={state.typography}
+              onChange={(typography) => editor.dispatch({ type: 'SET_TYPOGRAPHY', typography })}
+            />
+          )}
+          {/* 外观：纸面版式 +（非校招蓝时）展示页主题；窄屏下文字排版也收在这里 */}
+          <div className={e.appearanceWrap} ref={appearanceRef}>
+            <button
+              type="button"
+              className={`${s.btn} ${s.btnGhost} ${e.appearanceBtn}`}
+              data-appearance-trigger
+              aria-haspopup="dialog"
+              aria-expanded={appearanceOpen}
+              aria-controls="appearance-panel"
+              aria-label="外观"
+              title="纸面版式与主题"
+              onClick={() => {
+                setAppearanceOpen((open) => {
+                  const next = !open;
+                  if (next) {
+                    setPanel(null);
+                    setMoreOpen(false);
+                  }
+                  return next;
+                });
+              }}
+            >
+              <Icon name="palette" />
+              <span className={`${s.btnLabel} ${e.appearanceLabel}`}>外观</span>
+            </button>
+            {appearanceOpen && (
+              <div id="appearance-panel" className={e.appearancePanel} data-appearance-panel role="dialog" aria-label="外观设置">
+                <div className={e.appearancePopHead}>
+                  <span className={e.appearancePopTitle}>外观设置</span>
+                  <button type="button" className={e.appearanceClose} onClick={() => setAppearanceOpen(false)} aria-label="关闭外观设置">
+                    <Icon name="x" size={14} />
+                  </button>
+                </div>
+                <div className={e.appearancePopBody}>
+                  <LayoutPicker value={state.layout} onChange={(layout) => editor.dispatch({ type: 'SET_LAYOUT', layout })} />
+                  {mobileTopbar && (
+                    <TypographyPicker value={state.typography} onChange={(typography) => editor.dispatch({ type: 'SET_TYPOGRAPHY', typography })} />
+                  )}
+                  {state.layout !== 'classic' && <ThemePicker value={state.theme} onChange={(theme) => editor.dispatch({ type: 'SET_THEME', theme })} sampleName={basicsName} />}
+                </div>
+              </div>
+            )}
+          </div>
         </div>
         <div className={e.topbarRight}>
           {editor.stats.incomplete > 0 && (
@@ -385,21 +359,17 @@ export function EditorPage({ initialResume, publication, publishedContent = null
               {statusBody}
             </span>
           )}
-          <button type="button" className={`${s.btn} ${s.btnGhost} ${s.btnIcon} ${e.undoBtn}`} onClick={editor.undo} disabled={!editor.canUndo} aria-label="撤销" title="撤销 (Ctrl+Z)"><Icon name="undo" /></button>
-          <button type="button" className={`${s.btn} ${s.btnGhost} ${s.btnIcon} ${e.undoBtn}`} onClick={editor.redo} disabled={!editor.canRedo} aria-label="重做" title="重做 (Ctrl+Shift+Z)"><Icon name="redo" /></button>
-          <span className={`${s.dividerV} ${e.undoBtn}`} />
           <button type="button" className={`${s.btn} ${s.btnGhost} ${s.btnIcon} ${e.mTogglePreview}`} onClick={() => setPanel((p) => (p === 'preview' ? null : 'preview'))} aria-label="A4 预览" aria-expanded={panel === 'preview'}>
             <Icon name="file" />
           </button>
-          {/* 预览：有未发布修改时打开草稿预览（需登录），否则直接打开展示页。点过即算完成首次发布任务条的「检查预览」 */}
+          {/* 预览：打开展示页（只读查看当前已保存的简历，需要管理会话） */}
           <a
             href={viewHref}
             target="_blank"
             rel="noopener noreferrer"
             className={`${s.btn} ${e.previewBtn}`}
-            title={editor.hasUnpublishedChanges ? '预览草稿：查看当前正在编辑的内容（需要登录，访客看不到）' : '打开展示页'}
+            title="打开展示页（只读查看已保存的内容）"
             aria-label="预览"
-            onClick={markPreviewed}
           >
             <Icon name="eye" />
             <span className={`${s.btnLabel} ${e.previewLabel}`}>预览</span>
@@ -418,23 +388,12 @@ export function EditorPage({ initialResume, publication, publishedContent = null
             </button>
             {moreOpen && (
               <div className={e.moreMenu} role="menu" aria-label="更多操作">
-                <a role="menuitem" href={printHref} target="_blank" rel="noopener noreferrer" className={s.menuItem} onClick={() => { setMoreOpen(false); markPreviewed(); }}>
-                  <Icon name="print" size={14} />
-                  打印 / PDF 预览
-                </a>
-                {publishedOnce && (
-                  <a role="menuitem" href={`${viewUrl}/resume.pdf`} target="_blank" rel="noopener noreferrer" className={s.menuItem} aria-label="下载 PDF" onClick={() => setMoreOpen(false)}>
-                    <Icon name="download" size={14} />
-                    下载 PDF
-                  </a>
-                )}
-                {/* 导出走浏览器直接下载（同源带 cookie），不经过编辑器状态 */}
-                <a role="menuitem" href={`/api/resumes/${state.id}/export`} download={`${state.slug}.resumate.json`} className={s.menuItem} aria-label="导出 JSON" onClick={() => setMoreOpen(false)}>
+                <a role="menuitem" href={`${viewUrl}/resume.pdf`} target="_blank" rel="noopener noreferrer" className={s.menuItem} aria-label="下载 PDF" onClick={() => setMoreOpen(false)}>
                   <Icon name="download" size={14} />
-                  导出 JSON
+                  下载 PDF
                 </a>
                 <div className={s.menuSep} role="separator" />
-                {authRequired && <LogoutButton menuItem />}
+                <LogoutButton menuItem />
                 <button type="button" role="menuitem" className={`${s.menuItem} ${s.menuItemDanger}`} onClick={() => { setMoreOpen(false); void handleDelete(); }} disabled={deleting}>
                   <Icon name="trash" size={14} />
                   {deleting ? '删除中…' : '删除简历'}
@@ -442,27 +401,6 @@ export function EditorPage({ initialResume, publication, publishedContent = null
               </div>
             )}
           </div>
-          {editor.hasUnpublishedChanges && <span className={e.publishHint}>发布后，访客才能看到当前内容</span>}
-          <button
-            type="button"
-            className={`${s.btn} ${e.publishBtn} ${editor.hasUnpublishedChanges ? s.btnPrimary : s.btnGhost}`}
-            onClick={handlePublish}
-            disabled={editor.publishing || !editor.hasUnpublishedChanges}
-            aria-label="发布"
-            title={
-              !editor.hasUnpublishedChanges
-                ? '已发布：展示页与这里一致'
-                : publishedOnce
-                  ? '有未发布的修改：把当前内容发布到展示页'
-                  : '还没发布过：发布后展示页才会对访客可见'
-            }
-          >
-            <Icon name={editor.hasUnpublishedChanges ? 'upload' : 'check'} />
-            <span className={`${s.btnLabel} ${e.publishLabel}`}>
-              <span className={e.publishFull}>{publishLabelFull}</span>
-              <span className={e.publishShort}>{publishLabelShort}</span>
-            </span>
-          </button>
         </div>
       </header>
 
@@ -524,8 +462,8 @@ export function EditorPage({ initialResume, publication, publishedContent = null
               <CheckupPanel report={checkup} onLocate={handleLocateIssue} />
             </div>
           )}
-          {/* 移动端（≤760）工具区：桌面顶栏的返回后台 / 撤销重做 / 标题 / A4 预览 / 更多操作都收进抽屉底部，
-              顶栏只保留 ☰ | 当前模块 | 保存状态 | 预览 | 发布（文档 9.2 / 原则 5） */}
+          {/* 移动端（≤760）工具区：桌面顶栏的返回后台 / 标题 / A4 预览 / 更多操作都收进抽屉底部，
+              顶栏只保留 ☰ | 当前模块 | 保存状态 | 预览（文档 9.2 / 原则 5） */}
           <div className={e.navMobileBar} data-mobile-bar>
             <label className={e.navMobileField}>
               <span>简历标题</span>
@@ -542,35 +480,17 @@ export function EditorPage({ initialResume, publication, publishedContent = null
                 <Icon name="arrowLeft" size={15} />
                 返回后台
               </Link>
-              <button type="button" className={e.navMobileBtn} onClick={editor.undo} disabled={!editor.canUndo} data-mobile-undo>
-                <Icon name="undo" size={15} />
-                撤销
-              </button>
-              <button type="button" className={e.navMobileBtn} onClick={editor.redo} disabled={!editor.canRedo} data-mobile-redo>
-                <Icon name="redo" size={15} />
-                重做
-              </button>
               <button type="button" className={e.navMobileBtn} onClick={() => setPanel('preview')} data-mobile-a4>
                 <Icon name="file" size={15} />
                 A4 预览
               </button>
             </div>
             <div className={e.navMobileMenu} role="menu" aria-label="更多操作">
-              <a role="menuitem" href={printHref} target="_blank" rel="noopener noreferrer" className={e.navMobileItem} onClick={() => { setPanel(null); markPreviewed(); }}>
-                <Icon name="print" size={14} />
-                打印 / PDF 预览
-              </a>
-              {publishedOnce && (
-                <a role="menuitem" href={`${viewUrl}/resume.pdf`} target="_blank" rel="noopener noreferrer" className={e.navMobileItem} aria-label="下载 PDF" onClick={() => setPanel(null)}>
-                  <Icon name="download" size={14} />
-                  下载 PDF
-                </a>
-              )}
-              <a role="menuitem" href={`/api/resumes/${state.id}/export`} download={`${state.slug}.resumate.json`} className={e.navMobileItem} aria-label="导出 JSON" onClick={() => setPanel(null)}>
+              <a role="menuitem" href={`${viewUrl}/resume.pdf`} target="_blank" rel="noopener noreferrer" className={e.navMobileItem} aria-label="下载 PDF" onClick={() => setPanel(null)}>
                 <Icon name="download" size={14} />
-                导出 JSON
+                下载 PDF
               </a>
-              {authRequired && <LogoutButton menuItem className={e.navMobileItem} />}
+              <LogoutButton menuItem className={e.navMobileItem} />
               <button type="button" role="menuitem" className={`${e.navMobileItem} ${e.navMobileDanger}`} onClick={() => { setPanel(null); void handleDelete(); }} disabled={deleting}>
                 <Icon name="trash" size={14} />
                 {deleting ? '删除中…' : '删除简历'}
@@ -581,21 +501,6 @@ export function EditorPage({ initialResume, publication, publishedContent = null
 
         {/* 中栏 */}
         <main className={e.main} ref={mainRef}>
-          {!publishedOnce && (
-            <FirstPublishTasks
-              checklist={checklist}
-              collapsed={taskCollapsed}
-              onToggleCollapsed={toggleTaskCollapsed}
-              onGoName={basicsId ? () => goToBasicsField('input') : null}
-              onGoContact={basicsId ? () => goToBasicsField('input[type="email"]') : null}
-              onGoHistory={goToHistory}
-              historyActionLabel={historyTarget ? '去填写' : '添加模块'}
-              previewHref={viewHref}
-              onPreview={markPreviewed}
-              onPublish={handlePublish}
-              publishing={editor.publishing}
-            />
-          )}
           {state.content.modules.length === 0 && (
             <div style={{ padding: 80, textAlign: 'center', color: 'var(--fg-3)' }}>
               <p style={{ fontFamily: 'var(--display)', fontSize: 20, color: 'var(--fg-2)', marginBottom: 8 }}>这份简历还没有模块</p>
@@ -613,20 +518,12 @@ export function EditorPage({ initialResume, publication, publishedContent = null
               onRemove={() => removeModule(m.id)}
             />
           ))}
-          <div className={e.appearance}>
-            <div className={e.appearanceNote} role="note">
-              <Icon name="info" size={14} />
-              <span>外观设置会立即影响展示页和 PDF，不需要重新发布。内容修改仍然需要点击顶栏的发布按钮才能对访客生效；下载的 PDF 按已发布内容生成。</span>
-            </div>
-            <LayoutPicker value={state.layout} onChange={(layout) => editor.dispatch({ type: 'SET_LAYOUT', layout })} />
-            <ThemePicker value={state.theme} onChange={(theme) => editor.dispatch({ type: 'SET_THEME', theme })} sampleName={basicsName} />
-          </div>
         </main>
 
         {/* 右栏 */}
         <aside className={`${e.preview} ${panel === 'preview' ? e.previewOpen : ''}`} aria-label="实时预览">
           <div className={e.previewHead}>
-            <span>A4 预览 · {LAYOUT_META[state.layout].name}</span>
+            <span data-preview-title>A4 预览 · {LAYOUT_META[state.layout].name} · {pageCount} 页</span>
             <div className={e.previewHeadRight}>
               <button type="button" className={e.zoomBtn} onClick={() => setZoom((z) => Math.max(0.7, +(z - 0.1).toFixed(2)))} aria-label="缩小">−</button>
               <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, minWidth: 36, textAlign: 'center' }}>{Math.round(zoom * 100)}%</span>
@@ -634,214 +531,21 @@ export function EditorPage({ initialResume, publication, publishedContent = null
               <button type="button" className={e.panelClose} onClick={() => setPanel(null)} aria-label="收起预览"><Icon name="x" size={14} /></button>
             </div>
           </div>
-          {/* 文档 9.2 预览关系 + 10：把两种输出形态的分工写清楚 */}
-          <div className={e.previewNote} role="note" data-preview-note>
-            <Icon name="info" size={13} />
-            <span>纸面预览：用于打印和 PDF。展示页预览：顶栏「预览」（有未发布修改时是草稿预览，仅登录可见），用于公开链接。</span>
-          </div>
           <div className={e.previewScroll}>
             {/* zoom 会真实改变布局尺寸（不像 transform 缩放留空白 / 溢出） */}
             <div className={e.previewInner} style={{ zoom }}>
-              <Sheet content={state.content} layout={state.layout} focusModuleId={activeId} />
+            <PaginatedSheet
+              content={state.content}
+              layout={state.layout}
+              typography={state.typography}
+              focusModuleId={activeId}
+              onPageCountChange={setPageCount}
+            />
             </div>
           </div>
         </aside>
       </div>
-
-      {showPublishPanel && editor.lastPublishOkAt && (
-        <PublishSuccessPanel key={editor.lastPublishOkAt.getTime()} slug={state.slug} onClose={() => setDismissedPublishAt(editor.lastPublishOkAt)} />
-      )}
     </div>
-  );
-}
-
-/* ---------- 首次发布任务条（文档 5.1） ---------- */
-
-function FirstPublishTasks({
-  checklist, collapsed, onToggleCollapsed, onGoName, onGoContact, onGoHistory, historyActionLabel, previewHref, onPreview, onPublish, publishing,
-}: {
-  checklist: FirstPublishChecklist;
-  collapsed: boolean;
-  onToggleCollapsed: () => void;
-  onGoName: (() => void) | null;
-  onGoContact: (() => void) | null;
-  onGoHistory: () => void;
-  historyActionLabel: string;
-  previewHref: string;
-  onPreview: () => void;
-  onPublish: () => void;
-  publishing: boolean;
-}) {
-  return (
-    <section className={`${e.taskCard} ${collapsed ? e.taskCardCollapsed : ''}`} data-first-publish aria-label="首次发布任务">
-      <div className={e.taskHead}>
-        <h2 className={e.taskTitle}>
-          首次发布
-          <span className={e.taskCount}>完成度 {checklist.done} / {checklist.total}</span>
-        </h2>
-        <button type="button" className={`${s.btn} ${s.btnGhost} ${s.btnSm}`} onClick={onToggleCollapsed} aria-expanded={!collapsed}>
-          {collapsed ? '展开' : '收起'}
-        </button>
-      </div>
-      {!collapsed && (
-        <>
-          <div className={e.taskProgress} aria-hidden="true">
-            <i style={{ width: `${Math.round((checklist.done / checklist.total) * 100)}%` }} />
-          </div>
-          <ol className={e.taskList}>
-            {checklist.steps.map((step) => (
-              <li key={step.key} className={`${e.taskStep} ${step.done ? e.taskDone : ''}`} data-step={step.key} data-done={step.done}>
-                <span className={e.taskMark} aria-hidden="true">{step.done && <Icon name="check" size={11} strokeWidth={2.4} />}</span>
-                <span className={e.taskLabel}>{step.label}</span>
-                <span className={e.srOnly}>{step.done ? '已完成' : '未完成'}</span>
-                {!step.done && step.key === 'name' && onGoName && (
-                  <button type="button" className={e.taskAction} onClick={onGoName}>去填写</button>
-                )}
-                {!step.done && step.key === 'contact' && onGoContact && (
-                  <button type="button" className={e.taskAction} onClick={onGoContact}>去填写</button>
-                )}
-                {!step.done && step.key === 'history' && (
-                  <button type="button" className={e.taskAction} onClick={onGoHistory}>{historyActionLabel}</button>
-                )}
-                {!step.done && step.key === 'preview' && (
-                  <a href={previewHref} target="_blank" rel="noopener noreferrer" className={e.taskAction} onClick={onPreview}>打开预览</a>
-                )}
-                {!step.done && step.key === 'publish' && (
-                  <button type="button" className={e.taskAction} onClick={onPublish} disabled={publishing}>
-                    {publishing ? '发布中…' : '发布'}
-                  </button>
-                )}
-              </li>
-            ))}
-          </ol>
-          {checklist.incomplete > 0 && (
-            <p className={e.taskWarn}>
-              <Icon name="alert" size={13} />
-              <span>另有 {checklist.incomplete} 处必填为空：这些条目不会出现在展示页，补全后即可显示。</span>
-            </p>
-          )}
-        </>
-      )}
-    </section>
-  );
-}
-
-/* ---------- 发布成功面板（文档 5.4）：公开链接 + 复制 + PDF 状态 + 打开公开页 ---------- */
-
-function PublishSuccessPanel({ slug, onClose }: { slug: string; onClose: () => void }) {
-  const publicPath = `/r/${slug}`;
-  const [pdf, setPdf] = useState<'checking' | 'ready' | 'failed'>('checking');
-  const [copied, setCopied] = useState(false);
-  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  // 轮询 HEAD：发布后 PDF 在后台生成，生成完 HEAD 会返回 200；失败 / 多次无果则提示改用打印页
-  useEffect(() => {
-    let alive = true;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    let attempts = 0;
-    const check = async () => {
-      attempts += 1;
-      let status: number | null = null;
-      try {
-        const res = await fetch(`${publicPath}/resume.pdf`, { method: 'HEAD', cache: 'no-store' });
-        status = res.status;
-      } catch {
-        status = null;
-      }
-      if (!alive) return;
-      if (status === 200) {
-        setPdf('ready');
-        return;
-      }
-      if (status === 503 || attempts >= 10) {
-        setPdf('failed');
-        return;
-      }
-      timer = setTimeout(() => void check(), 1500);
-    };
-    void check();
-    return () => {
-      alive = false;
-      if (timer) clearTimeout(timer);
-    };
-  }, [publicPath]);
-
-  useEffect(() => () => {
-    if (copyTimer.current) clearTimeout(copyTimer.current);
-  }, []);
-
-  const copyLink = async () => {
-    const url = `${window.location.origin}${publicPath}`;
-    const done = () => {
-      setCopied(true);
-      if (copyTimer.current) clearTimeout(copyTimer.current);
-      copyTimer.current = setTimeout(() => setCopied(false), 2000);
-    };
-    try {
-      await navigator.clipboard.writeText(url);
-      done();
-      return;
-    } catch {
-      /* 非安全上下文（http 局域网 IP）没有 clipboard API：退回 execCommand */
-    }
-    try {
-      const ta = document.createElement('textarea');
-      ta.value = url;
-      ta.style.position = 'fixed';
-      ta.style.opacity = '0';
-      document.body.appendChild(ta);
-      ta.select();
-      const ok = document.execCommand('copy');
-      ta.remove();
-      if (ok) done();
-      else toast('复制失败，请手动复制链接');
-    } catch {
-      toast('复制失败，请手动复制链接');
-    }
-  };
-
-  return (
-    <aside className={e.publishPanel} data-publish-panel role="status" aria-live="polite" aria-label="发布结果">
-      <div className={e.publishHead}>
-        <span className={e.publishOk} aria-hidden="true"><Icon name="check" size={14} strokeWidth={2.4} /></span>
-        <b>已发布，展示页已更新</b>
-        <button type="button" className={e.publishClose} onClick={onClose} aria-label="关闭发布结果"><Icon name="x" size={14} /></button>
-      </div>
-      <div className={e.publishRow}>
-        <span className={e.publishKey}>公开链接</span>
-        <code className={e.publishLink}>{publicPath}</code>
-        <button type="button" className={`${s.btn} ${s.btnSm}`} onClick={() => void copyLink()}>
-          <Icon name={copied ? 'check' : 'copy'} size={13} />
-          {copied ? '已复制' : '复制链接'}
-        </button>
-      </div>
-      <div className={e.publishRow}>
-        <span className={e.publishKey}>PDF</span>
-        <span className={e.publishPdf} data-pdf={pdf}>
-          {pdf === 'checking' && '正在生成…'}
-          {pdf === 'ready' && '已可下载'}
-          {pdf === 'failed' && '生成失败，可改用打印页'}
-        </span>
-        {pdf === 'ready' && (
-          <a className={`${s.btn} ${s.btnSm}`} href={`${publicPath}/resume.pdf`} target="_blank" rel="noopener noreferrer" aria-label="下载生成好的 PDF">
-            <Icon name="download" size={13} />下载
-          </a>
-        )}
-        {pdf === 'failed' && (
-          <a className={`${s.btn} ${s.btnSm}`} href={`${publicPath}/print`} target="_blank" rel="noopener noreferrer">
-            <Icon name="print" size={13} />打印页
-          </a>
-        )}
-      </div>
-      <p className={e.publishNote} data-publish-note>
-        访客访问公开链接只会看到已发布的内容，下载的 PDF 也按已发布内容生成；编辑中的草稿预览（?draft=1）只有登录后可见。
-      </p>
-      <div className={e.publishActions}>
-        <a className={`${s.btn} ${s.btnPrimary} ${s.btnSm}`} href={publicPath} target="_blank" rel="noopener noreferrer">
-          <Icon name="external" size={13} />打开公开页
-        </a>
-      </div>
-    </aside>
   );
 }
 
@@ -1010,11 +714,119 @@ function ModuleSection({ module, active, editor, locate, onRemove }: { module: M
         </div>
       </header>
       {meta.singleton === false && <p className={e.moduleDesc}>自定义模块：适合校园经历、开源贡献、志愿服务等。标题可随意命名。</p>}
-      {module.type === 'experience' && <p className={e.moduleDesc}>一段实习可以包含多个项目，每个项目写 2 到 4 个要点，以动词开头，尽量带数字。下面的检测会实时提示。</p>}
-      {module.type === 'projects' && <p className={e.moduleDesc}>大项目可以拆成多个子模块，每个模块各自的要点单独维护；小项目留空子模块，直接写要点即可。</p>}
       {module.type === 'basics' && <p className={e.moduleDesc}>招聘方看到的第一眼。头像建议用正装或干净背景的方照，一句话简介控制在 80 字以内。</p>}
       <ModuleEditor module={module} editor={editor} locate={locate} />
     </section>
+  );
+}
+
+/* ---------- 顶栏内联文字样式：字号 / 行距 / 加粗 / 恢复默认 ---------- */
+
+function TypographyToolbar({ value, onChange }: { value: ResumeTypography; onChange: (t: ResumeTypography) => void }) {
+  const set = (patch: Partial<ResumeTypography>) => onChange({ ...value, ...patch });
+  const pct = Math.round(value.fontScale * 100);
+  const isDefault = isDefaultTypography(value);
+  return (
+    <div className={e.topbarTypo} data-typography-picker role="group" aria-label="文字样式">
+      <div className={e.topbarTypoField}>
+        <span className={e.topbarTypoName} aria-hidden="true">字号</span>
+        <button
+          type="button"
+          className={e.topbarStep}
+          onClick={() => set({ fontScale: stepFontScale(value.fontScale, -1) })}
+          disabled={value.fontScale <= TYPOGRAPHY_LIMITS.fontScale.min}
+          aria-label="减小字体大小"
+          title="减小字体大小"
+        >
+          A−
+        </button>
+        <input
+          data-typo-font-scale
+          className={e.topbarRange}
+          type="range"
+          min={TYPOGRAPHY_LIMITS.fontScale.min}
+          max={TYPOGRAPHY_LIMITS.fontScale.max}
+          step={TYPOGRAPHY_LIMITS.fontScale.step}
+          value={value.fontScale}
+          onChange={(ev) => set({ fontScale: clampFontScale(Number(ev.target.value)) })}
+          aria-label="字体大小"
+          aria-valuetext={`${pct}%`}
+        />
+        <button
+          type="button"
+          className={e.topbarStep}
+          onClick={() => set({ fontScale: stepFontScale(value.fontScale, 1) })}
+          disabled={value.fontScale >= TYPOGRAPHY_LIMITS.fontScale.max}
+          aria-label="增大字体大小"
+          title="增大字体大小"
+        >
+          A+
+        </button>
+        <span className={e.topbarValue} aria-hidden="true">{pct}%</span>
+      </div>
+      <span className={e.topbarRule} aria-hidden="true" />
+      <div className={e.topbarTypoField}>
+        <span className={e.topbarTypoName} aria-hidden="true">行距</span>
+        <button
+          type="button"
+          className={e.topbarStep}
+          onClick={() => set({ lineHeight: stepLineHeight(value.lineHeight, -1) })}
+          disabled={value.lineHeight <= TYPOGRAPHY_LIMITS.lineHeight.min}
+          aria-label="减小行间距"
+          title="减小行间距"
+        >
+          −
+        </button>
+        <input
+          data-typo-line-height
+          className={e.topbarRange}
+          type="range"
+          min={TYPOGRAPHY_LIMITS.lineHeight.min}
+          max={TYPOGRAPHY_LIMITS.lineHeight.max}
+          step={TYPOGRAPHY_LIMITS.lineHeight.step}
+          value={value.lineHeight}
+          onChange={(ev) => set({ lineHeight: clampLineHeight(Number(ev.target.value)) })}
+          aria-label="行间距"
+          aria-valuetext={`${value.lineHeight.toFixed(2)} 倍`}
+        />
+        <button
+          type="button"
+          className={e.topbarStep}
+          onClick={() => set({ lineHeight: stepLineHeight(value.lineHeight, 1) })}
+          disabled={value.lineHeight >= TYPOGRAPHY_LIMITS.lineHeight.max}
+          aria-label="增大行间距"
+          title="增大行间距"
+        >
+          +
+        </button>
+        <span className={e.topbarValue} aria-hidden="true">{value.lineHeight.toFixed(2)}×</span>
+      </div>
+      <span className={e.topbarRule} aria-hidden="true" />
+      <button
+        type="button"
+        className={`${e.topbarBoldBtn} ${value.bodyBold ? e.topbarBoldOn : ''}`}
+        aria-pressed={value.bodyBold}
+        aria-label="正文加粗"
+        title="正文加粗"
+        onClick={() => set({ bodyBold: !value.bodyBold })}
+        data-typo-body-bold
+      >
+        <span className={e.topbarBoldGlyph} aria-hidden="true">B</span>
+        <span className={e.topbarBoldText}>加粗</span>
+      </button>
+      <button
+        type="button"
+        className={e.topbarReset}
+        onClick={() => onChange({ ...DEFAULT_TYPOGRAPHY })}
+        disabled={isDefault}
+        data-typo-reset
+        aria-label="恢复默认文字排版"
+        title="恢复默认文字排版"
+      >
+        <Icon name="undo" size={13} />
+        <span className={e.topbarResetText}>恢复默认</span>
+      </button>
+    </div>
   );
 }
 
@@ -1022,7 +834,7 @@ function ModuleSection({ module, active, editor, locate, onRemove }: { module: M
 
 function ThemePicker({ value, onChange, sampleName }: { value: ThemeId; onChange: (t: ThemeId) => void; sampleName: string }) {
   return (
-    <div>
+    <div className={e.themePicker} data-theme-picker>
       <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.12em', color: 'var(--fg-3)', marginBottom: 12 }}>展示页主题</div>
       <div className={e.themeRow}>
         {THEMES.map((t) => (
@@ -1034,7 +846,6 @@ function ThemePicker({ value, onChange, sampleName }: { value: ThemeId; onChange
               <span className={e.themeMiniPills}><i /><i /><i /></span>
             </span>
             <span className={e.themeName}>{t.name}</span>
-            <span className={e.themeTagline}>{t.tagline}</span>
           </button>
         ))}
       </div>
@@ -1046,8 +857,8 @@ function ThemePicker({ value, onChange, sampleName }: { value: ThemeId; onChange
 
 function LayoutPicker({ value, onChange }: { value: LayoutId; onChange: (l: LayoutId) => void }) {
   return (
-    <div>
-      <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.12em', color: 'var(--fg-3)', marginBottom: 12 }}>纸面版式</div>
+    <div className={e.layoutPicker}>
+      <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--fg-3)', marginBottom: 10 }}>纸面版式</div>
       <div className={e.layoutRow}>
         {LAYOUT_IDS.map((id) => (
           <button
@@ -1068,9 +879,128 @@ function LayoutPicker({ value, onChange }: { value: LayoutId; onChange: (l: Layo
               <i className={e.layoutMiniLine} />
             </span>
             <span className={e.layoutName}>{LAYOUT_META[id].name}</span>
-            <span className={e.layoutTagline}>{LAYOUT_META[id].tagline}</span>
           </button>
         ))}
+      </div>
+    </div>
+  );
+}
+
+/* ---------- 文字排版：字体大小 / 行间距 / 正文加粗 ---------- */
+
+function TypographyPicker({ value, onChange }: { value: ResumeTypography; onChange: (t: ResumeTypography) => void }) {
+  const set = (patch: Partial<ResumeTypography>) => onChange({ ...value, ...patch });
+  const pct = Math.round(value.fontScale * 100);
+  const isDefault = isDefaultTypography(value);
+  return (
+    <div className={e.typoPanel} data-typography-picker>
+      <div className={e.typoHead}>
+        <span className={e.typoTitle}>文字排版</span>
+        <button
+          type="button"
+          className={e.typoReset}
+          onClick={() => onChange({ ...DEFAULT_TYPOGRAPHY })}
+          disabled={isDefault}
+          data-typo-reset
+        >
+          恢复默认
+        </button>
+      </div>
+
+      <div className={e.typoGrid}>
+        <div className={e.typoField}>
+          <label className={e.typoName} htmlFor="typo-font-scale">字体大小</label>
+          <output className={e.typoValue} htmlFor="typo-font-scale">{pct}%</output>
+          <div className={e.typoControl}>
+            <button
+              type="button"
+              className={e.typoStep}
+              onClick={() => set({ fontScale: stepFontScale(value.fontScale, -1) })}
+              disabled={value.fontScale <= TYPOGRAPHY_LIMITS.fontScale.min}
+              aria-label="减小字体大小"
+            >
+              A−
+            </button>
+            <input
+              id="typo-font-scale"
+              data-typo-font-scale
+              className={e.typoRange}
+              type="range"
+              min={TYPOGRAPHY_LIMITS.fontScale.min}
+              max={TYPOGRAPHY_LIMITS.fontScale.max}
+              step={TYPOGRAPHY_LIMITS.fontScale.step}
+              value={value.fontScale}
+              onChange={(ev) => set({ fontScale: clampFontScale(Number(ev.target.value)) })}
+              aria-label="字体大小"
+              aria-valuetext={`${pct}%`}
+            />
+            <button
+              type="button"
+              className={e.typoStep}
+              onClick={() => set({ fontScale: stepFontScale(value.fontScale, 1) })}
+              disabled={value.fontScale >= TYPOGRAPHY_LIMITS.fontScale.max}
+              aria-label="增大字体大小"
+            >
+              A+
+            </button>
+          </div>
+        </div>
+
+        <div className={e.typoField}>
+          <label className={e.typoName} htmlFor="typo-line-height">行间距</label>
+          <output className={e.typoValue} htmlFor="typo-line-height">{value.lineHeight.toFixed(2)}×</output>
+          <div className={e.typoControl}>
+            <button
+              type="button"
+              className={e.typoStep}
+              onClick={() => set({ lineHeight: stepLineHeight(value.lineHeight, -1) })}
+              disabled={value.lineHeight <= TYPOGRAPHY_LIMITS.lineHeight.min}
+              aria-label="减小行间距"
+            >
+              −
+            </button>
+            <input
+              id="typo-line-height"
+              data-typo-line-height
+              className={e.typoRange}
+              type="range"
+              min={TYPOGRAPHY_LIMITS.lineHeight.min}
+              max={TYPOGRAPHY_LIMITS.lineHeight.max}
+              step={TYPOGRAPHY_LIMITS.lineHeight.step}
+              value={value.lineHeight}
+              onChange={(ev) => set({ lineHeight: clampLineHeight(Number(ev.target.value)) })}
+              aria-label="行间距"
+              aria-valuetext={`${value.lineHeight.toFixed(2)} 倍`}
+            />
+            <button
+              type="button"
+              className={e.typoStep}
+              onClick={() => set({ lineHeight: stepLineHeight(value.lineHeight, 1) })}
+              disabled={value.lineHeight >= TYPOGRAPHY_LIMITS.lineHeight.max}
+              aria-label="增大行间距"
+            >
+              +
+            </button>
+          </div>
+        </div>
+
+        <div className={e.typoField}>
+          <span className={e.typoName} id="typo-body-bold-label">加粗</span>
+          <span className={e.typoValue}>{value.bodyBold ? '已开启' : '关闭'}</span>
+          <div className={e.typoControl}>
+            <button
+              type="button"
+              className={`${e.typoBoldToggle} ${value.bodyBold ? e.typoBoldOn : ''}`}
+              aria-pressed={value.bodyBold}
+              aria-labelledby="typo-body-bold-label"
+              onClick={() => set({ bodyBold: !value.bodyBold })}
+              data-typo-body-bold
+            >
+              <span className={e.typoBoldGlyph} aria-hidden="true">B</span>
+              {value.bodyBold ? '正文已加粗' : '加粗正文'}
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );

@@ -1,17 +1,14 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
-import Link from 'next/link';
 import s from './showcase.module.css';
 import { Icon } from '@/components/ui/icon';
+import { CampusShowcase } from './campus-showcase';
 import { toBlocks, THEMES, type Block, type Entry } from '@/lib/resume/render';
 import type { ModuleType, Resume, ThemeId } from '@/lib/resume/schema';
-
-interface ShowcaseProps {
-  resume: Resume;
-  /** 草稿预览（仅登录后可达）：底部挂提示条，"打印"也指向草稿的打印页 */
-  draft?: boolean;
-}
+import { typographyCssVars } from '@/lib/resume/typography';
+import { richTextToPlainText } from '@/lib/resume/rich-text';
+import { RichTextView } from '@/components/resume/rich-text-view';
 
 /** 各模块在展示页上的英文小标签 */
 const SECTION_LABEL: Partial<Record<ModuleType, string>> = {
@@ -46,13 +43,18 @@ function featuredFirst(entries: Entry[]): Entry[] {
   return featured.length > 0 && featured.length < entries.length ? [...featured, ...entries.filter((e) => !e.featured)] : entries;
 }
 
-export function Showcase({ resume, draft = false }: ShowcaseProps) {
+/** 校招蓝（classic）是固定纸面版式，展示页直接复用分页纸面；其余版式继续主题化展示页。 */
+export function Showcase({ resume }: { resume: Resume }) {
+  if (resume.layout === 'classic') return <CampusShowcase resume={resume} />;
+  return <ThemedShowcase resume={resume} />;
+}
+
+function ThemedShowcase({ resume }: { resume: Resume }) {
   const blocks = useMemo(() => toBlocks(resume.content), [resume.content]);
   const basics = blocks.find((b) => b.kind === 'basics');
   // 除 basics 外按编辑器里的模块顺序渲染，标题用模块自己的标题
   const sections = blocks.filter(isSectionBlock).filter(hasContent);
   const projects = sections.find((b) => b.kind === 'entries' && b.moduleType === 'projects');
-  const printUrl = draft ? `/r/${resume.slug}/print?draft=1` : `/r/${resume.slug}/print`;
 
   const [theme, setTheme] = useState<ThemeId>(resume.theme);
   // 根节点带 data-theme：首屏（SSR 的 HTML）就按简历主题渲染，不必等水合后才换肤；
@@ -67,19 +69,13 @@ export function Showcase({ resume, draft = false }: ShowcaseProps) {
   const mainSections = twoColumn ? sections.filter((b) => !RAIL_TYPES.has(b.moduleType)) : sections;
 
   return (
-    <div className={s.page} data-theme={theme} data-layout={resume.layout}>
+    <div className={s.page} data-theme={theme} data-layout={resume.layout} style={typographyCssVars(resume.typography)}>
       <ProgressBar />
-      {draft && (
-        <div className={s.draftBanner} role="status">
-          <span>草稿预览 · 访客看到的是已发布的版本；下载的 PDF 也来自已发布内容</span>
-          <Link className={s.draftLink} href={`/edit/${resume.id}`}>返回编辑</Link>
-        </div>
-      )}
-      <Toolbar theme={theme} onTheme={setTheme} printUrl={printUrl} />
+      <Toolbar theme={theme} onTheme={setTheme} />
       {!twoColumn && <Toc items={sections.map((b) => ({ id: b.moduleId, label: b.title }))} />}
       <Animations />
       <div className={s.wrap}>
-        {basics?.kind === 'basics' && <Hero basics={basics} printUrl={printUrl} pdfUrl={draft ? undefined : `/r/${resume.slug}/resume.pdf`} projectsId={projects?.moduleId} />}
+        {basics?.kind === 'basics' && <Hero basics={basics} pdfUrl={`/r/${resume.slug}/resume.pdf`} projectsId={projects?.moduleId} />}
         {twoColumn ? (
           <div className={s.twoCol}>
             <main>
@@ -125,13 +121,9 @@ function ContactRail({ basics }: { basics: Extract<Block, { kind: 'basics' }> })
 }
 
 /* ---------- 工具条 ---------- */
-function Toolbar({ theme, onTheme, printUrl }: { theme: ThemeId; onTheme: (t: ThemeId) => void; printUrl: string }) {
+function Toolbar({ theme, onTheme }: { theme: ThemeId; onTheme: (t: ThemeId) => void }) {
   return (
     <div className={s.toolbar} role="toolbar" aria-label="页面工具">
-      <a className={s.toolBtn} href={printUrl} target="_blank" rel="noopener noreferrer">
-        <Icon name="print" size={14} />
-        <span>打印</span>
-      </a>
       {/* 主题切换是查看偏好：收进「样式」次级菜单，不与下载 / 联系处在同一视觉层级（文档 9.3 行动优先级） */}
       <details className={s.styleMenu} data-style-menu>
         <summary className={s.styleSummary} aria-label="切换页面样式">样式</summary>
@@ -189,13 +181,12 @@ function ProgressBar() {
 /* ---------- Hero ---------- */
 interface HeroProps {
   basics: Extract<Block, { kind: 'basics' }>;
-  printUrl: string;
-  /** 已发布时有真正的 PDF 直链；草稿预览退回打印页 */
+  /** 当前简历的 PDF 直链 */
   pdfUrl?: string;
   projectsId?: string;
 }
 
-function Hero({ basics, printUrl, pdfUrl, projectsId }: HeroProps) {
+function Hero({ basics, pdfUrl, projectsId }: HeroProps) {
   const chars = Array.from(basics.name);
   const titles = basics.headlines.length > 0 ? basics.headlines : [basics.headline].filter(Boolean);
   return (
@@ -223,15 +214,10 @@ function Hero({ basics, printUrl, pdfUrl, projectsId }: HeroProps) {
         {basics.summary && <p className={s.heroSummary}>{basics.summary}</p>}
         {/* 行动优先级（文档 9.3）：下载 PDF > 联系我 > 查看项目；主题切换已收进右上角「样式」菜单 */}
         <div className={s.heroActions}>
-          {pdfUrl ? (
+          {pdfUrl && (
             <a className={`${s.btn} ${s.btnPrimary}`} href={pdfUrl} target="_blank" rel="noopener noreferrer">
               <Icon name="download" size={16} />
               简历 PDF
-            </a>
-          ) : (
-            <a className={s.btn} href={printUrl} target="_blank" rel="noopener noreferrer" title="这是草稿预览：草稿不会生成 PDF，下载 PDF 来自已发布内容">
-              <Icon name="print" size={16} />
-              打印草稿页
             </a>
           )}
           {basics.email && <a className={s.btn} href={`mailto:${basics.email}`}>联系我</a>}
@@ -495,10 +481,14 @@ function ProjectCarousel({ title, entries }: { title: string; entries: Entry[] }
             <div className={s.detailMeta}>
               {current.period && <span className={s.year}>{current.period}</span>}
               {current.secondary && <span className={s.role}>{current.secondary}</span>}
+              {current.department && <span className={s.role}>{current.department}</span>}
+              {current.location && <span className={s.role}>{current.location}</span>}
             </div>
             <h3 className={s.detailName}>{current.primary}</h3>
-            {current.summary && <p className={s.detailDesc}>{current.summary}</p>}
-            {current.subprojects && current.subprojects.length > 0 && (
+            {current.detail ? (
+              <RichTextView html={current.detail} className={s.richDetail} />
+            ) : current.summary && <p className={s.detailDesc}>{current.summary}</p>}
+            {current.submoduleMode && current.subprojects && current.subprojects.length > 0 && (
               <div className={s.subprojects}>
                 {current.subprojects.map((sp) => (
                   <div key={sp.id} className={s.subproject}>
@@ -512,12 +502,14 @@ function ProjectCarousel({ title, entries }: { title: string; entries: Entry[] }
                         </a>
                       ))}
                     </div>
-                    {sp.tags.length > 0 && (
+                    {!sp.detail && sp.tags.length > 0 && (
                       <div className={s.tlTags}>
                         {sp.tags.map((t, i) => <span key={i}>{t}</span>)}
                       </div>
                     )}
-                    {sp.bullets.length > 0 && (
+                    {sp.detail ? (
+                      <RichTextView html={sp.detail} className={s.richDetail} />
+                    ) : sp.bullets.length > 0 && (
                       <ul>
                         {sp.bullets.map((b, i) => <li key={i}>{b}</li>)}
                       </ul>
@@ -526,12 +518,12 @@ function ProjectCarousel({ title, entries }: { title: string; entries: Entry[] }
                 ))}
               </div>
             )}
-            {current.tags.length > 0 && (
+            {!current.detail && current.tags.length > 0 && (
               <div className={s.stack}>
                 {current.tags.map((t, i) => <span key={i}>{t}</span>)}
               </div>
             )}
-            {current.links && current.links.length > 0 && (
+            {!current.detail && current.links && current.links.length > 0 && (
               <div className={s.detailLinks}>
                 {current.links.map((l, i) => (
                   <a key={i} href={l.url} target="_blank" rel="noopener noreferrer">
@@ -580,13 +572,15 @@ function ProjectCarousel({ title, entries }: { title: string; entries: Entry[] }
                         {p.secondary && <span className={s.role}>{p.secondary}</span>}
                       </div>
                       <span className={s.name}>{p.primary}</span>
-                      {p.summary && <span className={s.desc}>{p.summary}</span>}
-                      {p.subprojects && p.subprojects.length > 0 && (
+                      {p.detail ? (
+                        <span className={s.desc}>{richTextToPlainText(p.detail).slice(0, 110)}</span>
+                      ) : p.summary && <span className={s.desc}>{p.summary}</span>}
+                      {p.submoduleMode && p.subprojects && p.subprojects.length > 0 && (
                         <span className={s.cardSubs}>
                           {p.subprojects.map((sp) => <span key={sp.id}>{sp.name}</span>)}
                         </span>
                       )}
-                      {p.tags.length > 0 && (
+                      {!p.detail && p.tags.length > 0 && (
                         <span className={s.stack}>
                           {p.tags.slice(0, 6).map((t, k) => <span key={k}>{t}</span>)}
                         </span>
@@ -632,13 +626,15 @@ function ProjectCarousel({ title, entries }: { title: string; entries: Entry[] }
                   </div>
                 )}
                 <h3 className={s.projectItemName}>{p.primary}</h3>
-                {p.summary && <p className={s.projectItemDesc}>{p.summary}</p>}
-                {p.subprojects && p.subprojects.length > 0 && (
+                {p.detail ? (
+                  <div className={s.projectItemDesc}><RichTextView html={p.detail} className={s.richDetail} /></div>
+                ) : p.summary && <p className={s.projectItemDesc}>{p.summary}</p>}
+                {p.submoduleMode && p.subprojects && p.subprojects.length > 0 && (
                   <div className={s.cardSubs}>
                     {p.subprojects.map((sp) => <span key={sp.id}>{sp.name}</span>)}
                   </div>
                 )}
-                {p.tags.length > 0 && (
+                {!p.detail && p.tags.length > 0 && (
                   <div className={s.projectItemTags}>
                     {p.tags.map((t, k) => <span key={k}>{t}</span>)}
                   </div>
@@ -703,54 +699,59 @@ function Timeline({ entries }: { entries: Entry[] }) {
   return (
     <div className={s.timeline} ref={wrapRef}>
       <div className={s.timelineProgress} ref={barRef} />
-      {entries.map((e) => (
-        <div key={e.id} data-entry={e.id} className={`${s.tlItem} ${lit.has(e.id) ? s.lit : ''} ${s.reveal} ${lit.has(e.id) ? s.revealIn : ''}`}>
-          <span className={s.tlDot} />
-          <div className={s.tlHead}>
-            <span className={s.tlOrg}>{e.primary}</span>
-            {e.secondary && <span className={s.tlRole}>{e.secondary}</span>}
-            {e.period && <span className={s.tlTime}>{e.period}</span>}
-          </div>
-          {e.bullets.length > 0 && (
-            <ul>
-              {e.bullets.map((b, i) => <li key={i}>{b}</li>)}
-            </ul>
-          )}
-          {e.subprojects && e.subprojects.length > 0 && (
-            <div className={s.subprojects}>
-              {e.subprojects.map((sp) => (
-                <div key={sp.id} className={s.subproject}>
-                  <div className={s.subHead}>
-                    <span className={s.subName}>{sp.name}</span>
-                    {sp.role && <span className={s.subRole}>{sp.role}</span>}
-                    {sp.links.map((l, i) => (
-                      <a key={i} className={s.subLink} href={l.url} target="_blank" rel="noopener noreferrer">
-                        {l.label || l.url.replace(/^https?:\/\//, '')}
-                        <Icon name="external" size={12} />
-                      </a>
-                    ))}
-                  </div>
-                  {sp.tags.length > 0 && (
-                    <div className={s.tlTags}>
-                      {sp.tags.map((t, i) => <span key={i}>{t}</span>)}
+      {entries.map((e) => {
+        const meta = [e.secondary, e.department, e.location].filter(Boolean).join(' · ');
+        return (
+          <div key={e.id} data-entry={e.id} className={`${s.tlItem} ${lit.has(e.id) ? s.lit : ''} ${s.reveal} ${lit.has(e.id) ? s.revealIn : ''}`}>
+            <span className={s.tlDot} />
+            <div className={s.tlHead}>
+              <span className={s.tlOrg}>{e.primary}</span>
+              {meta && <span className={s.tlRole}>{meta}</span>}
+              {e.period && <span className={s.tlTime}>{e.period}</span>}
+            </div>
+            {e.detail ? (
+              <RichTextView html={e.detail} className={s.richDetail} />
+            ) : e.bullets.length > 0 && (
+              <ul>
+                {e.bullets.map((b, i) => <li key={i}>{b}</li>)}
+              </ul>
+            )}
+            {e.submoduleMode && e.subprojects && e.subprojects.length > 0 && (
+              <div className={s.subprojects}>
+                {e.subprojects.map((sp) => (
+                  <div key={sp.id} className={s.subproject}>
+                    <div className={s.subHead}>
+                      <span className={s.subName}>{sp.name}</span>
+                      {sp.role && <span className={s.subRole}>{sp.role}</span>}
                     </div>
-                  )}
-                  {sp.bullets.length > 0 && (
-                    <ul>
-                      {sp.bullets.map((b, i) => <li key={i}>{b}</li>)}
-                    </ul>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-          {e.tags.length > 0 && (
-            <div className={s.tlTags}>
-              {e.tags.map((t, i) => <span key={i}>{t}</span>)}
-            </div>
-          )}
-        </div>
-      ))}
+                    {sp.detail ? (
+                      <RichTextView html={sp.detail} className={s.richDetail} />
+                    ) : (
+                      <>
+                        {sp.tags.length > 0 && (
+                          <div className={s.tlTags}>
+                            {sp.tags.map((t, i) => <span key={i}>{t}</span>)}
+                          </div>
+                        )}
+                        {sp.bullets.length > 0 && (
+                          <ul>
+                            {sp.bullets.map((b, i) => <li key={i}>{b}</li>)}
+                          </ul>
+                        )}
+                      </>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+            {!e.detail && e.tags.length > 0 && (
+              <div className={s.tlTags}>
+                {e.tags.map((t, i) => <span key={i}>{t}</span>)}
+              </div>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }

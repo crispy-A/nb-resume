@@ -8,9 +8,16 @@
  * "可保存" 与 "可展示" 是两层约束：
  * - 可保存（本文件的 schema）：用户可编辑的文本字段不设 min(1)，URL 不强制合法，
  *   保证编辑中途（刚点「添加一条」、链接还没敲完）自动保存不会被校验拦下。
- * - 可展示（REQUIRED_FIELDS / isComplete）：必填为空的条目不进预览 / 展示 / 打印，编辑器会提示。
+ * - 可展示（REQUIRED_FIELDS / isComplete）：必填为空的条目不进预览 / 展示 / PDF，编辑器会提示。
  */
 import { z } from 'zod';
+import {
+  RICH_TEXT_MAX,
+  escapeHtml,
+  richTextFromBullets,
+  richTextParagraphs,
+  sanitizeRichTextHtml,
+} from './rich-text';
 
 /* ---------- 通用片段 ---------- */
 
@@ -55,15 +62,39 @@ export const BasicsSchema = z.object({
 export type Basics = z.infer<typeof BasicsSchema>;
 
 /** 子项目：实习 / 项目经历下的二级单位，每个有自己的要点 */
-export const SubProjectSchema = z.object({
+function legacySubprojectDetail(o: Record<string, unknown>): string {
+  const parts: string[] = [];
+  if (typeof o.summary === 'string' && o.summary.trim()) parts.push(o.summary);
+  let html = richTextParagraphs(parts);
+  if (Array.isArray(o.bullets)) html += richTextFromBullets(o.bullets as string[]);
+  if (Array.isArray(o.tags) && o.tags.length) html += `<p>${escapeHtml(`技术栈：${(o.tags as string[]).join('、')}`)}</p>`;
+  if (Array.isArray(o.links)) {
+    for (const l of o.links as { label?: string; url?: string }[]) {
+      const url = normalizeUrl(l.url ?? '');
+      if (url) html += `<p><a href="${escapeHtml(url)}">${escapeHtml(l.label || url)}</a></p>`;
+    }
+  }
+  return html;
+}
+
+function upgradeSubproject(v: unknown): unknown {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return v;
+  const o = v as Record<string, unknown>;
+  const detail = typeof o.detail === 'string' && o.detail.trim() ? o.detail : legacySubprojectDetail(o);
+  return { ...o, detail: sanitizeRichTextHtml(detail) };
+}
+
+export const SubProjectSchema = z.preprocess(upgradeSubproject, z.object({
   id: z.string().min(1),
   name: z.string().max(80).default(''),
   role: z.string().max(60).default(''),
+  /** 通用富文本编辑框（HTML 白名单） */
+  detail: z.string().max(RICH_TEXT_MAX).default(''),
   summary: z.string().max(200).default(''),
   tags: TagListSchema,
   bullets: z.array(z.string().max(BULLET_MAX)).max(12).default([]),
   links: z.array(LinkSchema).max(3).default([]),
-});
+}));
 export type SubProject = z.infer<typeof SubProjectSchema>;
 
 /**
@@ -81,15 +112,86 @@ function upgradeToSubprojects(v: unknown): unknown {
   return v;
 }
 
+function legacyEntriesDetail(o: Record<string, unknown>, submoduleMode: boolean, kind: 'experience' | 'projects'): string {
+  const html: string[] = [];
+  if (typeof o.summary === 'string' && o.summary.trim()) html.push(`<p>${escapeHtml(o.summary)}</p>`);
+  if (kind === 'projects' && Array.isArray(o.links)) {
+    for (const l of o.links as { label?: string; url?: string }[]) {
+      const url = normalizeUrl(l.url ?? '');
+      if (url) html.push(`<p><a href="${escapeHtml(url)}">${escapeHtml(l.label || url)}</a></p>`);
+    }
+  }
+  if (Array.isArray(o.tags) && o.tags.length) html.push(`<p>${escapeHtml(`技术栈：${(o.tags as string[]).join('、')}`)}</p>`);
+  const subs = Array.isArray(o.subprojects) ? (o.subprojects as Record<string, unknown>[]) : [];
+  const flat = subs.filter((sp) => !String(sp.name ?? '').trim());
+  const named = subs.filter((sp) => String(sp.name ?? '').trim());
+  if (!submoduleMode && named.length > 0) {
+    // 旧数据默认会保留子模块；只有关闭子模块模式时才把子模块内容合并进主编辑框
+    for (const sp of named) {
+      const name = String(sp.name ?? '').trim();
+      const role = String(sp.role ?? '').trim();
+      html.push(`<p><strong>${escapeHtml(role ? `${name} · ${role}` : name)}</strong></p>`);
+      const bullets = Array.isArray(sp.bullets) ? (sp.bullets as string[]) : [];
+      html.push(richTextFromBullets(bullets));
+      if (typeof sp.summary === 'string' && sp.summary.trim()) html.push(`<p>${escapeHtml(sp.summary)}</p>`);
+    }
+  }
+  const parentBullets = flat.flatMap((sp) => (Array.isArray(sp.bullets) ? (sp.bullets as string[]) : []));
+  html.push(richTextFromBullets(parentBullets));
+  return html.join('');
+}
+
+function upgradeExperienceItem(v: unknown): unknown {
+  const base = upgradeToSubprojects(v);
+  if (!base || typeof base !== 'object' || Array.isArray(base)) return base;
+  const o = base as Record<string, unknown>;
+  const subs = Array.isArray(o.subprojects) ? o.subprojects : [];
+  const hasNamedSubs = subs.some((sp) => sp && typeof sp === 'object' && String((sp as Record<string, unknown>).name ?? '').trim() !== '');
+  const submoduleMode = typeof o.submoduleMode === 'boolean' ? o.submoduleMode : hasNamedSubs;
+  const detail = typeof o.detail === 'string' && o.detail.trim()
+    ? o.detail
+    : legacyEntriesDetail(o, submoduleMode, 'experience');
+  return {
+    ...o,
+    department: typeof o.department === 'string' ? o.department : '',
+    submoduleMode,
+    detail: sanitizeRichTextHtml(detail),
+  };
+}
+
+function upgradeProjectItem(v: unknown): unknown {
+  const base = upgradeToSubprojects(v);
+  if (!base || typeof base !== 'object' || Array.isArray(base)) return base;
+  const o = base as Record<string, unknown>;
+  const subs = Array.isArray(o.subprojects) ? o.subprojects : [];
+  const hasNamedSubs = subs.some((sp) => sp && typeof sp === 'object' && String((sp as Record<string, unknown>).name ?? '').trim() !== '');
+  const submoduleMode = typeof o.submoduleMode === 'boolean' ? o.submoduleMode : hasNamedSubs;
+  const detail = typeof o.detail === 'string' && o.detail.trim()
+    ? o.detail
+    : legacyEntriesDetail(o, submoduleMode, 'projects');
+  return {
+    ...o,
+    department: typeof o.department === 'string' ? o.department : '',
+    submoduleMode,
+    detail: sanitizeRichTextHtml(detail),
+  };
+}
+
 /** 经历类（工作 / 实习 / 校园 / 志愿）：公司 → 多个子项目 → 每个项目多个要点 */
 export const ExperienceItemSchema = z.preprocess(
-  upgradeToSubprojects,
+  upgradeExperienceItem,
   z.object({
     id: z.string().min(1),
     org: z.string().max(60),
     role: z.string().max(60).default(''),
+    /** 所在部门 */
+    department: z.string().max(60).default(''),
     location: z.string().max(40).default(''),
     period: DateRangeSchema,
+    /** 通用富文本编辑框（工作内容） */
+    detail: z.string().max(RICH_TEXT_MAX).default(''),
+    /** 是否启用子模块模式（默认关闭；旧数据带子项目时保持开启） */
+    submoduleMode: z.boolean().default(false),
     url: z.string().max(300).default(''),
     tags: TagListSchema,
     subprojects: z.array(SubProjectSchema).max(12).default([]),
@@ -100,12 +202,16 @@ export const ExperienceItemSchema = z.preprocess(
 export type ExperienceItem = z.infer<typeof ExperienceItemSchema>;
 
 export const ProjectItemSchema = z.preprocess(
-  upgradeToSubprojects,
+  upgradeProjectItem,
   z.object({
     id: z.string().min(1),
     name: z.string().max(80),
     role: z.string().max(60).default(''),
+    department: z.string().max(60).default(''),
+    location: z.string().max(40).default(''),
     period: DateRangeSchema,
+    detail: z.string().max(RICH_TEXT_MAX).default(''),
+    submoduleMode: z.boolean().default(false),
     summary: z.string().max(300).default(''),
     tags: TagListSchema,
     subprojects: z.array(SubProjectSchema).max(12).default([]),
@@ -276,17 +382,44 @@ export type ThemeId = (typeof THEME_IDS)[number];
 
 /**
  * 纸面版式：决定文档的结构与排版风格（与主题解耦，主题只管配色与字体）。
- * 编辑器的 A4 预览、打印页、服务端生成的 PDF 共用同一套；展示页按版式做对应呈现。
+ * 编辑器的 A4 分页预览、服务端生成的 PDF 共用同一套；展示页按版式做对应呈现。
  */
 export const LAYOUT_IDS = ['classic', 'twoColumn', 'minimal', 'academic'] as const;
 export type LayoutId = (typeof LAYOUT_IDS)[number];
 
 export const LAYOUT_META: Record<LayoutId, { name: string; tagline: string }> = {
-  classic: { name: '经典单栏', tagline: '信息密度均衡，小节用分隔线' },
+  classic: { name: '校招蓝', tagline: '蓝线分区 · 宋体正文 · 校招常用单栏' },
   twoColumn: { name: '双栏经典', tagline: '主栏写经历，侧栏放联系方式与技能' },
   minimal: { name: '极简单栏', tagline: '去掉装饰，只留文字与细线' },
   academic: { name: '学术 CV', tagline: '衬线字体、小节编号，适合科研与教职' },
 };
+
+/** 文字排版的可调范围与默认值；边界与编辑器滑杆、PATCH 校验共用。 */
+export const TYPOGRAPHY_LIMITS = {
+  fontScale: { min: 0.85, max: 1.2, step: 0.05 },
+  lineHeight: { min: 1.2, max: 2, step: 0.05 },
+} as const;
+
+export const DEFAULT_TYPOGRAPHY = { fontScale: 1, lineHeight: 1.5, bodyBold: false } as const;
+
+/**
+ * 文档级文字排版（外观）：字号倍率 / 行间距 / 正文加粗。
+ * 与主题、版式一样是每份简历自己的设置；不改内容结构，A4 预览、PDF、展示页共用。
+ */
+export const TypographySchema = z.object({
+  fontScale: z
+    .number()
+    .min(TYPOGRAPHY_LIMITS.fontScale.min, '字号倍率过小')
+    .max(TYPOGRAPHY_LIMITS.fontScale.max, '字号倍率过大')
+    .default(DEFAULT_TYPOGRAPHY.fontScale),
+  lineHeight: z
+    .number()
+    .min(TYPOGRAPHY_LIMITS.lineHeight.min, '行间距过小')
+    .max(TYPOGRAPHY_LIMITS.lineHeight.max, '行间距过大')
+    .default(DEFAULT_TYPOGRAPHY.lineHeight),
+  bodyBold: z.boolean().default(DEFAULT_TYPOGRAPHY.bodyBold),
+});
+export type ResumeTypography = z.infer<typeof TypographySchema>;
 
 export const ResumeContentSchema = z.object({
   modules: z.array(ModuleSchema).max(16),
@@ -300,6 +433,8 @@ export const ResumeSchema = z.object({
   theme: z.enum(THEME_IDS),
   /** 纸面版式；老数据（没有这个字段）默认经典单栏 */
   layout: z.enum(LAYOUT_IDS).default('classic'),
+  /** 文字排版（字号 / 行间距 / 正文加粗）；老数据（没有这个字段）用默认值 */
+  typography: TypographySchema.default({ ...DEFAULT_TYPOGRAPHY }),
   content: ResumeContentSchema,
 });
 export type Resume = z.infer<typeof ResumeSchema>;
@@ -310,6 +445,7 @@ export const UpdateResumeInputSchema = z.object({
   slug: z.string().min(1).max(60).regex(/^[a-z0-9-]+$/).optional(),
   theme: z.enum(THEME_IDS).optional(),
   layout: z.enum(LAYOUT_IDS).optional(),
+  typography: TypographySchema.optional(),
   content: ResumeContentSchema.optional(),
 });
 export type UpdateResumeInput = z.infer<typeof UpdateResumeInputSchema>;
@@ -320,6 +456,7 @@ export const CreateResumeInputSchema = z.object({
   theme: z.enum(THEME_IDS).default('editorial'),
   /** sample：预填示例内容；blank：模块齐全但字段留空 */
   template: z.enum(['sample', 'blank']).default('sample'),
+  typography: TypographySchema.optional(),
 });
 export type CreateResumeInput = z.infer<typeof CreateResumeInputSchema>;
 
@@ -374,11 +511,11 @@ export function formatDate(v: string): string {
   return parts.join('.');
 }
 
-/** 展示 / 打印时放行的协议；javascript: / data: 等一律丢弃，用户填的链接不能变成可执行脚本 */
+/** 展示 / PDF 时放行的协议；javascript: / data: 等一律丢弃，用户填的链接不能变成可执行脚本 */
 const SAFE_SCHEMES = new Set(['http', 'https', 'mailto', 'tel']);
 
 /**
- * 用户可能只填 github.com/me：展示 / 打印时补 https://；空值原样返回。
+ * 用户可能只填 github.com/me：展示 / PDF 时补 https://；空值原样返回。
  * 已带协议头的只放行 SAFE_SCHEMES，其余返回空串，调用方据此不渲染链接 / 图片。
  */
 export function normalizeUrl(u: string): string {
@@ -395,7 +532,7 @@ export function normalizeUrl(u: string): string {
   return `https://${v}`;
 }
 
-/** 发布态必填字段：编辑时允许为空，但为空的条目不进预览 / 展示 / 打印 */
+/** 展示态必填字段：编辑时允许为空，但为空的条目不进预览 / 展示 / PDF */
 const REQUIRED_FIELDS: Partial<Record<ModuleType, readonly string[]>> = {
   basics: ['name'],
   education: ['school'],

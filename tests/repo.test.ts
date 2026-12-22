@@ -96,45 +96,27 @@ const withName = (content: ReturnType<typeof buildDefaultContent>, name: string)
 });
 const nameOf = (content: { modules: { type: string; items: unknown }[] }) => (content.modules.find((m) => m.type === 'basics')!.items as { name: string }).name;
 
-test('草稿与发布：未发布时对外不可见；发布后展示页读快照，之后的编辑不影响它', async () => {
+test('保存即生效：没有草稿 / 发布两态，展示页直接读取当前内容、标题与外观', async () => {
   const content = buildDefaultContent();
-  const r = await repo.createResume({ title: '发布测试', slug: 'pub', content });
+  const r = await repo.createResume({ title: '保存测试', slug: 'live', content });
+  assert.equal(nameOf((await repo.getResumeBySlug('live'))!.content), '陈可欣', '新建保存后即可从展示数据读取');
+  const before = (await repo.getResumeStateBySlug('live'))!;
 
-  // 从未发布
-  let draft = (await repo.getResumeDraft(r.id))!;
-  assert.equal(draft.publication.publishedAt, null);
-  assert.equal(draft.publication.hasUnpublishedChanges, true);
-  assert.equal(draft.publishedContent, null);
-  assert.equal(await repo.getPublishedBySlug('pub'), null, '未发布 → 展示页拿不到');
-  assert.deepEqual(await repo.listPublished(), []);
+  await repo.updateResume(r.id, { content: withName(content, '新的名字') });
+  assert.equal(nameOf((await repo.getResumeBySlug('live'))!.content), '新的名字', '保存后的内容立即成为展示页读到的版本');
+  const afterUpdate = (await repo.getResumeStateBySlug('live'))!;
+  assert.ok(afterUpdate.updatedAt.getTime() >= before.updatedAt.getTime(), '保存会刷新 updatedAt（PDF 新鲜度依据）');
 
-  // 发布
-  const published = await repo.publishResume(r.id, r.content);
-  assert.ok(published.publication.publishedAt instanceof Date);
-  assert.equal(published.publication.hasUnpublishedChanges, false);
-  assert.ok((await repo.getPublishedBySlug('pub'))!, '发布后对外可见');
-  assert.equal((await repo.listPublished()).length, 1);
-
-  // 再编辑：草稿变了，已发布版本不变
-  await repo.updateResume(r.id, { content: withName(content, '草稿里的新名字') });
-  assert.equal(nameOf((await repo.getPublishedBySlug('pub'))!.content), '陈可欣', '已发布版本不受草稿影响');
-  draft = (await repo.getResumeDraft(r.id))!;
-  assert.equal(nameOf(draft.resume.content), '草稿里的新名字', '编辑器读草稿');
-  assert.equal(draft.publication.hasUnpublishedChanges, true);
-  assert.equal((await repo.listResumes())[0].publication.hasUnpublishedChanges, true, '后台列表也带这个状态');
-
-  // 把内容改回原样：与已发布快照一致 → 不再提示"有未发布的修改"
-  await repo.updateResume(r.id, { content });
-  assert.equal((await repo.getResumeDraft(r.id))!.publication.hasUnpublishedChanges, false, '改回原样后与已发布一致');
-
-  // 改标题 / 主题不算内容改动（它们即时生效，不经过发布）
+  // 改标题 / 主题也立即生效（现在只有一份当前数据）
   await repo.updateResume(r.id, { title: '只改标题', theme: 'sakura' });
-  assert.equal((await repo.getResumeDraft(r.id))!.publication.hasUnpublishedChanges, false);
-  assert.equal((await repo.getPublishedBySlug('pub'))!.theme, 'sakura', '主题改动对外即时生效');
-
-  // 发布不存在的简历 → ResumeNotFound
-  await assert.rejects(repo.publishResume('no-such-id', content), (e: unknown) => e instanceof repo.ResumeNotFound);
+  const updated = (await repo.getResumeBySlug('live'))!;
+  assert.equal(updated.title, '只改标题');
+  assert.equal(updated.theme, 'sakura');
+  assert.equal(updated.layout, 'classic');
+  const listItem = (await repo.listResumes()).find((x) => x.id === r.id)!;
+  assert.deepEqual(Object.keys(listItem).sort(), ['createdAt', 'id', 'slug', 'theme', 'title', 'updatedAt']);
   await repo.deleteResume(r.id);
+  assert.equal(await repo.getResumeBySlug('live'), null);
 });
 
 test('空白模板：常用模块齐全、能通过校验，必填项留空', async () => {
@@ -144,36 +126,43 @@ test('空白模板：常用模块齐全、能通过校验，必填项留空', as
   for (const t of ['basics', 'education', 'experience', 'projects', 'skills']) assert.ok(types.includes(t as never), `缺少模块 ${t}`);
   const r = await repo.createResume({ title: '空白', slug: 'blank', content: blank });
   assert.equal(nameOf(r.content), '');
-  assert.equal(await repo.getPublishedBySlug('blank'), null, '新建的简历默认未发布');
+  assert.equal(nameOf((await repo.getResumeStateBySlug('blank'))!.resume.content), '');
   await repo.deleteResume(r.id);
 });
 
-test('版式：随主题一样即时生效，不进发布快照；展示页与草稿都读当前值', async () => {
+test('版式：随主题一样保存后即时生效；非法版式被拒', async () => {
   const content = buildDefaultContent();
   const r = await repo.createResume({ title: '版式测试', slug: 'layout-test', content });
-  assert.equal(r.layout, 'classic', '默认经典单栏');
-  await repo.publishResume(r.id, r.content);
-
-  // 只改版式：属于外观，不算"未发布的内容修改"
+  assert.equal(r.layout, 'classic', '默认校招蓝（classic id）');
   const updated = await repo.updateResume(r.id, { layout: 'twoColumn' });
   assert.equal(updated.layout, 'twoColumn');
-  assert.equal((await repo.getResumeDraft(r.id))!.publication.hasUnpublishedChanges, false, '改版式不应标记内容有改动');
-  assert.equal((await repo.getPublishedBySlug('layout-test'))!.layout, 'twoColumn', '展示页读当前版式（即时生效）');
+  assert.equal((await repo.getResumeBySlug('layout-test'))!.layout, 'twoColumn', '展示页读当前版式');
   await assert.rejects(repo.updateResume(r.id, { layout: 'nope' as never }), '非法版式被拒');
 
-  // 导出 → 导入保留版式
-  const { exportFile } = await import('../lib/resume/portable');
-  const file = exportFile(updated);
-  assert.equal(file.resume.layout, 'twoColumn');
   await repo.deleteResume(r.id);
 });
 
-test('复制简历：复制草稿内容、不带发布状态；外观可选；slug 自动避让 / 冲突报错', async () => {
+test('文字排版：默认值、保存后即时读回、非法值被拒、复制外观时跟随', async () => {
+  const r = await repo.createResume({ title: '排版测试', slug: 'typo-test' });
+  assert.deepEqual(r.typography, { fontScale: 1, lineHeight: 1.5, bodyBold: false });
+
+  const next = { fontScale: 1.15, lineHeight: 1.8, bodyBold: true };
+  const updated = await repo.updateResume(r.id, { typography: next });
+  assert.deepEqual(updated.typography, next);
+  assert.deepEqual((await repo.getResumeBySlug('typo-test'))!.typography, next, '展示页数据读当前文字排版');
+  await assert.rejects(repo.updateResume(r.id, { typography: { fontScale: 9, lineHeight: 1.5, bodyBold: false } as never }), '非法字号被拒');
+
+  const dup = await repo.duplicateResume(r.id, { title: '排版副本' });
+  assert.deepEqual(dup.typography, next, 'copyAppearance 默认沿用文字排版');
+  const dupDefault = await repo.duplicateResume(r.id, { title: '排版默认外观副本', copyAppearance: false });
+  assert.deepEqual(dupDefault.typography, { fontScale: 1, lineHeight: 1.5, bodyBold: false }, 'copyAppearance=false 用默认文字排版');
+  for (const x of [r, dup, dupDefault]) await repo.deleteResume(x.id);
+});
+
+test('复制简历：复制当前内容；外观可选；slug 自动避让 / 冲突报错', async () => {
   const content = buildDefaultContent();
   const source = await repo.createResume({ title: '源简历', slug: 'copy-src', theme: 'midnight', layout: 'twoColumn', content });
-  await repo.publishResume(source.id, source.content);
-  // 草稿改动：复制要拿草稿（未发布的新名字），而不是已发布快照
-  await repo.updateResume(source.id, { content: withName(content, '草稿里的新名字') });
+  await repo.updateResume(source.id, { content: withName(content, '源简历里的新名字') });
 
   // 默认复制外观 + 自动 slug
   const dup = await repo.duplicateResume(source.id, { title: '副本一' });
@@ -181,12 +170,8 @@ test('复制简历：复制草稿内容、不带发布状态；外观可选；sl
   assert.equal(dup.title, '副本一');
   assert.equal(dup.theme, 'midnight');
   assert.equal(dup.layout, 'twoColumn');
-  assert.equal(nameOf(dup.content), '草稿里的新名字', '复制的是草稿内容');
-  const dupDraft = (await repo.getResumeDraft(dup.id))!;
-  assert.equal(dupDraft.publication.publishedAt, null, '不复制发布状态');
-  assert.equal(dupDraft.publishedContent, null);
-  assert.equal(await repo.getPublishedBySlug('copy-src-copy'), null, '新简历对外不可见');
-  assert.equal((await repo.listResumes()).find((r) => r.id === dup.id)?.publication.hasUnpublishedChanges, true);
+  assert.equal(nameOf(dup.content), '源简历里的新名字', '复制的是当前保存的内容');
+  assert.equal((await repo.getResumeById(dup.id))?.id, dup.id, '新副本已独立存在');
 
   // 第二次同名：自动避让 -copy-2；copyAppearance=false 用默认外观
   const dup2 = await repo.duplicateResume(source.id, { title: '副本二', copyAppearance: false });
@@ -202,9 +187,9 @@ test('复制简历：复制草稿内容、不带发布状态；外观可选；sl
   await assert.rejects(repo.duplicateResume(source.id, { title: 'x', slug: 'copy-explicit' }), (e: unknown) => e instanceof repo.SlugTaken);
   await assert.rejects(repo.duplicateResume('no-such-id', { title: 'x' }), (e: unknown) => e instanceof repo.ResumeNotFound);
 
-  // 源简历之后的改动不影响已复制出去的草稿
+  // 源简历之后的改动不影响已复制出去的副本
   await repo.updateResume(source.id, { content: withName(content, '源简历又改了') });
-  assert.equal(nameOf((await repo.getResumeById(dup.id))!.content), '草稿里的新名字');
+  assert.equal(nameOf((await repo.getResumeById(dup.id))!.content), '源简历里的新名字');
 
   for (const r of [source, dup, dup2, dup3]) await repo.deleteResume(r.id);
 });

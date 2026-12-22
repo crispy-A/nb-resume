@@ -1,23 +1,59 @@
-import { test, afterEach } from 'node:test';
+import { test, afterEach, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkPassword, createSessionToken, isAuthRequired, verifySessionToken } from '../lib/auth/session';
+import { mkdtempSync, rmSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { checkKey, createSessionToken, verifySessionToken } from '../lib/auth/session';
+import { authKeyPath, claimAuthKey, ensureAuthRecord, readAuthRecord } from '../lib/auth/key-store';
 import { createThrottle } from '../lib/auth/throttle';
 
-// Next 的类型声明把 NODE_ENV 标成只读；测试里需要来回切换，经这个视图读写
+// 每个测试用独立的临时密钥文件，绝不读写项目真实 data/auth-key.json
 const env = process.env as Record<string, string | undefined>;
-const saved = { password: env.ADMIN_PASSWORD, nodeEnv: env.NODE_ENV };
+const savedKeyPath = env.AUTH_KEY_PATH;
+let dir = '';
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'resumate-auth-'));
+  env.AUTH_KEY_PATH = join(dir, 'auth-key.json');
+});
 afterEach(() => {
-  if (saved.password === undefined) delete env.ADMIN_PASSWORD;
-  else env.ADMIN_PASSWORD = saved.password;
-  if (saved.nodeEnv === undefined) delete env.NODE_ENV;
-  else env.NODE_ENV = saved.nodeEnv;
+  rmSync(dir, { recursive: true, force: true });
+  if (savedKeyPath === undefined) delete env.AUTH_KEY_PATH;
+  else env.AUTH_KEY_PATH = savedKeyPath;
 });
 
-test('会话令牌：签名有效、过期即失效、改口令即全部失效', () => {
-  env.ADMIN_PASSWORD = 'correct horse';
+test('启动生成唯一密钥并持久化：只生成一次，重启沿用；未领取前可领取一次', () => {
+  assert.equal(readAuthRecord(), null, '首次启动前没有密钥');
+  const first = ensureAuthRecord();
+  assert.match(first.key, /^[A-Za-z0-9_-]{32}$/);
+  assert.equal(first.claimedAt, null);
+  assert.equal(existsSync(authKeyPath()), true);
+  assert.deepEqual(readAuthRecord(), first);
+  assert.deepEqual(ensureAuthRecord(), first, '再次 ensure 不换密钥，重启沿用');
+  assert.equal(claimAuthKey('wrong'), 'invalid-key');
+  assert.equal(claimAuthKey(first.key), 'claimed');
+  assert.notEqual(readAuthRecord()!.claimedAt, null);
+  assert.equal(claimAuthKey(first.key), 'already-claimed', '只能领取一次');
+  assert.equal(ensureAuthRecord().key, first.key, '领取不会更换密钥');
+});
+
+test('删除密钥文件后重启会生成新的唯一密钥（用于重置）', () => {
+  const first = ensureAuthRecord();
+  rmSync(authKeyPath());
+  const second = ensureAuthRecord();
+  assert.notEqual(second.key, first.key);
+  assert.equal(second.claimedAt, null);
+});
+
+test('会话令牌：签名有效、过期即失效、换密钥后全部失效', () => {
+  assert.equal(createSessionToken(), null, '没有密钥记录时不签发令牌');
+  assert.equal(verifySessionToken('anything'), false);
+  assert.equal(checkKey('anything'), false);
+
+  const { key } = ensureAuthRecord();
   const t0 = 1_700_000_000_000;
   const token = createSessionToken(t0)!;
-  assert.ok(token, '配置了口令就能签发');
+  assert.ok(token);
   assert.equal(verifySessionToken(token, t0 + 1000), true);
   assert.equal(verifySessionToken(token, t0 + 7 * 24 * 3600 * 1000 - 1), true, '到期前最后一毫秒仍有效');
   assert.equal(verifySessionToken(token, t0 + 7 * 24 * 3600 * 1000), false, '到期即失效');
@@ -25,29 +61,19 @@ test('会话令牌：签名有效、过期即失效、改口令即全部失效',
   assert.equal(verifySessionToken(token.slice(0, -2) + 'xx'), false, '篡改签名');
   assert.equal(verifySessionToken('garbage'), false);
   assert.equal(verifySessionToken(undefined), false);
-  env.ADMIN_PASSWORD = 'changed';
-  assert.equal(verifySessionToken(token, t0 + 1000), false, '换口令后旧会话全部失效');
+
+  rmSync(authKeyPath());
+  ensureAuthRecord();
+  assert.equal(verifySessionToken(token, t0 + 1000), false, '换密钥后旧会话全部失效');
+  assert.equal(checkKey(key), false, '旧密钥不再可用');
 });
 
-test('口令校验：常量时间比较的正确性，以及未配置时的行为', () => {
-  env.ADMIN_PASSWORD = 's3cret';
-  assert.equal(checkPassword('s3cret'), true);
-  assert.equal(checkPassword('s3creT'), false);
-  assert.equal(checkPassword(''), false);
-  delete env.ADMIN_PASSWORD;
-  env.NODE_ENV = 'development';
-  assert.equal(isAuthRequired(), false, '开发环境未配置口令 → 免登录');
-  assert.equal(createSessionToken(), null, '免登录时不签发令牌');
-  assert.equal(checkPassword('anything'), true);
-});
-
-test('生产环境未配置口令：失败即关闭', () => {
-  delete env.ADMIN_PASSWORD;
-  env.NODE_ENV = 'production';
-  assert.equal(isAuthRequired(), true);
-  assert.equal(createSessionToken(), null);
-  assert.equal(verifySessionToken('anything'), false, '任何人都没有有效的登录态');
-  assert.equal(checkPassword('anything'), false);
+test('密钥校验：常量时间比较的正确性', () => {
+  const { key } = ensureAuthRecord();
+  assert.equal(checkKey(key), true);
+  assert.equal(checkKey(`${key}!`), false);
+  assert.equal(checkKey(key.slice(0, -1)), false);
+  assert.equal(checkKey(''), false);
 });
 
 test('登录限速：窗口内失败达上限后拦截，窗口滑过后恢复', () => {

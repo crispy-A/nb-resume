@@ -7,7 +7,7 @@ type Ctx = { params: Promise<{ id: string }> };
 
 /**
  * POST /api/resumes/:id/duplicate → 复制为新简历（body: { title, slug?, copyAppearance? }）
- * 只复制草稿内容，不带发布状态（新简历对外不可见）；slug 撞车返回 409 SLUG_TAKEN。
+ * 复制当前保存的完整内容，生成一份独立新简历；slug 撞车返回 409 SLUG_TAKEN。
  */
 export async function POST(req: NextRequest, ctx: Ctx) {
   const denied = await requireAdminApi();

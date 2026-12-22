@@ -1,20 +1,25 @@
 // 端到端冒烟测试：起一个 headless Chromium/Edge，对一个"正在运行的实例"走一遍
-// 鉴权 → 编辑 → 自动保存 → 导出 / 导入 → 公开页。
+// 鉴权（管理密钥）→ 编辑 → 自动保存 → A4 分页预览 → 保存即展示 / PDF → 登录可见的展示页。
 //
 // 用法：
-//   SMOKE_BASE=http://localhost:3000 ADMIN_PASSWORD=xxx npm run smoke
+//   SMOKE_BASE=http://localhost:3000 SMOKE_KEY=<启动时生成的管理密钥> npm run smoke
+//   （本机运行时可省略 SMOKE_KEY：默认读 data/auth-key.json 或 AUTH_KEY_PATH）
 //
 // 约定（别去掉）：
 // - 只新建、修改、删除自己创建的那一份简历（slug 以 smoke- 开头），不动任何已有数据
 // - 目标不是本机地址时必须显式 SMOKE_ALLOW_REMOTE=1，避免误打到线上实例
 // - 浏览器路径默认是 Windows 的 Edge，其它环境用 SMOKE_BROWSER 指定可执行文件
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const BASE = (process.env.SMOKE_BASE ?? 'http://localhost:3000').replace(/\/$/, '');
-const PASSWORD = process.env.ADMIN_PASSWORD ?? '';
+function localKey() {
+  const file = process.env.AUTH_KEY_PATH ?? join(process.cwd(), 'data', 'auth-key.json');
+  try { return JSON.parse(readFileSync(file, 'utf8')).key ?? ''; } catch { return ''; }
+}
+let KEY = process.env.SMOKE_KEY ?? localKey();
 const BROWSER = process.env.SMOKE_BROWSER ?? 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
 /** 与 lib/auth/session.ts 保持一致 */
 const SESSION_COOKIE = 'resumate_session';
@@ -55,30 +60,38 @@ async function call(path, { method = 'GET', body, headers = {}, redirect = 'manu
 async function api() {
   const health = await call('/api/health');
   check('健康检查 200 且数据库可用', [health.status, health.json?.ok, health.json?.db], [200, true, 'ok']);
-  const authRequired = Boolean(health.json?.auth?.required);
+  check('健康检查：管理密钥鉴权开启', [health.json?.auth?.required, typeof health.json?.auth?.claimed], [true, 'boolean']);
 
-  if (authRequired) {
-    check('未登录：接口返回 401', (await call('/api/resumes')).status, 401);
-    const admin = await call('/admin');
-    check('未登录：后台 /admin 跳转到登录页', [admin.status, admin.headers.get('location')?.startsWith('/login')], [307, true]);
-    check('公开页不受影响：站点首页 200、登录页 200', [(await call('/')).status, (await call('/login')).status], [200, 200]);
-    if (!PASSWORD) {
-      console.error('实例需要登录，但没有提供 ADMIN_PASSWORD。');
-      process.exit(2);
-    }
-    check('错误口令被拒绝', (await call('/api/auth/login', { method: 'POST', body: { password: `${PASSWORD}-wrong` } })).status, 401);
-    const login = await call('/api/auth/login', { method: 'POST', body: { password: PASSWORD } });
-    const setCookie = login.headers.getSetCookie?.()[0] ?? login.headers.get('set-cookie') ?? '';
-    cookie = setCookie.split(';')[0];
-    check('正确口令登录成功并下发会话 cookie', [login.status, cookie.startsWith(`${SESSION_COOKIE}=`)], [200, true]);
-    check('带会话访问接口 200', (await call('/api/resumes')).status, 200);
-    // CSRF：跨站 Origin 的改写请求必须被拒
-    const forbidden = await call('/api/resumes', { method: 'POST', body: { title: 'x' }, headers: { origin: 'https://evil.example' } });
-    check('跨站 Origin 的写请求被拒绝', forbidden.status, 403);
-  } else {
-    console.log('（实例未开启登录，跳过鉴权相关检查）');
+  check('未登录：接口返回 401', (await call('/api/resumes')).status, 401);
+  const admin = await call('/admin');
+  check('未登录：后台 /admin 跳转到首页 START 入口', [admin.status, admin.headers.get('location')?.startsWith('/?start=1')], [307, true]);
+  const home = await call('/');
+  check('公开入口：首页 200、有 START、不再展示简历索引', [home.status, home.text.includes('START'), !home.text.includes('查看简历'), !home.text.includes('公开简历索引')], [200, true, true, true]);
+  const loginPage = await call('/login');
+  check('旧 /login 地址重定向到首页 START', [loginPage.status, loginPage.headers.get('location')?.startsWith('/?start=1')], [307, true]);
+  // 冷启动时 instrumentation 可能在第一轮请求后才把密钥落盘：读过健康检查后再兜底读一次
+  if (!KEY) KEY = localKey();
+  if (!KEY) {
+    console.error('实例需要管理密钥，但没有找到。请设置 SMOKE_KEY，或确认 data/auth-key.json（可用 AUTH_KEY_PATH 指定）存在。');
+    process.exit(2);
   }
-  return authRequired;
+
+  if (health.json?.auth?.claimed === false) {
+    const claim = await call('/api/auth/claim', { method: 'POST', body: { key: KEY } });
+    check('首次 START：确认保存密钥并领取会话', [claim.status, claim.json?.ok], [200, true]);
+  }
+  check('START：领取后只接受输入密钥', (await call('/api/auth/start', { method: 'POST' })).json?.state, 'locked');
+  check('错误密钥被拒绝', (await call('/api/auth/login', { method: 'POST', body: { key: `${KEY}-wrong` } })).status, 401);
+  const login = await call('/api/auth/login', { method: 'POST', body: { key: KEY } });
+  const setCookie = login.headers.getSetCookie?.()[0] ?? login.headers.get('set-cookie') ?? '';
+  cookie = setCookie.split(';')[0];
+  check('正确密钥登录成功并下发会话 cookie', [login.status, cookie.startsWith(`${SESSION_COOKIE}=`)], [200, true]);
+  check('带会话访问接口 200', (await call('/api/resumes')).status, 200);
+  check('START：已有会话时直接识别', (await call('/api/auth/start', { method: 'POST' })).json?.state, 'authenticated');
+  // CSRF：跨站 Origin 的改写请求必须被拒
+  const forbidden = await call('/api/resumes', { method: 'POST', body: { title: 'x' }, headers: { origin: 'https://evil.example' } });
+  check('跨站 Origin 的写请求被拒绝', forbidden.status, 403);
+  return true;
 }
 
 async function createSmokeResume() {
@@ -86,27 +99,26 @@ async function createSmokeResume() {
   const created = await call('/api/resumes', { method: 'POST', body: { title: '冒烟测试', slug } });
   check('新建测试简历 201', created.status, 201);
   const resume = created.json.resume;
-  // 新建的是未发布的草稿：对外不可见（Cache Components 下 404 的 HTTP 状态可能是 200，文案才稳定）
+  const denied = await call(`/r/${slug}`, { headers: { cookie: '' } });
+  check('未登录访问展示页：307 跳首页 START 入口', [denied.status, denied.headers.get('location')?.startsWith('/?start=1')], [307, true]);
   const page = await call(`/r/${slug}`);
-  check('未发布的简历对外不可见', [[200, 404].includes(page.status), /这份简历不存在/.test(page.text)], [true, true]);
+  check('登录后新建的简历即可在展示页看到（无发布步骤）', [page.status, page.text.includes('冒烟测试')], [200, true]);
   return resume;
 }
 
-async function roundtrip(resume) {
-  const file = await call(`/api/resumes/${resume.id}/export`);
-  check('导出 JSON：200 + 附件头', [file.status, /attachment/.test(file.headers.get('content-disposition') ?? ''), file.json?.format], [200, true, 'resumate']);
-  const imported = await call('/api/resumes/import', { method: 'POST', body: file.text });
-  check('导入导出的 JSON：新建一份、slug 被占用时自动改名', [imported.status, imported.json?.slugChanged, imported.json?.resume?.slug !== resume.slug], [201, true, true]);
-  const bad = await call('/api/resumes/import', { method: 'POST', body: '{"hello":"world"}' });
-  check('导入无关 JSON：400 且给出中文原因', [bad.status, /文件格式不符/.test(bad.json?.message ?? '')], [400, true]);
+async function duplicateGuards(resume) {
   // 复制简历的 API 防线：slug 冲突 409、空标题 400（正常复制在浏览器流程里用后台对话框走一遍）
   const dupConflict = await call(`/api/resumes/${resume.id}/duplicate`, { method: 'POST', body: { title: '冲突副本', slug: resume.slug } });
   check('复制简历：slug 冲突返回 409', [dupConflict.status, dupConflict.json?.error], [409, 'SLUG_TAKEN']);
   check('复制简历：空标题返回 400', (await call(`/api/resumes/${resume.id}/duplicate`, { method: 'POST', body: { title: '  ' } })).status, 400);
-  return imported.json?.resume;
+  check('已删除的导入 / 导出接口不可用（导出 404，导入 POST 被动态 [id] 路由挡成 405）', [
+    (await call(`/api/resumes/${resume.id}/export`)).status,
+    (await call('/api/resumes/import', { method: 'POST', body: '{}' })).status,
+  ], [404, 405]);
+  check('发布接口已删除（404）', (await call(`/api/resumes/${resume.id}/publish`, { method: 'POST', body: {} })).status, 404);
 }
 
-/** 图片上传：PNG 通过、图片可匿名读取；文本 / SVG / 超大文件被拒；上传地址能写进简历并在展示页生效 */
+/** 图片上传：PNG 通过、读取需要管理会话；文本 / SVG / 超大文件被拒；上传地址能写进简历并在展示页生效 */
 async function uploads(resume, authRequired) {
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
   const send = async (body, filename, type, withCookie = true) => {
@@ -118,9 +130,11 @@ async function uploads(resume, authRequired) {
   };
   const ok = await send(png, 'tiny.png', 'image/png');
   check('上传 PNG：201 + 返回站内地址', [ok.status, /^\/api\/uploads\/[0-9a-f]{16}\.png$/.test(ok.json?.url ?? '')], [201, true]);
-  const img = await fetch(BASE + ok.json.url);
+  const anonImg = await fetch(BASE + ok.json.url);
+  check('未登录不能读取上传图片（401）', anonImg.status, 401);
+  const img = await fetch(BASE + ok.json.url, { headers: { cookie } });
   const buf = Buffer.from(await img.arrayBuffer());
-  check('上传的图片可不带会话公开读取', [img.status, img.headers.get('content-type'), buf.length === png.length], [200, 'image/png', true]);
+  check('带会话可读取上传图片', [img.status, img.headers.get('content-type'), buf.length === png.length], [200, 'image/png', true]);
   check('文本文件被拒（415）', (await send(Buffer.from('hello'), 'x.png', 'image/png')).status, 415);
   check('SVG 被拒（415，不支持内嵌脚本的格式）', (await send(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>1</script></svg>'), 'x.svg', 'image/svg+xml')).status, 415);
   const huge = Buffer.alloc(4 * 1024 * 1024 + 1024);
@@ -139,20 +153,24 @@ async function uploads(resume, authRequired) {
 }
 
 /** SEO：robots / sitemap / canonical / 结构化数据 */
-async function seo(resume, imported) {
+async function seo(resume) {
   const robots = await fetch(`${BASE}/robots.txt`);
   const robotsText = await robots.text();
-  check('robots.txt：放行公开页、禁后台与接口、声明 sitemap', [robots.status, /Disallow: \/admin/.test(robotsText), /Disallow: \/api\//.test(robotsText), robotsText.includes(`${BASE}/sitemap.xml`)], [200, true, true, true]);
+  check('robots.txt：屏蔽后台 / 编辑 / 接口 / 内部模板 / 展示页，声明 sitemap', [
+    robots.status, /Disallow: \/admin/.test(robotsText), /Disallow: \/api\//.test(robotsText), /Disallow: \/r\//.test(robotsText), /Disallow: \/internal\//.test(robotsText), robotsText.includes(`${BASE}/sitemap.xml`),
+  ], [200, true, true, true, true, true]);
   const sitemap = await fetch(`${BASE}/sitemap.xml`);
   const sitemapText = await sitemap.text();
-  check('sitemap.xml：含已发布的简历、不含未发布的', [sitemap.status, sitemapText.includes(`${BASE}/r/${resume.slug}`), sitemapText.includes(`${BASE}/r/${imported.slug}`)], [200, true, false]);
-  const page = await (await fetch(`${BASE}/r/${resume.slug}`)).text();
-  check('展示页：canonical 指向自己', page.includes(`rel="canonical" href="${BASE}/r/${resume.slug}"`), true);
-  check('展示页：输出 Person 结构化数据', [page.includes('application/ld+json'), page.includes('"@type":"Person"'), page.includes('冒烟测试')], [true, true, true]);
-  check('草稿预览不输出结构化数据', (await (await fetch(`${BASE}/r/${resume.slug}?draft=1`)).text()).includes('application/ld+json'), false);
+  check('sitemap.xml：只列公开首页，不列需要登录的简历', [sitemap.status, sitemapText.includes(`${BASE}/`), !sitemapText.includes(`/r/${resume.slug}`)], [200, true, true]);
+  const page = await call(`/r/${resume.slug}`);
+  check('展示页不参与索引：noindex 且不输出结构化数据', [page.status, /noindex/.test(page.text), !page.text.includes('application/ld+json')], [200, true, true]);
+  const anon = await call(`/r/${resume.slug}`, { headers: { cookie: '' } });
+  check('未登录访问展示页 307 跳 START 入口', [anon.status, anon.headers.get('location')?.startsWith('/?start=1')], [307, true]);
+  const anonInternal = await call(`/internal/pdf/${resume.slug}`, { headers: { cookie: '' } });
+  check('未登录访问内部 PDF 模板也被 307 拦下', [anonInternal.status, anonInternal.headers.get('location')?.startsWith('/?start=1')], [307, true]);
 }
 
-async function browser(resume, authRequired, importedSlug, importedId) {
+async function browser(resume) {
   const profile = mkdtempSync(join(tmpdir(), 'resumate-smoke-'));
   const port = 9800 + Math.floor(Math.random() * 300);
   const edge = spawn(BROWSER, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--disable-extensions',
@@ -196,47 +214,108 @@ async function browser(resume, authRequired, importedSlug, importedId) {
       await send('Network.setCookie', { name, value, url: BASE });
     }
 
-    // 编辑器：输入 → 自动保存 → 落库；连续输入一次撤销
+    // 编辑器：输入 → 自动保存 → 落库
     await send('Page.navigate', { url: `${BASE}/edit/${resume.id}` });
     check('编辑器加载出模块', await waitFor(`document.querySelectorAll('section[id^="m-"]').length >= 1`, 60000), true);
-    check('版式选择器可用，默认经典单栏', [await ev(`!!document.querySelector('button[aria-label="经典单栏"]')`), await ev(`document.querySelector('[data-sheet]')?.dataset.layout`)], [true, 'classic']);
+    check('编辑器顶栏交互已完成水合', await waitFor(`(() => { const el = document.querySelector('header [data-appearance-trigger]'); return !!el && Object.keys(el).some((k) => k.startsWith('__reactProps$') || k.startsWith('__reactFiber$')); })()`, 20000), true);
+    const openAppearance = async () => { await ev(`document.querySelector('header [data-appearance-trigger]')?.click(); 1`); return waitFor(`!!document.querySelector('[data-appearance-panel]')`, 5000); };
+    const closeAppearance = async () => { await ev(`document.querySelector('header [data-appearance-trigger]')?.click(); 1`); return waitFor(`!document.querySelector('[data-appearance-panel]')`, 5000); };
+    check('编辑页顶栏提供外观入口，路径展示与底部外观区已移除', await ev(`(() => { const h = document.querySelector('header'); return !!h?.querySelector('[data-appearance-trigger]') && !h.innerText.includes('/r/') && !document.body.innerText.includes('外观与内容都会在自动保存后立即生效'); })()`), true);
+    check('顶栏直接内联文字样式：字号 / 行距 / 加粗 / 恢复默认（不在下拉框内）', await ev(`(() => { const t = document.querySelector('header [data-typography-picker]'); if (!t || t.closest('[data-appearance-panel]')) return false; const r = t.getBoundingClientRect(); return r.width > 0 && r.height > 0 && !!t.querySelector('[data-typo-font-scale]') && !!t.querySelector('[data-typo-line-height]') && !!t.querySelector('[data-typo-body-bold]') && !!t.querySelector('[data-typo-reset]'); })()`), true);
+    check('点击顶栏「外观」：下拉框横向展示 4 个纸面版式预览，桌面端不含文字排版', await (async () => {
+      if (!(await openAppearance())) return false;
+      return waitFor(`(() => {
+        const p = document.querySelector('[data-appearance-panel]');
+        if (!p) return false;
+        const cards = [...p.querySelectorAll('button[aria-label]')].filter((b) => ['校招蓝', '双栏经典', '极简单栏', '学术 CV'].includes(b.getAttribute('aria-label')));
+        if (cards.length !== 4 || p.querySelector('[data-typography-picker]')) return false;
+        const tops = cards.map((c) => Math.round(c.getBoundingClientRect().top));
+        const pr = p.getBoundingClientRect();
+        return tops.every((t) => Math.abs(t - tops[0]) < 2) && pr.left >= 0 && pr.right <= innerWidth;
+      })()`, 5000);
+    })(), true);
+    check('版式选择器可用，默认校招蓝（classic id）', [await ev(`!!document.querySelector('[data-appearance-panel] button[aria-label="校招蓝"]')`), await ev(`document.querySelector('[data-sheet]')?.dataset.layout`)], [true, 'classic']);
+    check('外观下拉框可收起', await closeAppearance(), true);
+    check('默认纸面为校招蓝：照片 + 姓名联系方式页眉 + 蓝色小节线 + 宋体', await waitFor(`(() => {
+      const sheet = document.querySelector('[data-sheet]');
+      const header = sheet?.querySelector('[data-resume-header="campus"]');
+      const title = sheet?.querySelector('h3[class*="sectionTitle"]');
+      const cs = title ? getComputedStyle(title) : null;
+      return !!header && header.textContent.includes('陈可欣') && !!header.querySelector('[class*="campusCrest"]')
+        && cs?.color === 'rgb(65, 131, 255)' && parseFloat(cs.borderBottomWidth) > 0
+        && getComputedStyle(sheet).fontFamily.toLowerCase().includes('serif');
+    })()`, 20000), true);
     await sleep(1500);
+    check('A4 分页预览：至少 2 页，每页 420×594，页码与标题同步', await waitFor(`(() => {
+      const pager = document.querySelector('[data-paginated-preview]');
+      const pages = [...document.querySelectorAll('[data-a4-page]')];
+      return !!pager && pages.length >= 2 && pages.length === Number(pager.dataset.pageCount)
+        && pages.every((p) => { const r = p.getBoundingClientRect(); return Math.abs(r.width - 420) < 1 && Math.abs(r.height - 594) < 1; })
+        && document.querySelectorAll('[data-page-label]').length === pages.length
+        && document.querySelector('[data-preview-title]')?.textContent.includes(pages.length + ' 页');
+    })()`), true);
     await ev(`window.__set = (el, v) => { Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value').set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); };
       window.__sec = (t) => [...document.querySelectorAll('section[id^="m-"]')].find(s => s.querySelector('h2')?.textContent.trim() === t);
       window.__sheetName = () => document.querySelector('[data-sheet] section > div:first-child > div:nth-child(2) > div:first-child')?.textContent;
       window.__status = () => document.querySelector('[data-status]')?.dataset.status; 1`);
+    check('经历 / 项目表单简化：名称 / 角色 / 部门 / 城市 / 工作时间 / 内容，旧字段与旧说明移除', await ev(`(() => {
+      const exp = window.__sec('实习经历'); const prj = window.__sec('项目经历');
+      const has = (sec, label) => [...sec.querySelectorAll('label')].some((l) => l.textContent.trim().startsWith(label));
+      return !!exp && !!prj && ['公司名称','职位名称','所在部门','所在城市','工作时间','内容'].every((x) => has(exp, x))
+        && ['经历名称','你的角色','所在部门','所在城市','工作时间','内容'].every((x) => has(prj, x))
+        && !exp.innerText.includes('技术栈 / 标签') && !exp.innerText.includes('公司链接') && !exp.innerText.includes('参与的项目') && !exp.innerText.includes('展示页精选')
+        && !prj.innerText.includes('一句话介绍') && !prj.innerText.includes('子模块 / 分工') && !prj.innerText.includes('技术栈')
+        && !exp.innerText.includes('一段实习可以包含多个项目') && !prj.innerText.includes('大项目可拆成多个子模块');
+    })()`), true);
+    check('经历 / 项目默认非子模块模式：子模块开关关闭且没有子模块卡片', await ev(`(() => { const exp = window.__sec('实习经历'), prj = window.__sec('项目经历'); return exp.querySelector('input[aria-label="子模块模式"]')?.checked === false && prj.querySelector('input[aria-label="子模块模式"]')?.checked === false && exp.querySelectorAll('[data-subproject-id]').length === 0 && prj.querySelectorAll('[data-subproject-id]').length === 0; })()`), true);
+    check('工作时间使用月份粒度日历（12 个月份可选）', await (async () => {
+      await ev(`window.__sec('实习经历').querySelector('button[aria-label="请选择开始日期"]').click(); 1`);
+      const ok = await waitFor(`(() => { const g = [...document.querySelectorAll('[role="grid"]')].find((x) => x.getBoundingClientRect().width > 0); return !!g && /年$/.test(g.getAttribute('aria-label') || '') && g.querySelectorAll('[role="gridcell"]').length === 12; })()`, 3000);
+      await ev(`window.__sec('实习经历').querySelector('button[aria-label="请选择开始日期"]').click(); 1`);
+      await sleep(150);
+      return ok;
+    })(), true);
+    check('通用富文本编辑框：工具栏含加粗 / 斜体 / 对齐 / 列表 / 缩进 / 链接 / 编辑器内撤销重做', await ev(`(() => { const t = window.__sec('实习经历').querySelector('[data-rich-text-toolbar]'); if (!t) return false; const labels = [...t.querySelectorAll('button')].map((b) => b.getAttribute('aria-label')); return ['撤销','重做','加粗','斜体','左对齐','右对齐','两端对齐','无序列表','有序列表','减少缩进','增加缩进','插入链接','清除格式'].every((x) => labels.includes(x)) && !!t.querySelector('[data-rich-undo]') && !!t.querySelector('[data-rich-redo]'); })()`), true);
+    await ev(`(() => { const ed = window.__sec('实习经历').querySelector('[data-rich-text-input]'); ed.focus(); const needle = '负责飞书审批流前端模块重构与设计系统组件库建设'; const w = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) { const i = (n.nodeValue || '').indexOf(needle); if (i >= 0) { const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + needle.length); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); break; } } return true; })()`);
+    await sleep(120);
+    await ev(`window.__sec('实习经历').querySelector('[data-rich-cmd="bold"]').click(); 1`);
+    check('通用编辑框：真实选区加粗生效', await waitFor(`/<(b|strong)>负责飞书审批流前端模块重构与设计系统组件库建设/.test(window.__sec('实习经历').querySelector('[data-rich-text-input]').innerHTML)`), true);
+    await ev(`window.__sec('实习经历').querySelector('[data-rich-undo]').click(); 1`);
+    check('通用编辑框：撤销恢复加粗前内容，重做按钮可用', await waitFor(`(() => { const sec = window.__sec('实习经历'); return !/<(b|strong)>负责飞书审批流前端模块重构与设计系统组件库建设/.test(sec.querySelector('[data-rich-text-input]').innerHTML) && !sec.querySelector('[data-rich-redo]').disabled; })()`), true);
+    await ev(`window.__sec('实习经历').querySelector('[data-rich-redo]').click(); 1`);
+    check('通用编辑框：重做恢复加粗结果', await waitFor(`/<(b|strong)>负责飞书审批流前端模块重构与设计系统组件库建设/.test(window.__sec('实习经历').querySelector('[data-rich-text-input]').innerHTML)`), true);
+    await ev(`window.__sec('实习经历').querySelector('input[aria-label="子模块模式"]').click(); 1`);
+    check('子模块模式：开启后每个子模块只保留名称 / 角色 / 通用编辑框', await waitFor(`(() => { const sub = window.__sec('实习经历').querySelector('[data-subproject-id]'); if (!sub) return false; const labels = [...sub.querySelectorAll('label')].map((l) => l.textContent.trim()); return labels.includes('名称') && labels.includes('角色') && !!sub.querySelector('[data-rich-text-editor]') && !sub.innerText.includes('要点') && !sub.innerText.includes('技术栈') && !sub.innerText.includes('链接'); })()`), true);
+    await ev(`window.__sec('实习经历').querySelector('input[aria-label="子模块模式"]').click(); 1`);
+    await sleep(150);
     const nameInput = `window.__sec('个人信息').querySelector('input')`;
-    const originalName = await ev(`${nameInput}.value`);
     const typed = await ev(`(async () => { const el = ${nameInput}; for (const n of ['冒', '冒烟', '冒烟测', '冒烟测试']) { window.__set(el, n); await new Promise(r => setTimeout(r, 100)); } return el.value; })()`);
     check('编辑器输入生效并同步到预览', [typed, await ev('window.__sheetName()')], ['冒烟测试', '冒烟测试']);
     check('自动保存到达"已保存"', await waitFor(`window.__status() === 'saved'`), true);
     check('保存后库里是输入的值', (await call(`/api/resumes/${resume.id}`)).json?.resume?.content?.modules?.find((m) => m.type === 'basics')?.items?.name, '冒烟测试');
-    await ev(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true })); 1`);
-    check('连续输入一次 Ctrl+Z 全部撤回', await ev(`${nameInput}.value`), originalName);
-    check('统一状态区：未发布时显示「已保存 · 草稿」', await ev(`document.querySelector('[data-status]')?.textContent.includes('草稿')`), true);
-    check('首次发布任务条：5 个步骤，示例模板已完成 3 项', await ev(`(() => { const t = document.querySelector('[data-first-publish]'); return !!t && t.textContent.includes('首次发布') && t.textContent.includes('完成度 3 / 5') && t.querySelectorAll('[data-step]').length === 5; })()`), true);
+    check('统一状态区：只显示保存状态「已保存」', await waitFor(`document.querySelector('[data-status]')?.textContent.includes('已保存')`), true);
+    check('发布 UI 已全部移除：无发布按钮、无首次发布任务条', await ev(`!document.querySelector('button[aria-label="发布"]') && !document.querySelector('[data-first-publish]') && !document.body.textContent.includes('发布修改')`), true);
     check('编辑器有图片上传入口', await ev(`document.querySelectorAll('input[type="file"][accept*="image/png"]').length >= 1`), true);
-    // 低频动作收在顶栏「更多」菜单里：打印 / PDF、下载 PDF（已发布后）、导出 JSON、退出登录、删除简历
+    // 低频动作收在顶栏「更多」菜单里：下载 PDF、退出登录、删除简历；打印 / 导出 JSON 已删除
     const openMore = async () => { await ev(`document.querySelector('header button[aria-label="更多操作"]')?.click(); 1`); return waitFor(`!!document.querySelector('header [role="menu"]')`, 5000); };
     const closeMore = async () => { await ev(`document.querySelector('header button[aria-label="更多操作"]')?.click(); 1`); return waitFor(`!document.querySelector('header [role="menu"]')`, 5000); };
     check('「更多」菜单：可展开', await openMore(), true);
-    check('「更多」菜单：有导出 JSON、打印 / PDF 预览、删除简历', await ev(`(() => { const m = document.querySelector('header [role="menu"]'); return !!m && !!m.querySelector('a[aria-label="导出 JSON"]') && m.textContent.includes('打印 / PDF 预览') && m.textContent.includes('删除简历'); })()`), true);
-    check(authRequired ? '开启登录时「更多」菜单里有退出登录' : '免登录时「更多」菜单里没有退出登录', await ev(`!!document.querySelector('header button[aria-label="退出登录"]')`), authRequired);
+    check('「更多」菜单：有下载 PDF / 删除简历，且不再有打印 / 导出 JSON', await ev(`(() => { const m = document.querySelector('header [role="menu"]'); return !!m && !!m.querySelector('a[aria-label="下载 PDF"]') && m.textContent.includes('删除简历') && !m.textContent.includes('打印') && !m.textContent.includes('导出'); })()`), true);
+    check('「更多」菜单：有退出登录（管理会话始终需要）', await ev(`!!document.querySelector('header button[aria-label="退出登录"]')`), true);
     check('「更多」菜单：再点一次收起', await closeMore(), true);
 
     // 简历体检：左侧栏「体检」标签 → 状态行 + 可执行问题 → 定位回编辑区
     await ev(`document.querySelector('#nav-tab-check').click(); 1`);
     check('体检面板：左侧栏切到体检，状态行与问题列表齐全', await waitFor(`(() => { const p = document.querySelector('[data-checkup]'); return !!p && p.querySelectorAll('[data-section]').length >= 7 && p.querySelector('[data-section="bullets"]')?.textContent.includes('条缺少数字') && p.querySelectorAll('[data-issue]').length >= 1; })()`), true);
-    check('体检面板：示例模板报 3 项建议完善（要点开头偏弱），公开可见性为尚未发布', await ev(`(() => { const p = document.querySelector('[data-checkup]'); return p.querySelector('[data-checkup-summary]')?.dataset.checkupSummary === 'warn' && p.querySelector('[data-section="publish"]')?.textContent.includes('尚未发布') && document.querySelector('#nav-tab-check [data-check-count]')?.textContent === '3'; })()`), true);
+    check('体检面板：示例模板报 3 项建议完善（要点开头偏弱），不再有公开可见性检查', await ev(`(() => { const p = document.querySelector('[data-checkup]'); return p.querySelector('[data-checkup-summary]')?.dataset.checkupSummary === 'warn' && !p.querySelector('[data-section="publish"]') && document.querySelector('#nav-tab-check [data-check-count]')?.textContent === '3'; })()`), true);
     check('体检面板：每条问题都有可操作的定位按钮', await ev(`(() => { const items = [...document.querySelectorAll('[data-checkup] [data-issue]')]; return items.length >= 3 && items.every((li) => !!li.querySelector('[data-locate]')); })()`), true);
     await ev(`document.querySelector('[data-checkup] [data-issue] [data-locate]').click(); 1`);
-    check('体检定位：滚动并聚焦到出问题的要点输入框', await waitFor(`document.activeElement?.matches?.('textarea.bullet-input') && document.activeElement.dataset.bulletIndex === '0'`, 8000), true);
+    check('体检定位：滚动并聚焦到对应条目的富文本编辑框', await waitFor(`document.activeElement?.matches?.('[data-rich-text-input]') && !!document.activeElement.closest('[data-item-id]')`, 8000), true);
     await ev(`document.querySelector('#nav-tab-modules').click(); 1`);
     check('体检切回模块标签：模块导航恢复', await waitFor(`!!document.querySelector('#nav-tab-modules[aria-selected="true"]') && !!document.querySelector('aside [data-module]')`), true);
     check('左栏模块状态：✓ 完整 / 条数 / 技能分组统计 / 已隐藏', await ev(`(() => { const items = [...document.querySelectorAll('aside [data-module]')]; const find = (t) => items.find((el) => el.textContent.includes(t)); const basics = find('个人信息'); const exp = find('实习经历'); const skills = find('专业技能'); const hidden = find('开源贡献'); return !!basics && basics.dataset.navStatus === 'ok' && basics.textContent.includes('✓ 完整') && exp?.dataset.navStatus === 'muted' && exp.textContent.includes('2 条') && skills?.textContent.includes('3 组 · 11 项') && hidden?.dataset.navStatus === 'muted' && hidden.textContent.includes('已隐藏'); })()`), true);
 
-    // 发布：从未发布 → 发布 → 访客可见；再编辑不外泄；撤销回原样后恢复"已发布"
-    const pubBtn = `document.querySelector('button[aria-label="发布"]')`;
+    // 保存即生效：没有草稿 / 发布两态；展示页只对管理会话可见
     const type = (value) => ev(`(async () => { const el = ${nameInput}; for (const n of ${JSON.stringify([...value].map((_, i, a) => a.slice(0, i + 1).join('')))}) { window.__set(el, n); await new Promise(r => setTimeout(r, 100)); } return el.value; })()`);
     /** 不带会话访问，模拟访客。原始 HTML 里姓名是逐字 <b> 动画节点，查不到连续字符串，所以看 <title>（取自已发布内容） */
     const asVisitor = async (path) => {
@@ -254,7 +333,7 @@ async function browser(resume, authRequired, importedSlug, importedId) {
       }
       return false;
     };
-    /** 版式是外观字段，落库后不需要发布就对访客生效 */
+    /** 版式字段落库后展示页立即生效 */
     const waitForLayout = async (layout) => {
       const t0 = Date.now();
       while (Date.now() - t0 < 10000) {
@@ -263,34 +342,24 @@ async function browser(resume, authRequired, importedSlug, importedId) {
       }
       return false;
     };
-    check('从未发布的简历：发布按钮可用且文案为「发布并公开」', [await ev(`${pubBtn}?.disabled`), await ev(`${pubBtn}?.textContent.includes('发布并公开')`)], [false, true]);
     await type('冒烟测试');
     check('编辑内容已自动保存落库', await waitForDb('冒烟测试'), true);
-    await ev(`${pubBtn}.click(); 1`);
-    check('点击发布后按钮变为"已发布"', await waitFor(`${pubBtn}?.disabled && ${pubBtn}?.textContent.includes('已发布')`), true);
-    check('统一状态区：发布后显示「已发布 · 与公开页一致」', await waitFor(`document.querySelector('[data-status]')?.textContent.includes('已发布 · 与公开页一致')`), true);
-    check('发布成功后首次发布任务条消失', await waitFor(`!document.querySelector('[data-first-publish]')`), true);
-    check('发布成功面板：公开链接 + 复制 + 打开公开页', await waitFor(`(() => { const p = document.querySelector('[data-publish-panel]'); return !!p && p.textContent.includes('已发布，展示页已更新') && p.textContent.includes('/r/${resume.slug}') && p.textContent.includes('复制链接') && !!p.querySelector('a[href="/r/${resume.slug}"]'); })()`), true);
-    check('发布成功面板：PDF 状态最终变为「已可下载」', await waitFor(`document.querySelector('[data-publish-panel] [data-pdf]')?.dataset.pdf === 'ready'`, 45000), true);
-    check('发布成功面板：说明公开链接与 PDF 来自已发布内容、草稿预览仅登录可见', await ev(`(() => { const n = document.querySelector('[data-publish-panel] [data-publish-note]'); return !!n && n.textContent.includes('已发布的内容') && n.textContent.includes('草稿预览') && n.textContent.includes('登录后可见'); })()`), true);
-    await ev(`document.querySelector('[data-publish-panel] button[aria-label="关闭发布结果"]').click(); 1`);
-    check('发布成功面板：可关闭', await waitFor(`!document.querySelector('[data-publish-panel]')`), true);
-    check('「更多」菜单：发布后出现下载 PDF', (await openMore()) && (await ev(`!!document.querySelector('header a[aria-label="下载 PDF"]')`)), true);
+    const showcaseAfterSave = await call(`/r/${resume.slug}`);
+    const savedTitle = showcaseAfterSave.text.match(/<title>([^<]*)<\/title>/)?.[1] ?? '';
+    check('保存后展示页立即读到当前内容（不需要发布）', [showcaseAfterSave.status, savedTitle.includes('冒烟测试'), showcaseAfterSave.text.includes('冒烟测试')], [200, true, true]);
+    check('「更多」菜单：保存后即可下载 PDF', (await openMore()) && (await ev(`!!document.querySelector('header a[aria-label="下载 PDF"]')`)), true);
     await closeMore();
-    await ev(`document.querySelector('#nav-tab-check').click(); 1`);
-    check('体检面板：发布后公开可见性变为「已发布」', await waitFor(`document.querySelector('[data-checkup] [data-section="publish"]')?.textContent.includes('已发布')`), true);
-    await ev(`document.querySelector('#nav-tab-modules').click(); 1`);
-    const published = await asVisitor(`/r/${resume.slug}`);
-    check('发布后：访客能看到刚发布的内容', [published.status, published.title.includes('冒烟测试')], [200, true]);
-    check('展示页引用了上传的图片地址', published.text.includes('/api/uploads/'), true);
+    check('展示页引用了上传的图片地址', showcaseAfterSave.text.includes('/api/uploads/'), true);
+    check('默认校招蓝展示页：固定纸面分页（不再走主题 Hero），与预览 / PDF 同版式', [showcaseAfterSave.text.includes('data-campus-showcase'), showcaseAfterSave.text.includes('data-layout="classic"'), showcaseAfterSave.text.includes('--font-scale:1')], [true, true, true]);
 
-    // 版式：与主题一样属于外观，改动即时生效、不经过发布；纸面预览 / 展示页 / 打印页共用同一套
+    // 版式：从顶栏「外观」下拉框切换，改动即时生效、不经过发布；纸面预览 / 展示页 / PDF 共用同一套
+    check('重新打开外观下拉框', await openAppearance(), true);
     await ev(`document.querySelector('button[aria-label="双栏经典"]').click(); 1`);
     check('切到双栏后纸面预览按新结构重排', await waitFor(`document.querySelector('[data-sheet]')?.dataset.layout === 'twoColumn' && document.querySelector('[data-sheet]')?.textContent.includes('联系方式')`), true);
     check('版式改动自动落库（不需要发布）', await waitForLayout('twoColumn'), true);
-    const withLayout = await asVisitor(`/r/${resume.slug}`);
+    const withLayout = await call(`/r/${resume.slug}`);
     check('展示页按版式渲染：双栏 + 侧栏联系方式', [withLayout.text.includes('data-layout="twoColumn"'), withLayout.text.includes('联系方式')], [true, true]);
-    check('打印页与 PDF 用同一版式', (await asVisitor(`/r/${resume.slug}/print`)).text.includes('data-layout="twoColumn"'), true);
+    check('打印页已删除：/print 返回 404', (await call(`/r/${resume.slug}/print`)).status, 404);
 
     // 版式的 CSS 真的挂在纸面上（属性对了不等于样式生效：选择器写错时属性照样在）
     await ev(`document.querySelector('button[aria-label="极简单栏"]').click(); 1`);
@@ -299,41 +368,57 @@ async function browser(resume, authRequired, importedSlug, importedId) {
     await ev(`document.querySelector('button[aria-label="学术 CV"]').click(); 1`);
     check('学术 CV 纸面：小节标题用衬线字体', await waitFor(`(() => { const t = document.querySelector('[data-sheet] h3[class*="sectionTitle"]'); return !!t && getComputedStyle(t).fontFamily.toLowerCase().includes('serif'); })()`), true);
     check('学术 CV 纸面版式落库', await waitForLayout('academic'), true);
-    check('外观区有即时生效说明（外观不需要重新发布）', await ev(`document.body.textContent.includes('不需要重新发布') && document.body.textContent.includes('立即影响展示页和 PDF') && document.body.textContent.includes('下载的 PDF 按已发布内容生成')`), true);
-    check('预览区说明：纸面预览用于打印和 PDF，展示页预览用于公开链接', await ev(`(() => { const n = document.querySelector('[data-preview-note]'); return !!n && n.textContent.includes('纸面预览：用于打印和 PDF') && n.textContent.includes('展示页预览') && n.textContent.includes('公开链接'); })()`), true);
+    check('编辑页注释性展示已移除：生效 / 预览 / 固定样式说明、排版提示、预览样例与版式标签', await ev(`(() => { const t = document.body.textContent; return !t.includes('外观与内容都会在自动保存后立即生效') && !t.includes('纸面预览：A4 分页视图') && !t.includes('只影响正文与要点') && !t.includes('主导前端性能治理，将首屏加载时间降低 38%') && !t.includes('固定校招蓝样式') && !t.includes('当前纸面、PDF 与展示页都使用固定') && !t.includes('蓝线分区 · 宋体正文') && !document.querySelector('[data-preview-note]') && !document.querySelector('[data-theme-fixed-note]'); })()`), true);
 
-    // PDF：发布时生成（after()），访客下载直链；这里等它就绪再断言内容与体积
-    const fetchBinary = async (path) => {
-      const r = await fetch(BASE + path, { redirect: 'manual' });
+    // 文字排版：字体大小 / 行间距 / 正文加粗（外观，自动保存，预览与展示页即时生效）
+    check('文字排版控件齐全：字体大小 / 行间距 / 加粗 / 恢复默认', await ev(`(() => { const p = document.querySelector('[data-typography-picker]'); return !!p && !!p.querySelector('[data-typo-font-scale]') && !!p.querySelector('[data-typo-line-height]') && !!p.querySelector('[data-typo-body-bold]') && !!p.querySelector('[data-typo-reset]') && p.querySelector('[data-typo-font-scale]')?.getAttribute('aria-label') === '字体大小' && p.querySelector('[data-typo-line-height]')?.getAttribute('aria-label') === '行间距' && p.querySelector('[data-typo-body-bold]')?.textContent.includes('加粗'); })()`), true);
+    check('文字排版默认值：字号 100% / 行间距 1.5 / 正文 400', await ev(`(() => { const cs = getComputedStyle(document.querySelector('[data-sheet]')); return [cs.getPropertyValue('--font-scale').trim(), cs.getPropertyValue('--line-height').trim(), cs.getPropertyValue('--body-weight').trim()]; })()`), ['1', '1.5', '400']);
+    const bulletFontBefore = await ev(`parseFloat(getComputedStyle(document.querySelector('[data-sheet] [class*="richText"] li, [data-sheet] .rich-text li')).fontSize)`);
+    const waitForTypography = async (expected) => {
+      const t0 = Date.now();
+      while (Date.now() - t0 < 10000) {
+        const typo = (await call(`/api/resumes/${resume.id}`)).json?.resume?.typography;
+        if (typo && typo.fontScale === expected.fontScale && typo.lineHeight === expected.lineHeight && typo.bodyBold === expected.bodyBold) return true;
+        await sleep(200);
+      }
+      return false;
+    };
+    await ev(`window.__set(document.querySelector('[data-typo-font-scale]'), '1.15'); 1`);
+    await ev(`window.__set(document.querySelector('[data-typo-line-height]'), '1.8'); 1`);
+    await ev(`document.querySelector('[data-typo-body-bold]').click(); 1`);
+    check('文字排版控件：纸面预览立刻用上新的字号 / 行距 / 加粗变量', await waitFor(`(() => { const sheet = document.querySelector('[data-sheet]'); const cs = getComputedStyle(sheet); const weight = getComputedStyle(sheet.querySelector('[class*="richText"] li, .rich-text li')).fontWeight; return cs.getPropertyValue('--font-scale').trim() === '1.15' && cs.getPropertyValue('--line-height').trim() === '1.8' && cs.getPropertyValue('--body-weight').trim() === '600' && Number(weight) >= 600; })()`), true);
+    const bulletFontAfter = await ev(`parseFloat(getComputedStyle(document.querySelector('[data-sheet] [class*="richText"] li, [data-sheet] .rich-text li')).fontSize)`);
+    check('字体大小滑杆真实放大纸面正文字号（不是只改数值）', Math.abs(bulletFontAfter - bulletFontBefore * 1.15) < 0.06, true);
+    check('文字排版自动保存落库', await waitForTypography({ fontScale: 1.15, lineHeight: 1.8, bodyBold: true }), true);
+    const withTypography = await call(`/r/${resume.slug}`);
+    check('展示页收到同一套文字排版变量', withTypography.text.includes('--font-scale:1.15') && withTypography.text.includes('--line-height:1.8') && withTypography.text.includes('--body-weight:600'), true);
+    await ev(`document.querySelector('[data-typo-reset]').click(); 1`);
+    check('恢复默认：排版回到 100% / 1.5 / 400 并落库', (await waitForTypography({ fontScale: 1, lineHeight: 1.5, bodyBold: false })) && await waitFor(`(() => { const cs = getComputedStyle(document.querySelector('[data-sheet]')); return cs.getPropertyValue('--font-scale').trim() === '1' && cs.getPropertyValue('--line-height').trim() === '1.5' && cs.getPropertyValue('--body-weight').trim() === '400'; })()`), true);
+    check('排版调整后关闭外观下拉框', await closeAppearance(), true);
+
+    // PDF：按需生成（当前已保存内容）；未登录拿不到
+    const fetchBinary = async (path, auth = true) => {
+      const r = await fetch(BASE + path, { redirect: 'manual', headers: auth && cookie ? { cookie } : {} });
       const buf = Buffer.from(await r.arrayBuffer());
       return { status: r.status, type: r.headers.get('content-type') ?? '', head: buf.subarray(0, 5).toString('latin1'), bytes: buf.length, buf };
     };
+    const anonPdf = await fetchBinary(`/r/${resume.slug}/resume.pdf`, false);
+    check('未登录不能下载 PDF（307 跳 START 入口）', [anonPdf.status, anonPdf.head.startsWith('%PDF')], [307, false]);
     const pdf = await fetchBinary(`/r/${resume.slug}/resume.pdf`);
-    check('访客下载 PDF：200、application/pdf、%PDF 头、体积合理', [pdf.status, pdf.type, pdf.head, pdf.bytes > 50_000], [200, 'application/pdf', '%PDF-', true]);
-    check('展示页 Hero 的「简历 PDF」指向真 PDF', published.text.includes(`/r/${resume.slug}/resume.pdf`), true);
-    check('未发布的简历没有 PDF', (await fetchBinary(`/r/${importedSlug}/resume.pdf`)).status, 404);
+    check('登录后下载 PDF：200、application/pdf、%PDF 头、体积合理', [pdf.status, pdf.type, pdf.head, pdf.bytes > 50_000], [200, 'application/pdf', '%PDF-', true]);
+    check('校招蓝展示页顶栏的「下载 PDF」指向真 PDF', showcaseAfterSave.text.includes(`/r/${resume.slug}/resume.pdf`), true);
 
-    await ev(`window.__set(${nameInput}, '冒烟测试改'); 1`);
-    check('发布后再编辑：按钮变为"发布修改"', await waitFor(`!${pubBtn}?.disabled && ${pubBtn}?.textContent.includes('发布修改')`), true);
-    check('统一状态区：有新内容时显示「有未发布修改」', await waitFor(`document.querySelector('[data-status]')?.textContent.includes('有未发布修改')`), true);
-    await ev(`document.querySelector('#nav-tab-check').click(); 1`);
-    check('体检面板：有未发布修改时给「去发布」入口', await waitFor(`(() => { const p = document.querySelector('[data-checkup] [data-section="publish"]'); return !!p && p.textContent.includes('有未发布的修改') && !!document.querySelector('[data-checkup] [data-issue="unpublished-changes"] [data-locate]'); })()`), true);
-    await ev(`document.querySelector('#nav-tab-modules').click(); 1`);
-    await ev(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true })); 1`);
-    check('撤销回已发布的内容后：按钮恢复"已发布"', await waitFor(`${pubBtn}?.disabled && ${pubBtn}?.textContent.includes('已发布')`), true);
-    check('统一状态区：撤销回已发布内容后恢复「与公开页一致」', await waitFor(`document.querySelector('[data-status]')?.textContent.includes('与公开页一致')`), true);
-    await ev(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true })); 1`);
-    check('重做后又是"发布修改"', await waitFor(`!${pubBtn}?.disabled && ${pubBtn}?.textContent.includes('发布修改')`), true);
-
+    await type('冒烟测试改');
+    check('再次保存后展示页立即读到新内容', [await waitForDb('冒烟测试改'), (await call(`/r/${resume.slug}`)).text.includes('冒烟测试改')], [true, true]);
     // 防抖窗口内（800ms）用站内链接离开编辑器：最后的输入不能丢。
     // 站内 <Link> 导航不触发 beforeunload，只能靠卸载时立刻保存
     await ev(`window.__set(${nameInput}, '冒烟测试终稿'); document.querySelector('header a[href="/admin"]').click(); 1`);
     check('防抖窗口内用站内链接跳走，输入也没丢', [await waitFor(`location.pathname === '/admin'`, 60000), await waitForDb('冒烟测试终稿')], [true, true]);
-    // 后台页面可能先于那次"卸载保存"渲染出来，重新加载后再看发布状态
+    // 后台页面可能先于那次"卸载保存"渲染出来，重新加载后再看列表
     await send('Page.navigate', { url: `${BASE}/admin` });
-    check('后台 /admin 渲染出简历列表和"有未发布的修改"', await waitFor(`document.body.textContent.includes('导入 JSON') && document.body.textContent.includes('冒烟测试') && document.body.textContent.includes('有未发布的修改')`, 60000), true);
+    check('后台 /admin 渲染出简历列表，且不再有导入 / 导出 JSON 或发布状态', await waitFor(`document.body.textContent.includes('冒烟测试') && !document.body.textContent.includes('导入 JSON') && !document.body.textContent.includes('导出 JSON') && !document.body.textContent.includes('有未发布的修改') && !document.body.textContent.includes('已发布')`, 60000), true);
 
-    // 后台档案区：搜索 / 状态筛选 / 排序；卡片动作收敛 + 复制为新简历 + 卡片菜单删除
+    // 后台档案区：搜索 / 排序；卡片动作收敛 + 复制为新简历 + 卡片菜单删除
     // 整页导航到 /admin 后之前注入在编辑器页的 window.__set 没了，这里重新挂一个（受控输入用原生 setter + input 事件）
     await ev(`window.__set = (el, v) => { Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value').set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); }; 1`);
     // SSR 先出 DOM，React 水合完成前注入的事件会丢、受控输入被重置：等 React 把内部键挂到工具栏节点上再交互
@@ -341,30 +426,23 @@ async function browser(resume, authRequired, importedSlug, importedId) {
     check('后台列表已完成水合（工具栏可交互）', await waitFor(hydrated('[data-admin-toolbar]'), 20000), true);
     const aSearch = `document.querySelector('[data-admin-toolbar] input[type="search"]')`;
     const cards = `document.querySelectorAll('[data-resume-id]').length`;
-    check('后台工具栏：搜索框 + 4 个状态筛选 + 排序', await ev(`(() => { const t = document.querySelector('[data-admin-toolbar]'); return !!t && !!t.querySelector('input[type="search"]') && t.querySelectorAll('[data-filter]').length === 4 && !!t.querySelector('select'); })()`), true);
-    check('后台列表初始两张卡（冒烟简历 + 导入副本）', await ev(cards), 2);
+    check('后台工具栏：搜索框 + 排序，状态筛选已删除', await ev(`(() => { const t = document.querySelector('[data-admin-toolbar]'); return !!t && !!t.querySelector('input[type="search"]') && t.querySelectorAll('[data-filter]').length === 0 && !!t.querySelector('select'); })()`), true);
+    check('后台列表初始一张卡（冒烟简历）', await ev(cards), 1);
     await ev(`window.__set(${aSearch}, 'smoke-'); 1`);
     check('后台搜索：按 slug 过滤到 1 张卡', await waitFor(`${cards} === 1 && !!document.querySelector('[data-resume-id="${resume.id}"]')`), true);
-    await ev(`document.querySelector('[data-filter="published"]').click(); 1`);
-    check('后台筛选 + 搜索无结果：显示空状态与清除按钮', await waitFor(`!!document.querySelector('[data-filter-empty]') && ${cards} === 0`), true);
+    await ev(`window.__set(${aSearch}, 'no-such-smoke-xyz'); 1`);
+    check('后台搜索无结果：显示空状态与清除按钮', await waitFor(`!!document.querySelector('[data-filter-empty]') && ${cards} === 0`), true);
     await ev(`document.querySelector('[data-filter-empty] button').click(); 1`);
-    check('清除搜索与筛选：恢复 2 张卡、筛选回到全部', await waitFor(`!document.querySelector('[data-filter-empty]') && ${cards} === 2 && document.querySelector('[data-filter="all"]')?.getAttribute('aria-pressed') === 'true'`), true);
-    check('后台筛选计数：已发布 0 / 有修改 1 / 未发布 1', await ev(`(() => { const c = (k) => document.querySelector('[data-filter="' + k + '"]')?.textContent ?? ''; return c('published').includes('0') && c('changed').includes('1') && c('draft').includes('1'); })()`), true);
-    await ev(`document.querySelector('[data-filter="changed"]').click(); 1`);
-    check('后台筛选「有修改」：只剩冒烟简历', await waitFor(`${cards} === 1 && !!document.querySelector('[data-resume-id="${resume.id}"]')`), true);
-    await ev(`document.querySelector('[data-filter="draft"]').click(); 1`);
-    check('后台筛选「未发布」：只剩导入副本', await waitFor(`${cards} === 1 && !!document.querySelector('[data-resume-id="${importedId}"]')`), true);
-    await ev(`document.querySelector('[data-filter="all"]').click(); 1`);
-    await waitFor(`${cards} === 2`);
+    check('清除搜索后恢复 1 张卡', await waitFor(`!document.querySelector('[data-filter-empty]') && ${cards} === 1 && document.querySelector('[data-admin-toolbar] input[type="search"]')?.value === ''`), true);
     check('后台排序：默认最近更新在前的是冒烟简历', await ev(`document.querySelector('[data-resume-id]')?.dataset.resumeId`), resume.id);
     const setSort = (v) => ev(`(() => { const el = document.querySelector('[data-admin-toolbar] select'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(el, '${v}'); el.dispatchEvent(new Event('change', { bubbles: true })); })()`);
     await setSort('created');
-    check('后台排序：切到最近创建后导入副本在前', await waitFor(`document.querySelector('[data-resume-id]')?.dataset.resumeId === '${importedId}'`), true);
+    check('后台排序：可切换为按最近创建', await waitFor(`document.querySelector('[data-admin-toolbar] select')?.value === 'created'`), true);
     await setSort('updated');
     check('后台排序：切回最近更新', await waitFor(`document.querySelector('[data-resume-id]')?.dataset.resumeId === '${resume.id}'`), true);
     check('卡片动作：主按钮「继续编辑」+「更多」菜单按钮', await ev(`(() => { const c = document.querySelector('[data-resume-id="${resume.id}"]'); const p = c.querySelector('a[class*="cardPrimary"]'); const m = c.querySelector('button[aria-haspopup="menu"]'); return !!p && p.textContent.includes('继续编辑') && p.getAttribute('href') === '/edit/${resume.id}' && !!m; })()`), true);
     await ev(`document.querySelector('[data-resume-id="${resume.id}"] button[aria-haspopup="menu"]').click(); 1`);
-    check('卡片「更多」菜单：展示页 / 打印 / 导出 / 复制 / 删除', await waitFor(`(() => { const m = document.querySelector('[data-resume-id="${resume.id}"] [role="menu"]'); return !!m && m.textContent.includes('打开展示页') && m.textContent.includes('打印 / PDF 预览') && !!m.querySelector('a[href="/api/resumes/${resume.id}/export"]') && m.textContent.includes('复制为新简历') && m.textContent.includes('删除简历'); })()`), true);
+    check('卡片「更多」菜单：展示页 / 复制 / 删除；不再有打印或导出 JSON', await waitFor(`(() => { const m = document.querySelector('[data-resume-id="${resume.id}"] [role="menu"]'); return !!m && m.textContent.includes('打开展示页') && m.textContent.includes('复制为新简历') && m.textContent.includes('删除简历') && !m.textContent.includes('打印') && !m.textContent.includes('导出') && !m.querySelector('a[href*="/api/resumes/"]'); })()`), true);
     await ev(`[...document.querySelectorAll('[data-resume-id="${resume.id}"] [role="menuitem"]')].find((el) => el.textContent.includes('复制为新简历')).click(); 1`);
     check('复制对话框：默认标题带「副本」、slug 为 -copy、默认勾选复制外观', await waitFor(`(() => { const d = document.querySelector('[data-duplicate-dialog]'); if (!d) return false; const inputs = d.querySelectorAll('input'); return d.textContent.includes('复制为新简历') && inputs[0].value.includes('副本') && inputs[1].value === '${resume.slug}-copy' && inputs[2].checked === true; })()`), true);
     await ev(`window.__set(document.querySelectorAll('[data-duplicate-dialog] input')[1], '${resume.slug}'); 1`);
@@ -374,11 +452,11 @@ async function browser(resume, authRequired, importedSlug, importedId) {
     await ev(`document.querySelector('[data-duplicate-dialog] button[type="submit"]').click(); 1`);
     check('复制并编辑：跳到新简历的编辑器', await waitFor(`location.pathname.startsWith('/edit/') && location.pathname !== '/edit/${resume.id}'`, 30000), true);
     const dupId = await ev(`location.pathname.split('/').pop()`);
-    const dupDraft = (await call(`/api/resumes/${dupId}`)).json;
-    check('复制结果：草稿内容复制过来、不带发布状态、沿用主题与版式', [dupDraft?.resume?.layout, dupDraft?.resume?.theme, dupDraft?.publication?.publishedAt, dupDraft?.resume?.content?.modules?.find((m) => m.type === 'basics')?.items?.name], ['academic', 'editorial', null, '冒烟测试终稿']);
-    check('复制后的编辑器：未发布（首次发布任务条在、状态为草稿）', await waitFor(`!!document.querySelector('[data-first-publish]') && document.querySelector('[data-status]')?.textContent.includes('草稿')`, 30000), true);
+    const dupData = (await call(`/api/resumes/${dupId}`)).json;
+    check('复制结果：沿用主题与版式，复制当前保存的内容', [dupData?.resume?.layout, dupData?.resume?.theme, dupData?.resume?.content?.modules?.find((m) => m.type === 'basics')?.items?.name], ['academic', 'editorial', '冒烟测试终稿']);
+    check('复制后的编辑器：无发布 UI，状态为已保存', await waitFor(`!document.querySelector('[data-first-publish]') && !document.querySelector('button[aria-label="发布"]') && document.querySelector('[data-status]')?.textContent.includes('已保存')`, 30000), true);
     await send('Page.navigate', { url: `${BASE}/admin` });
-    check('后台出现复制出的新简历卡片（未发布）', await waitFor(`!!document.querySelector('[data-resume-id="${dupId}"]') && document.querySelector('[data-resume-id="${dupId}"]')?.dataset.state === 'draft'`, 60000), true);
+    check('后台出现复制出的新简历卡片（无发布状态标记）', await waitFor(`!!document.querySelector('[data-resume-id="${dupId}"]') && !document.querySelector('[data-resume-id="${dupId}"]')?.hasAttribute('data-state')`, 60000), true);
     await waitFor(hydrated('[data-admin-toolbar]'), 20000);
     await ev(`document.querySelector('[data-resume-id="${dupId}"] button[aria-haspopup="menu"]').click(); 1`);
     await waitFor(`!!document.querySelector('[data-resume-id="${dupId}"] [role="menu"]')`);
@@ -386,20 +464,13 @@ async function browser(resume, authRequired, importedSlug, importedId) {
     check('卡片菜单删除：确认后卡片消失', await waitFor(`!document.querySelector('[data-resume-id="${dupId}"]')`, 10000), true);
     check('删除已落库（接口 404）', (await call(`/api/resumes/${dupId}`)).status, 404);
 
-    const afterEdit = await asVisitor(`/r/${resume.slug}`);
-    check('未发布的修改不会漏给访客', [afterEdit.title.includes('冒烟测试'), afterEdit.title.includes('冒烟测试终稿')], [true, false]);
-    if (authRequired) {
-      const denied = await asVisitor(`/r/${resume.slug}?draft=1`);
-      check('访客打不开草稿预览：307 跳登录页', [denied.status, denied.location.startsWith('/login')], [307, true]);
-    }
+    const denied = await asVisitor(`/r/${resume.slug}`);
+    check('未登录访问展示页：307 跳首页 START 入口', [denied.status, denied.location.startsWith('/?start=1')], [307, true]);
 
-    // 草稿预览（登录态）与公开页看的是同一份简历的两个版本
-    await send('Page.navigate', { url: `${BASE}/r/${resume.slug}?draft=1` });
-    check('草稿预览显示未发布的修改，并带提示条', await waitFor(`document.body.textContent.includes('冒烟测试终稿') && document.body.textContent.includes('草稿预览')`, 60000), true);
-    check('草稿预览：Hero 用「打印草稿页」而不是 PDF，并说明 PDF 来自已发布内容', await ev(`(() => { const acts = [...document.querySelectorAll('div[class*="heroActions"] a')]; return acts.some((a) => a.textContent.includes('打印草稿页')) && !acts.some((a) => a.getAttribute('href')?.endsWith('/resume.pdf')) && document.body.textContent.includes('下载的 PDF 也来自已发布内容'); })()`), true);
+    // 展示页与编辑器读取同一份当前保存的内容（不再有草稿 / 发布快照）
     await send('Page.navigate', { url: `${BASE}/r/${resume.slug}` });
-    await waitFor(`document.readyState === 'complete' && !!document.querySelector('h1') && document.body.textContent.includes('冒烟测试')`, 60000);
-    check('公开页只显示已发布的版本', await ev(`!document.body.textContent.includes('冒烟测试终稿') && !document.body.textContent.includes('草稿预览')`), true);
+    await waitFor(`document.readyState === 'complete' && !!document.querySelector('h1') && document.body.textContent.includes('冒烟测试终稿')`, 60000);
+    check('登录后的展示页显示最新保存内容，没有草稿 / 发布两态', await ev(`document.body.textContent.includes('冒烟测试终稿') && !document.body.textContent.includes('草稿预览') && !document.body.textContent.includes('已发布')`), true);
 
     // 公开页（文档 9.3 / 11.2）：核心信息静态可读、行动优先级、主题切换收进次级菜单、项目轮播手动切换
     check('公开页首屏：姓名 / 职位 / 摘要静态可读（不依赖动画）', await waitFor(`(() => { const h = document.querySelector('h1'); const t = document.querySelector('p[class*="heroTitle"]'); const s = document.querySelector('p[class*="heroSummary"]'); if (!h || !t || !s) return false; const visible = (el) => { const cs = getComputedStyle(el); const r = el.getBoundingClientRect(); return cs.display !== 'none' && cs.visibility !== 'hidden' && parseFloat(cs.opacity) > 0.5 && r.width > 0 && r.height > 0; }; return visible(h) && visible(t) && visible(s) && h.textContent.trim().length > 0 && t.textContent.trim().length > 0; })()`, 8000), true);
@@ -417,26 +488,34 @@ async function browser(resume, authRequired, importedSlug, importedId) {
     await ev(`document.querySelector('[role="dialog"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); 1`);
     check('项目详情：Esc 收起后焦点回到原卡片', await waitFor(`!document.querySelector('[role="dialog"]') && document.activeElement?.dataset?.card === '0'`), true);
 
-    // 站点首页是公开的：只有一份已发布的简历时直接跳到它，多份则是索引页
+    // 首页是品牌 / 功能介绍 + START 入口；不再是公开简历索引
     await send('Page.navigate', { url: `${BASE}/` });
-    check('首页 / 公开可访问：跳到唯一的简历，或显示索引', await waitFor(`location.pathname.startsWith('/r/') || document.body.textContent.includes('查看简历')`, 60000), true);
+    check('首页：LOGO + 功能简介 + START，不再是公开简历索引', await waitFor(`document.body.textContent.includes('START') && document.body.textContent.includes('把经历写成一份') && document.querySelectorAll('[data-start-button]').length === 2 && !document.body.textContent.includes('查看简历') && !document.body.textContent.includes('公开简历索引')`, 60000), true);
     const home = await asVisitor('/');
-    check('访客访问首页不是登录页', [/\/login/.test(home.location), home.status === 200 || home.status === 307], [false, true]);
+    check('访客访问首页：200 + START，不是登录页', [/\/login/.test(home.location), home.status, home.text.includes('START')], [false, 200, true]);
+    await waitFor(`!!document.querySelector('[data-start-button]')`, 60000);
+    check('首页 START 已完成水合（可点击）', await waitFor(`(() => { const el = document.querySelector('header [data-start-button]'); return !!el && Object.keys(el).some((k) => k.startsWith('__reactProps$') || k.startsWith('__reactFiber$')); })()`, 20000), true);
+    await ev(`document.querySelector('header [data-start-button]').click(); 1`);
+    check('首页 START（已有会话）：直接进入管理页', await waitFor(`location.pathname === '/admin'`, 20000), true);
 
     // Cache Components 下 404 在流式渲染开始后才判定，HTTP 状态可能是 200 也可能是 404，页面文案才是稳定的断言
     const missing = await call(`/r/no-such-resume-${Date.now()}`);
     check('不存在的简历给出 404 页面', [[200, 404].includes(missing.status), /这份简历不存在/.test(missing.text)], [true, true]);
 
-    // 移动端（390px）顶栏重构：☰ | 当前模块 | 保存状态 | 预览 | 发布；其余操作收进抽屉底部工具区（文档 9.2 / 原则 5）
+    // 移动端（390px）顶栏：☰ | 当前模块 | 保存状态 | 预览；其余操作收进抽屉底部工具区
     await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
     await send('Page.navigate', { url: `${BASE}/edit/${resume.id}` });
     check('移动端编辑器加载（顶栏出现当前模块）', await waitFor(`!!document.querySelector('header [data-mobile-current]')`, 60000), true);
     await sleep(1500);
-    check('移动端顶栏（390）：只保留 ☰ / 当前模块 / 状态 / 预览 / 发布，其余桌面控件隐藏', await ev(`(() => { const h = document.querySelector('header'); const shown = (sel) => { const el = h.querySelector(sel); if (!el) return false; const r = el.getBoundingClientRect(); return getComputedStyle(el).display !== 'none' && r.width > 0 && r.height > 0; }; const hidden = (sel) => { const el = h.querySelector(sel); if (!el) return true; const r = el.getBoundingClientRect(); return getComputedStyle(el).display === 'none' || r.width === 0; }; return shown('button[aria-label="模块导航"]') && shown('[data-mobile-current]') && shown('[data-status]') && shown('a[aria-label="预览"]') && shown('button[aria-label="发布"]') && hidden('a[aria-label="返回后台"]') && hidden('input[aria-label="简历标题"]') && hidden('button[aria-label="更多操作"]') && hidden('button[aria-label="A4 预览"]') && hidden('button[aria-label="撤销"]'); })()`), true);
-    check('移动端顶栏：中间显示当前模块名，发布按钮带文案', await ev(`(() => { const h = document.querySelector('header'); return h.querySelector('[data-mobile-current]')?.textContent.trim() === '个人信息' && h.querySelector('button[aria-label="发布"]')?.textContent.includes('发布'); })()`), true);
-    check('移动端顶栏：核心按钮触控高度 ≥ 44px、无横向溢出', await ev(`(() => { const h = document.querySelector('header'); const hs = ['button[aria-label="模块导航"]', 'a[aria-label="预览"]', 'button[aria-label="发布"]'].map((s) => Math.round(h.querySelector(s).getBoundingClientRect().height)); return [hs.every((x) => x >= 44), document.documentElement.scrollWidth <= innerWidth]; })()`), [true, true]);
+    check('移动端顶栏（390）：只保留 ☰ / 当前模块 / 状态 / 外观 / 预览，其余桌面控件隐藏', await ev(`(() => { const h = document.querySelector('header'); const shown = (sel) => { const el = h.querySelector(sel); if (!el) return false; const r = el.getBoundingClientRect(); return getComputedStyle(el).display !== 'none' && r.width > 0 && r.height > 0; }; const hidden = (sel) => { const el = h.querySelector(sel); if (!el) return true; const r = el.getBoundingClientRect(); return getComputedStyle(el).display === 'none' || r.width === 0; }; return shown('button[aria-label="模块导航"]') && shown('[data-mobile-current]') && shown('[data-status]') && shown('[data-appearance-trigger]') && shown('a[aria-label="预览"]') && !h.querySelector('button[aria-label="发布"]') && hidden('a[aria-label="返回后台"]') && hidden('input[aria-label="简历标题"]') && hidden('button[aria-label="更多操作"]') && hidden('button[aria-label="A4 预览"]') && hidden('button[aria-label="撤销"]'); })()`), true);
+    check('移动端顶栏：中间显示当前模块名，状态为已保存', await ev(`(() => { const h = document.querySelector('header'); return h.querySelector('[data-mobile-current]')?.textContent.trim() === '个人信息' && h.querySelector('[data-status]')?.textContent.includes('已保存'); })()`), true);
+    check('移动端顶栏：核心按钮触控高度 ≥ 44px、无横向溢出', await ev(`(() => { const h = document.querySelector('header'); const hs = ['button[aria-label="模块导航"]', '[data-appearance-trigger]', 'a[aria-label="预览"]'].map((s) => Math.round(h.querySelector(s).getBoundingClientRect().height)); return [hs.every((x) => x >= 44), document.documentElement.scrollWidth <= innerWidth]; })()`), [true, true]);
+    await ev(`document.querySelector('header [data-appearance-trigger]').click(); 1`);
+    check('移动端外观下拉框：回退提供文字排版（字号 / 行距 / 加粗），面板不出视口', await waitFor(`(() => { const p = document.querySelector('[data-appearance-panel]'); if (!p) return false; const r = p.getBoundingClientRect(); return !!p.querySelector('[data-typography-picker] [data-typo-font-scale]') && !!p.querySelector('[data-typography-picker] [data-typo-line-height]') && !!p.querySelector('[data-typography-picker] [data-typo-body-bold]') && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight + 1; })()`), true);
+    await ev(`document.querySelector('[data-appearance-panel] button[aria-label="关闭外观设置"]').click(); 1`);
+    check('移动端外观下拉框可关闭', await waitFor(`!document.querySelector('[data-appearance-panel]')`, 5000), true);
     await ev(`document.querySelector('header button[aria-label="模块导航"]').click(); 1`);
-    check('移动端抽屉：底部工具区含标题 / 返回后台 / 撤销重做 / A4 预览 / 更多操作', await waitFor(`(() => { const b = document.querySelector('[data-mobile-bar]'); if (!b || !b.getBoundingClientRect().height) return false; return !!b.querySelector('input[aria-label="简历标题"]') && !!b.querySelector('[data-mobile-back]') && !!b.querySelector('[data-mobile-undo]') && !!b.querySelector('[data-mobile-redo]') && !!b.querySelector('[data-mobile-a4]') && b.textContent.includes('打印 / PDF 预览') && b.textContent.includes('导出 JSON') && b.textContent.includes('删除简历') && (!${authRequired} || b.textContent.includes('退出登录')); })()`), true);
+    check('移动端抽屉：底部工具区含标题 / 返回后台 / A4 预览 / 下载 PDF / 退出 / 删除，无全局撤销重做与打印 / 导出 JSON', await waitFor(`(() => { const b = document.querySelector('[data-mobile-bar]'); if (!b || !b.getBoundingClientRect().height) return false; return !!b.querySelector('input[aria-label="简历标题"]') && !!b.querySelector('[data-mobile-back]') && !!b.querySelector('[data-mobile-a4]') && !b.querySelector('[data-mobile-undo]') && !b.querySelector('[data-mobile-redo]') && b.textContent.includes('下载 PDF') && b.textContent.includes('删除简历') && b.textContent.includes('退出登录') && !b.textContent.includes('打印') && !b.textContent.includes('导出 JSON'); })()`), true);
     await ev(`document.querySelector('[data-mobile-a4]').click(); 1`);
     check('移动端抽屉：点「A4 预览」关闭抽屉并打开纸面预览浮层', await waitFor(`!document.querySelector('aside[class*="navOpen"]') && !!document.querySelector('[class*="previewOpen"]')`), true);
 
@@ -444,8 +523,8 @@ async function browser(resume, authRequired, importedSlug, importedId) {
     await send('Page.navigate', { url: `${BASE}/r/${resume.slug}` });
     check('移动端公开页加载（项目列表出现）', await waitFor(`!!document.querySelector('[data-project-list]')`, 60000), true);
     await sleep(1200);
-    check('移动端（390）项目区块：轮播隐藏，垂直列表展示全部 3 个项目且带「查看详情」', await ev(`(() => { const list = document.querySelector('[data-project-list]'); const car = document.querySelector('[class*="carousel"]'); const items = [...list.querySelectorAll('li')]; return getComputedStyle(list).display !== 'none' && getComputedStyle(car).display === 'none' && items.length === 3 && items.every((li) => !!li.querySelector('h3')?.textContent.trim() && !!li.querySelector('button[data-project-open]') && li.querySelector('button[data-project-open]').getBoundingClientRect().height >= 44); })()`), true);
-    check('移动端项目列表：摘要与标签在线性 DOM 中', await ev(`(() => { const list = document.querySelector('[data-project-list]'); return list.querySelectorAll('[class*="projectItemDesc"]').length >= 1 && list.querySelectorAll('[class*="projectItemTags"]').length >= 1 && list.querySelectorAll('[class*="projectItemDesc"]').length === list.querySelectorAll('li').length; })()`), true);
+    check('移动端（390）项目区块：轮播隐藏，垂直列表展示全部 3 个项目且带「查看详情」', await ev(`(() => { const list = document.querySelector('[data-project-list]'); const car = document.querySelector('[class*="carousel"]'); const items = [...list.children]; return getComputedStyle(list).display !== 'none' && getComputedStyle(car).display === 'none' && items.length === 3 && items.every((li) => !!li.querySelector('h3')?.textContent.trim() && !!li.querySelector('button[data-project-open]') && li.querySelector('button[data-project-open]').getBoundingClientRect().height >= 44); })()`), true);
+    check('移动端项目列表：项目内容富文本在线性 DOM 中，旧标签行已移除', await ev(`(() => { const list = document.querySelector('[data-project-list]'); const lis = [...list.children]; return lis.length === 3 && lis.every((li) => !!li.querySelector('[class*="projectItemDesc"] .rich-text')) && list.querySelectorAll('[class*="projectItemTags"]').length === 0; })()`), true);
     await ev(`document.querySelector('[data-project-open="1"]').click(); 1`);
     check('移动端列表「查看详情」：打开同一详情面板（aria-modal，焦点在关闭按钮）', await waitFor(`(() => { const d = document.querySelector('[role="dialog"]'); return !!d && d.getAttribute('aria-modal') === 'true' && document.activeElement?.getAttribute('aria-label') === '收起详情'; })()`), true);
     check('移动端详情：关闭按钮 ≥ 44px 且在视口内', await waitFor(`(() => { const b = document.querySelector('[role="dialog"] button[aria-label="收起详情"]'); if (!b) return false; const r = b.getBoundingClientRect(); return b.offsetHeight >= 44 && b.offsetWidth >= 44 && r.top >= 0 && r.right <= innerWidth; })()`), true);
@@ -476,14 +555,12 @@ async function main() {
   console.log(`smoke → ${BASE}`);
   const authRequired = await api();
   const resume = await createSmokeResume();
-  let imported = null;
   try {
-    imported = await roundtrip(resume);
+    await duplicateGuards(resume);
     await uploads(resume, authRequired);
-    await browser(resume, authRequired, imported?.slug, imported?.id);
-    await seo(resume, imported);
+    await browser(resume);
+    await seo(resume);
   } finally {
-    if (imported?.id) await call(`/api/resumes/${imported.id}`, { method: 'DELETE' });
     await call(`/api/resumes/${resume.id}`, { method: 'DELETE' });
     const left = (await call('/api/resumes')).json?.resumes?.some((r) => r.slug.startsWith('smoke-')) ?? true;
     check('测试数据已清理', left, false);

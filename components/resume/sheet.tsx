@@ -1,11 +1,16 @@
 import s from './sheet.module.css';
-import { toBlocks, type Block } from '@/lib/resume/render';
-import type { LayoutId, ResumeContent } from '@/lib/resume/schema';
+import { toBlocks, type BasicsBlock, type Block, type Entry } from '@/lib/resume/render';
+import type { LayoutId, ModuleType, ResumeContent, ResumeTypography } from '@/lib/resume/schema';
+import { typographyCssVars } from '@/lib/resume/typography';
+import { Icon, type IconName } from '@/components/ui/icon';
+import { RichTextView } from './rich-text-view';
 
 interface SheetProps {
   content: ResumeContent;
-  /** 纸面版式：编辑器的 A4 预览、打印页、服务端 PDF 共用这一套 */
+  /** 纸面版式：编辑器 A4 预览、服务端 PDF 共用这一套 */
   layout?: LayoutId;
+  /** 文字排版（字号倍率 / 行间距 / 正文加粗）；缺省用标准排版 */
+  typography?: ResumeTypography;
   focusModuleId?: string | null;
   className?: string;
 }
@@ -14,12 +19,46 @@ interface SheetProps {
 const SIDE_TYPES = new Set<string>(['skills', 'credentials', 'languages']);
 
 /**
- * A4 纸面：编辑器右栏预览 + 打印页 + 服务端 PDF 共用。
- * 纯展示，无交互，可作为 Server Component。
- * 版式与主题解耦：主题只管配色与字体，这里只管结构与排版风格。
+ * A4 纸面：编辑器单张预览 / 服务端内部 PDF 模板共用这一套结构与样式。
+ * 编辑器的「A4 分页预览」用下面的 SheetFlow + PaginatedSheet 按列切页；SheetFlow 本身仍是纯展示。
  */
-export function Sheet({ content, layout = 'classic', focusModuleId, className }: SheetProps) {
+export function Sheet({ content, layout = 'classic', typography, focusModuleId, className }: SheetProps) {
   const blocks = toBlocks(content);
+  return (
+    <div className={`${s.sheetWrap} ${className ?? ''}`} data-sheet data-layout={layout} style={typographyCssVars(typography)}>
+      {blocks.length === 0 && <div className={s.emptyHint}>从左侧添加模块开始</div>}
+      <div className={s.sheet} data-layout={layout}>
+        <SheetSections blocks={blocks} layout={layout} focusModuleId={focusModuleId} />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * 分页预览用的一页内容流：同一套 Sheet DOM 与样式放进 CSS 多栏（column）容器，
+ * 高度固定为一页 A4 的版心、每个 column = 一页；PaginatedSheet 再把每个 column 平移裁切出来。
+ */
+export function SheetFlow({ content, layout = 'classic', typography, focusModuleId, continuous = false }: Omit<SheetProps, 'className'> & { continuous?: boolean }) {
+  const blocks = toBlocks(content);
+  return (
+    <div
+      className={`${s.sheet} ${s.flowSheet}`}
+      data-sheet
+      data-layout={layout}
+      data-paged={continuous ? undefined : 'true'}
+      data-flow-mode={continuous ? 'continuous' : 'columns'}
+      data-sheet-flow
+      style={typographyCssVars(typography)}
+    >
+      {blocks.length === 0 && <div className={s.emptyHint}>从左侧添加模块开始</div>}
+      <SheetSections blocks={blocks} layout={layout} focusModuleId={focusModuleId} />
+    </div>
+  );
+}
+
+function SheetSections({ blocks, layout, focusModuleId }: { blocks: Block[]; layout: LayoutId; focusModuleId?: string | null }) {
+  // 校招蓝（沿用 classic id，兼容老数据）用独立的结构与文案层，其余版式继续走原来的通用 BlockView。
+  if (layout === 'classic') return <CampusSections blocks={blocks} focusModuleId={focusModuleId} />;
   const basics = blocks.find((b) => b.kind === 'basics');
   const rest = blocks.filter((b) => b.kind !== 'basics');
   const twoColumn = layout === 'twoColumn';
@@ -28,23 +67,226 @@ export function Sheet({ content, layout = 'classic', focusModuleId, className }:
   const render = (list: Block[]) => list.map((b) => <BlockView key={b.moduleId} block={b} focused={b.moduleId === focusModuleId} />);
 
   return (
-    <div className={`${s.sheetWrap} ${className ?? ''}`} data-sheet data-layout={layout}>
-      {blocks.length === 0 && <div className={s.emptyHint}>从左侧添加模块开始</div>}
-      <div className={s.sheet} data-layout={layout}>
-        {basics && <BlockView block={basics} focused={basics.moduleId === focusModuleId} hideContact={twoColumn} />}
-        {twoColumn ? (
-          <div className={s.columns}>
-            <div className={s.mainCol}>{render(main)}</div>
-            <aside className={s.sideCol}>
-              {basics?.kind === 'basics' && <ContactCard basics={basics} />}
-              {render(side)}
-            </aside>
+    <>
+      {basics && <BlockView block={basics} focused={basics.moduleId === focusModuleId} hideContact={twoColumn} />}
+      {twoColumn ? (
+        <div className={s.columns}>
+          <div className={s.mainCol}>{render(main)}</div>
+          <aside className={s.sideCol}>
+            {basics?.kind === 'basics' && <ContactCard basics={basics} />}
+            {render(side)}
+          </aside>
+        </div>
+      ) : (
+        render(rest)
+      )}
+    </>
+  );
+}
+
+/* ============================================================
+   校招蓝（classic id）专属纸面结构
+   参考一页式校招简历：左照片 + 右侧姓名 / 联系方式 / 求职方向 + 右上学校标记，
+   蓝色小节标题加分隔线，宋体为主，日期右对齐。数据仍全部来自同一份 ResumeContent。
+   ============================================================ */
+
+type NonBasicsBlock = Exclude<Block, { kind: 'basics' }>;
+
+function CampusIcon({ name }: { name: IconName }) {
+  return <Icon name={name} size={11} className={s.campusIcon} />;
+}
+
+function CampusSections({ blocks, focusModuleId }: { blocks: Block[]; focusModuleId?: string | null }) {
+  const basics = blocks.find((b): b is BasicsBlock => b.kind === 'basics');
+  const rest = blocks.filter((b): b is NonBasicsBlock => b.kind !== 'basics');
+  const education = rest.find((b) => b.kind === 'entries' && b.moduleType === 'education');
+  const schoolName = education?.kind === 'entries' ? education.entries[0]?.primary ?? '' : '';
+  return (
+    <>
+      {basics && <CampusHeader block={basics} schoolName={schoolName} focused={basics.moduleId === focusModuleId} />}
+      {rest.map((block) => (
+        <CampusBlock key={block.moduleId} block={block} focused={block.moduleId === focusModuleId} />
+      ))}
+    </>
+  );
+}
+
+function CampusHeader({ block, schoolName, focused }: { block: BasicsBlock; schoolName: string; focused: boolean }) {
+  const links = block.links.filter((l) => l.url);
+  const hasContacts = Boolean(block.phone || block.email || block.location || links.length > 0);
+  const initial = Array.from(block.name.trim())[0] ?? '简';
+  return (
+    <section className={`${s.section} ${s.campusHeaderSection} ${focused ? s.sectionFocus : ''}`}>
+      <div className={s.campusHeader} data-resume-header="campus">
+        <div className={s.campusAvatar}>
+          {block.avatarUrl ? <img src={block.avatarUrl} alt="" /> : <span aria-hidden="true">{initial}</span>}
+        </div>
+        <div className={s.campusIdentity}>
+          <div className={s.campusName}>{block.name}</div>
+          {hasContacts && (
+            <div className={s.campusContacts}>
+              {block.phone && <span className={s.campusContact}><CampusIcon name="phone" />{block.phone}</span>}
+              {block.email && <a href={`mailto:${block.email}`} className={s.campusContact}><CampusIcon name="mail" />{block.email}</a>}
+              {block.location && <span className={s.campusContact}><CampusIcon name="pin" />{block.location}</span>}
+              {links.map((l, i) => (
+                <a key={i} href={l.url} target="_blank" rel="noopener noreferrer" className={s.campusContact}>
+                  <CampusIcon name="link" />{l.label || l.url.replace(/^https?:\/\//, '')}
+                </a>
+              ))}
+            </div>
+          )}
+          {block.headline && (
+            <div className={s.campusHeadline}>
+              <CampusIcon name="briefcase" />
+              <span>{block.headline}</span>
+            </div>
+          )}
+          {block.summary && <p className={s.campusIntro}>{block.summary}</p>}
+        </div>
+        {schoolName && (
+          <div className={s.campusSchool} aria-hidden="true">
+            <span className={s.campusCrest}>{Array.from(schoolName)[0]}</span>
+            <span className={s.campusSchoolName}>{schoolName}</span>
           </div>
-        ) : (
-          render(rest)
         )}
       </div>
-    </div>
+    </section>
+  );
+}
+
+function CampusBlock({ block, focused }: { block: NonBasicsBlock; focused: boolean }) {
+  const cls = `${s.section} ${s.campusSection} ${focused ? s.sectionFocus : ''}`;
+
+  if (block.kind === 'about') {
+    return (
+      <section className={cls}>
+        <h3 className={s.sectionTitle}>{block.title}</h3>
+        {block.body && <p className={s.campusPara}>{block.body}</p>}
+        {block.traits.length > 0 && (
+          <div className={s.campusTraits}>
+            {block.traits.map((t, i) => <span key={i}>{t}</span>)}
+          </div>
+        )}
+      </section>
+    );
+  }
+
+  if (block.kind === 'skills') {
+    return (
+      <section className={cls}>
+        <h3 className={s.sectionTitle}>{block.title}</h3>
+        <div className={s.campusSkills}>
+          {block.groups.map((g) => (
+            <p key={g.id} className={s.campusSkillLine}>
+              <b>{g.name}：</b>
+              {g.skills.map((sk, i) => (
+                <span key={i}>
+                  {sk.name}
+                  {block.showLevels && sk.level ? <span className={s.level}>{'★'.repeat(sk.level)}</span> : null}
+                  {i < g.skills.length - 1 ? ' / ' : ''}
+                </span>
+              ))}
+            </p>
+          ))}
+        </div>
+      </section>
+    );
+  }
+
+  if (block.moduleType === 'languages') {
+    return (
+      <section className={cls}>
+        <h3 className={s.sectionTitle}>{block.title}</h3>
+        <p className={s.campusLanguages}>
+          {block.entries.map((e, i) => (
+            <span key={e.id}>
+              <b>{e.primary}</b>
+              {e.secondary ? `（${e.secondary}）` : ''}
+              {i < block.entries.length - 1 ? '，' : ''}
+            </span>
+          ))}
+        </p>
+      </section>
+    );
+  }
+
+  return (
+    <section className={cls}>
+      <h3 className={s.sectionTitle}>{block.title}</h3>
+      {block.entries.map((e) => (
+        <CampusEntry key={e.id} entry={e} moduleType={block.moduleType} />
+      ))}
+    </section>
+  );
+}
+
+function CampusEntry({ entry: e, moduleType }: { entry: Entry; moduleType: ModuleType }) {
+  const isEdu = moduleType === 'education';
+  const isRich = moduleType === 'experience' || moduleType === 'projects';
+  const hasDetail = isRich && Boolean(e.detail && e.detail.trim());
+  const showLegacyBody = !isRich || !hasDetail;
+  const subline = [e.secondary, e.department, e.location, ...(e.extra ?? []).map((x) => `${x.label} ${x.value}`)].filter(Boolean).join(' · ');
+  const showSubprojects = Boolean(e.subprojects && e.subprojects.length > 0 && (!isRich || e.submoduleMode));
+  return (
+    <article className={s.campusEntry}>
+      <div className={s.campusEntryHead}>
+        <div className={s.campusEntryTitle}>
+          {e.url ? <a href={e.url} target="_blank" rel="noopener noreferrer">{e.primary}</a> : e.primary}
+        </div>
+        {e.period && <time className={s.campusPeriod}>{e.period}</time>}
+      </div>
+      {subline && <div className={s.campusEntrySub}>{subline}</div>}
+      {showLegacyBody && e.links && e.links.length > 0 && (
+        <div className={s.campusLinks}>
+          {e.links.map((l, i) => (
+            <a key={i} href={l.url} target="_blank" rel="noopener noreferrer" className={s.campusLink}>{l.url}</a>
+          ))}
+        </div>
+      )}
+      {showLegacyBody && e.summary && <p className={s.campusEntrySummary}>{e.summary}</p>}
+      {hasDetail && <RichTextView html={e.detail} className={s.campusRichText} />}
+      {showLegacyBody && e.tags.length > 0 && (
+        isEdu ? (
+          <p className={s.campusCourseLine}><b>主修课程：</b>{e.tags.join('、')}</p>
+        ) : (
+          <p className={s.campusTagLine}>{e.tags.join(' · ')}</p>
+        )
+      )}
+      {showLegacyBody && e.bullets.length > 0 && (
+        <ul className={s.bullets}>
+          {e.bullets.map((b, i) => <li key={i}>{b}</li>)}
+        </ul>
+      )}
+      {showSubprojects && e.subprojects && (
+        <div className={s.campusSubs}>
+          {e.subprojects.map((sp) => (
+            <div key={sp.id} className={s.campusSub}>
+              {(sp.name || sp.role) && (
+                <div className={s.campusSubHead}>
+                  <b>{sp.name}</b>
+                  {sp.role && <span> · {sp.role}</span>}
+                </div>
+              )}
+              {(!isRich || !sp.detail) && sp.links.length > 0 && (
+                <div className={s.campusLinks}>
+                  {sp.links.map((l, i) => (
+                    <a key={i} href={l.url} target="_blank" rel="noopener noreferrer" className={s.campusLink}>{l.url}</a>
+                  ))}
+                </div>
+              )}
+              {(!isRich || !sp.detail) && sp.tags.length > 0 && <p className={s.campusTagLine}>{sp.tags.join(' · ')}</p>}
+              {isRich && sp.detail ? (
+                <RichTextView html={sp.detail} className={s.campusRichText} />
+              ) : sp.bullets.length > 0 && (
+                <ul className={s.bullets}>
+                  {sp.bullets.map((b, i) => <li key={i}>{b}</li>)}
+                </ul>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </article>
   );
 }
 
@@ -134,74 +376,110 @@ function BlockView({ block, focused, hideContact = false }: { block: Block; focu
     );
   }
   // entries
+  const isRichModule = block.moduleType === 'experience' || block.moduleType === 'projects';
   return (
     <section className={cls}>
       <h3 className={s.sectionTitle}>{block.title}</h3>
-      {block.entries.map((e) => (
-        <div key={e.id} className={s.entry}>
-          <div className={s.line1}>
-            <span>
-              {e.url ? <a href={e.url} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit' }}>{e.primary}</a> : e.primary}
-              {e.secondary && <span style={{ fontWeight: 400, color: 'color-mix(in oklch, var(--sheet-fg) 70%, transparent)' }}> · {e.secondary}</span>}
-            </span>
-            {e.period && <time>{e.period}</time>}
-          </div>
-          {(e.location || e.summary) && (
-            <div className={s.line2}>
-              <span>{e.summary ?? e.location}</span>
+      {block.entries.map((e) => {
+        const hasDetail = isRichModule && Boolean(e.detail && e.detail.trim());
+        const richSubline = [e.secondary, e.department, e.location].filter(Boolean).join(' · ');
+        const showRichSubs = isRichModule && e.submoduleMode && Boolean(e.subprojects?.length);
+        return (
+          <div key={e.id} className={s.entry}>
+            <div className={s.line1}>
+              <span>
+                {e.url ? <a href={e.url} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit' }}>{e.primary}</a> : e.primary}
+                {!isRichModule && e.secondary && <span style={{ fontWeight: 400, color: 'color-mix(in oklch, var(--sheet-fg) 70%, transparent)' }}> · {e.secondary}</span>}
+              </span>
+              {e.period && <time>{e.period}</time>}
             </div>
-          )}
-          {e.extra && e.extra.length > 0 && (
-            <div className={s.line2}>
-              {e.extra.map((x, i) => <span key={i}>{x.label} {x.value}</span>)}
-            </div>
-          )}
-          {e.tags.length > 0 && (
-            <div className={s.tags}>
-              {e.tags.map((t, i) => <i key={i}>{t}</i>)}
-            </div>
-          )}
-          {e.bullets.length > 0 && (
-            <ul className={s.bullets}>
-              {e.bullets.map((b, i) => <li key={i}>{b}</li>)}
-            </ul>
-          )}
-          {e.subprojects && e.subprojects.length > 0 && (
-            <div className={s.subprojects}>
-              {e.subprojects.map((sp) => (
-                <div key={sp.id} className={s.subproject}>
-                  <div className={s.subHead}>
-                    <span className={s.subName}>{sp.name}</span>
-                    {sp.role && <span className={s.subRole}>· {sp.role}</span>}
-                    {sp.links.map((l, i) => (
-                      <a key={i} href={l.url} target="_blank" rel="noopener noreferrer" className={s.subLink}>{l.label || l.url} ↗</a>
+            {isRichModule ? (
+              <>
+                {richSubline && <div className={s.line2}><span>{richSubline}</span></div>}
+                {hasDetail ? (
+                  <RichTextView html={e.detail} className={s.richText} />
+                ) : (
+                  <>
+                    {e.summary && <div className={s.line2}><span>{e.summary}</span></div>}
+                    {e.tags.length > 0 && <div className={s.tags}>{e.tags.map((t, i) => <i key={i}>{t}</i>)}</div>}
+                    {e.bullets.length > 0 && <ul className={s.bullets}>{e.bullets.map((b, i) => <li key={i}>{b}</li>)}</ul>}
+                    {e.links && e.links.length > 0 && (
+                      <div className={s.line2} style={{ marginTop: 2 }}>
+                        {e.links.map((l, i) => <a key={i} href={l.url} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)' }}>{l.label || l.url} ↗</a>)}
+                      </div>
+                    )}
+                  </>
+                )}
+                {showRichSubs && (
+                  <div className={s.subprojects}>
+                    {e.subprojects!.map((sp) => (
+                      <div key={sp.id} className={s.subproject}>
+                        <div className={s.subHead}>
+                          <span className={s.subName}>{sp.name}</span>
+                          {sp.role && <span className={s.subRole}>· {sp.role}</span>}
+                        </div>
+                        {sp.detail ? (
+                          <RichTextView html={sp.detail} className={s.richText} />
+                        ) : (
+                          <>
+                            {sp.tags.length > 0 && <div className={s.tags}>{sp.tags.map((t, i) => <i key={i}>{t}</i>)}</div>}
+                            {sp.bullets.length > 0 && <ul className={s.bullets}>{sp.bullets.map((b, i) => <li key={i}>{b}</li>)}</ul>}
+                          </>
+                        )}
+                      </div>
                     ))}
                   </div>
-                  {sp.tags.length > 0 && (
-                    <div className={s.tags}>
-                      {sp.tags.map((t, i) => <i key={i}>{t}</i>)}
-                    </div>
-                  )}
-                  {sp.bullets.length > 0 && (
-                    <ul className={s.bullets}>
-                      {sp.bullets.map((b, i) => <li key={i}>{b}</li>)}
-                    </ul>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-          {e.links && e.links.length > 0 && (
-            <div className={s.line2} style={{ marginTop: 2 }}>
-              {e.links.map((l, i) => (
-                <a key={i} href={l.url} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)' }}>
-                  {l.label || l.url} ↗
-                </a>
-              ))}
-            </div>
-          )}
-        </div>
-      ))}
+                )}
+              </>
+            ) : (
+              <>
+                {(e.location || e.summary) && (
+                  <div className={s.line2}>
+                    <span>{e.summary ?? e.location}</span>
+                  </div>
+                )}
+                {e.extra && e.extra.length > 0 && (
+                  <div className={s.line2}>
+                    {e.extra.map((x, i) => <span key={i}>{x.label} {x.value}</span>)}
+                  </div>
+                )}
+                {e.tags.length > 0 && <div className={s.tags}>{e.tags.map((t, i) => <i key={i}>{t}</i>)}</div>}
+                {e.bullets.length > 0 && (
+                  <ul className={s.bullets}>
+                    {e.bullets.map((b, i) => <li key={i}>{b}</li>)}
+                  </ul>
+                )}
+                {e.subprojects && e.subprojects.length > 0 && (
+                  <div className={s.subprojects}>
+                    {e.subprojects.map((sp) => (
+                      <div key={sp.id} className={s.subproject}>
+                        <div className={s.subHead}>
+                          <span className={s.subName}>{sp.name}</span>
+                          {sp.role && <span className={s.subRole}>· {sp.role}</span>}
+                          {sp.links.map((l, i) => (
+                            <a key={i} href={l.url} target="_blank" rel="noopener noreferrer" className={s.subLink}>{l.label || l.url} ↗</a>
+                          ))}
+                        </div>
+                        {sp.tags.length > 0 && <div className={s.tags}>{sp.tags.map((t, i) => <i key={i}>{t}</i>)}</div>}
+                        {sp.bullets.length > 0 && <ul className={s.bullets}>{sp.bullets.map((b, i) => <li key={i}>{b}</li>)}</ul>}
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {e.links && e.links.length > 0 && (
+                  <div className={s.line2} style={{ marginTop: 2 }}>
+                    {e.links.map((l, i) => (
+                      <a key={i} href={l.url} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)' }}>
+                        {l.label || l.url} ↗
+                      </a>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        );
+      })}
     </section>
   );
 }

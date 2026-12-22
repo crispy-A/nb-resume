@@ -1,0 +1,44 @@
+/* 服务端 PDF 的纸面模板：没有工具栏，只负责把 Sheet 按 A4 排版。 */
+
+.page {
+  min-height: 100vh;
+  background: var(--bg-muted);
+}
+
+.paper {
+  max-width: 860px;
+  margin: 0 auto;
+  display: flex;
+  justify-content: center;
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+  .page {
+    padding: 0;
+    background: white;
+  }
+  .paper {
+    max-width: none;
+  }
+  /* 覆盖 Sheet 的阴影和宽度限制；--s: 1.7 让纸面字号 / 间距达到 A4 正文约 11pt */
+  .paper > :global(*) {
+    --s: 1.7 !important;
+    max-width: none !important;
+    width: 100% !important;
+    aspect-ratio: auto !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+  }
+  :global(a) {
+    color: inherit !important;
+    text-decoration: none;
+  }
+  :global(*) {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

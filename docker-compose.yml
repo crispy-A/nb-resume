@@ -1,5 +1,5 @@
 # 自托管部署：docker compose up -d --build
-# 后台口令必须设置（否则 compose 直接拒绝启动）：在当前 shell export，或放到同目录的 .env 里
+# 首次启动会在数据卷的 data/auth-key.json 里生成唯一管理密钥；首次点击首页 START 时展示并保存。
 services:
   resumate:
     build: .
@@ -8,11 +8,10 @@ services:
     ports:
       - "3000:3000"
     environment:
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?请在环境变量或 .env 中设置 ADMIN_PASSWORD（后台管理口令）}
       # 后台里"更新于 / 发布于"按这个时区显示
       TZ: ${TZ:-Asia/Shanghai}
     volumes:
-      # 简历数据库在这个目录里；备份它就够了
+      # 简历数据库、上传、PDF 与管理密钥都在这个目录里
       - ./data:/app/data
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]

@@ -198,3 +198,30 @@ button {
     transition-duration: 0.01ms !important;
   }
 }
+/* ---------- 富文本（经历 / 项目通用编辑框的输出） ---------- */
+.rich-text {
+  font-weight: inherit;
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+.rich-text > :first-child { margin-top: 0; }
+.rich-text > :last-child { margin-bottom: 0; }
+.rich-text p,
+.rich-text div { margin: 0 0 0.45em; }
+.rich-text ul,
+.rich-text ol { margin: 0.3em 0 0.55em; padding-left: 1.4em; }
+.rich-text ul { list-style: disc outside; }
+.rich-text ol { list-style: decimal outside; }
+.rich-text li { margin: 0.18em 0; padding-left: 0.08em; }
+.rich-text li::marker { color: currentColor; font-size: 0.95em; }
+.rich-text li > p { margin: 0; }
+.rich-text blockquote { margin: 0 0 0.45em 1.4em; padding: 0; border: 0; }
+.rich-text b,
+.rich-text strong { font-weight: 700; }
+.rich-text i,
+.rich-text em { font-style: italic; }
+.rich-text u { text-decoration: underline; text-underline-offset: 2px; }
+.rich-text s,
+.rich-text strike { text-decoration: line-through; }
+.rich-text a { color: var(--accent, currentColor); text-decoration: underline; text-underline-offset: 2px; }
+.rich-text br { line-height: inherit; }

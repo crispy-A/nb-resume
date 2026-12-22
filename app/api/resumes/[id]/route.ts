@@ -1,21 +1,21 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getResumeDraft, updateResume, deleteResume, MojibakeDetected, SlugTaken } from '@/lib/resume/repo';
+import { getResumeById, updateResume, deleteResume, MojibakeDetected, SlugTaken } from '@/lib/resume/repo';
 import { requireAdminApi } from '@/lib/auth/guard';
 import { UpdateResumeInputSchema } from '@/lib/resume/schema';
 
 type Ctx = { params: Promise<{ id: string }> };
 
-/** GET /api/resumes/:id（后台接口，需登录；公开内容请走页面 /r/[slug]） */
+/** GET /api/resumes/:id（管理接口，需登录；只读展示请走页面 /r/[slug]，同样需要登录） */
 export async function GET(_req: NextRequest, ctx: Ctx) {
   const denied = await requireAdminApi();
   if (denied) return denied;
   const { id } = await ctx.params;
-  const draft = await getResumeDraft(id);
-  if (!draft) return NextResponse.json({ error: 'NOT_FOUND' }, { status: 404 });
-  return NextResponse.json({ resume: draft.resume, publication: draft.publication });
+  const resume = await getResumeById(id);
+  if (!resume) return NextResponse.json({ error: 'NOT_FOUND' }, { status: 404 });
+  return NextResponse.json({ resume });
 }
 
-/** PATCH /api/resumes/:id → 部分更新（title / slug / theme / content 任意组合） */
+/** PATCH /api/resumes/:id → 部分更新（title / slug / theme / layout / typography / content 任意组合） */
 export async function PATCH(req: NextRequest, ctx: Ctx) {
   const denied = await requireAdminApi();
   if (denied) return denied;

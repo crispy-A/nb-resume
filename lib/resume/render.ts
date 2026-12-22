@@ -3,7 +3,7 @@ import { formatDate, formatPeriod, isComplete, normalizeUrl } from './schema';
 
 /**
  * 纯函数渲染器：把 ResumeContent 渲染成结构化中间表示（IR），
- * 再由 A4 预览 / 展示页 / 打印页各自决定视觉样式。
+ * 再由 A4 预览 / 展示页 / PDF 模板各自决定视觉样式。
  * 这样三种视图共享同一套数据 → 排版规则，不会出现编辑器和展示页内容不一致。
  */
 
@@ -38,6 +38,12 @@ export interface Entry {
   secondary: string; // 职位 / 专业·学位 / 角色
   period: string;
   location?: string;
+  /** 所在部门（经历 / 项目简化表单） */
+  department?: string;
+  /** 通用富文本编辑框的 HTML（经历 / 项目） */
+  detail?: string;
+  /** 是否启用子模块模式 */
+  submoduleMode?: boolean;
   url?: string;
   tags: string[];
   bullets: string[];
@@ -54,6 +60,7 @@ export interface SubEntry {
   id: string;
   name: string;
   role: string;
+  detail?: string;
   tags: string[];
   bullets: string[];
   links: { label: string; url: string }[];
@@ -137,18 +144,22 @@ export function toBlocks(content: ResumeContent): Block[] {
           entries: m.items.filter((e) => isComplete('experience', e)).map((e) => ({
             id: e.id,
             primary: e.org,
-            secondary: e.role,
-            period: formatPeriod(e.period),
-            location: e.location,
-            url: normalizeUrl(e.url),
+              secondary: e.role,
+              department: e.department,
+              period: formatPeriod(e.period),
+              location: e.location,
+              detail: e.detail,
+              submoduleMode: e.submoduleMode,
+              url: normalizeUrl(e.url),
             tags: e.tags,
             // 没填子项目名的子项目 = 直接写在经历下的要点，拍平到条目本身
             bullets: nonEmpty(e.subprojects.filter((s) => !s.name).flatMap((s) => s.bullets)),
             subprojects: e.subprojects.filter((s) => s.name).map((s) => ({
-              id: s.id,
-              name: s.name,
-              role: s.role,
-              tags: s.tags,
+                id: s.id,
+                name: s.name,
+                role: s.role,
+                detail: s.detail,
+                tags: s.tags,
               bullets: nonEmpty(s.bullets),
               links: validLinks(s.links),
             })),
@@ -164,14 +175,19 @@ export function toBlocks(content: ResumeContent): Block[] {
             id: p.id,
             primary: p.name,
             secondary: p.role,
+            department: p.department,
             period: formatPeriod(p.period),
+            location: p.location,
+            detail: p.detail,
+            submoduleMode: p.submoduleMode,
             tags: p.tags,
             bullets: nonEmpty(p.subprojects.filter((s) => !s.name).flatMap((s) => s.bullets)),
             subprojects: p.subprojects.filter((s) => s.name).map((s) => ({
-              id: s.id,
-              name: s.name,
-              role: s.role,
-              tags: s.tags,
+                id: s.id,
+                name: s.name,
+                role: s.role,
+                detail: s.detail,
+                tags: s.tags,
               bullets: nonEmpty(s.bullets),
               links: validLinks(s.links),
             })),

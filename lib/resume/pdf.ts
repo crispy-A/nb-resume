@@ -1,12 +1,13 @@
 import { existsSync, mkdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import puppeteer from 'puppeteer-core';
+import { SESSION_COOKIE, createSessionToken } from '@/lib/auth/session';
 
 /**
- * 服务端生成 PDF（发布时生成 + 访问时懒生成兜底）
+ * 服务端生成 PDF（下载时按需生成；文件落后于 updatedAt 就重生成）
  * -----------------------------------------------
- * 用无头 Chromium 打开自己的打印页（/r/[slug]/print），按页面里的 @page A4 / --s 缩放直接出纸。
- * 这样 PDF 和"浏览器另存为 PDF"是同一套排版，不存在两套模板。
+ * 用无头 Chromium 打开内部纸面模板（/internal/pdf/[slug]），按页面里的 @page A4 / --s 缩放直接出纸。
+ * 该模板与编辑器 A4 预览共用 Sheet；打印功能已移除，这个页面没有用户入口，只供 PDF 生成器使用。
  *
  * 环境变量：
  * - PUPPETEER_EXECUTABLE_PATH：浏览器可执行文件。Docker 镜像里是 /usr/bin/chromium；本机不设则自动找 Edge / Chrome
@@ -42,8 +43,7 @@ function browserPath(): string | null {
 
 /**
  * 已有的 PDF 是否还对应最近一次"可见变化"（文件比它新即可复用）。
- * basis 取「发布时间」和「更新时间」里更晚的那个：版式、主题、标题都属于外观，
- * 改了不需要发布就对外生效，但同样要让 PDF 重新生成，否则访客下到的是旧版式的纸。
+ * basis 取简历的 updatedAt：内容、版式、主题、标题变化都会刷新它，下一次下载就会重新生成 PDF。
  */
 export function isPdfFresh(slug: string, basis: Date | null): boolean {
   const file = pdfPath(slug);
@@ -81,6 +81,17 @@ async function renderPdf(slug: string): Promise<string> {
   });
   try {
     const page = await browser.newPage();
+    // 项目所有简历内容都需要管理会话：服务端生成 PDF 时给自己签发一张短期有效的同款会话 Cookie
+    const token = createSessionToken();
+    if (!token) throw new Error('管理密钥尚未就绪，无法生成 PDF');
+    await page.setCookie({
+      name: SESSION_COOKIE,
+      value: token,
+      url: base,
+      httpOnly: true,
+      sameSite: 'Strict',
+      secure: base.startsWith('https://'),
+    });
     // 只允许访问本站：服务器上 fonts.gstatic.com 之类的请求不可达（国内网络），
     // 挂着的请求会把 networkidle0 / document.fonts.ready 拖到超时。
     // 中止外部请求后页面直接用系统字体（容器里是 Noto CJK），PDF 也不再依赖外网。
@@ -93,8 +104,8 @@ async function renderPdf(slug: string): Promise<string> {
         void req.abort();
       }
     });
-    // 打印页的 @page A4 / 12mm 与 --s: 1.7 都在 @media print 里，page.pdf() 会按打印媒体渲染
-    await page.goto(`${base}/r/${slug}/print`, { waitUntil: 'networkidle0', timeout: 30_000 });
+    // 内部纸面模板的 @page A4 / 12mm 与 --s: 1.7 都在 @media print 里，page.pdf() 会按打印媒体渲染
+    await page.goto(`${base}/internal/pdf/${encodeURIComponent(slug)}`, { waitUntil: 'networkidle0', timeout: 30_000 });
     // 字体就绪后再出纸，避免首屏字体未加载就被截断
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     await page.pdf({ path: file, preferCSSPageSize: true, printBackground: true });

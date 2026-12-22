@@ -7,6 +7,7 @@ import { Field, TagsInput, SwitchRow } from '@/components/ui/form';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Icon } from '@/components/ui/icon';
 import { LinksEditor, SubProjectsEditor } from './shared';
+import { RichTextEditor } from './rich-text-editor';
 import { ImageUrlField } from './image-field';
 import { MODULE_ORDER, MODULE_META, type Module } from '@/lib/resume/schema';
 import type { Editor } from '@/lib/resume/editor';
@@ -15,6 +16,11 @@ import type { LocateRequest } from '@/lib/resume/checkup';
 /** 日期精度由值推断：'YYYY-MM' → 月，其余（含空）→ 天 */
 function precisionOf(v: string | null | undefined): 'day' | 'month' {
   return v && /^\d{4}-\d{2}$/.test(v) ? 'month' : 'day';
+}
+
+/** 经历 / 项目的工作时间统一按月份粒度编辑（旧的天级值先截到月） */
+function monthOf(v: string | null | undefined): string | null {
+  return v ? v.slice(0, 7) : null;
 }
 
 /** 必填为空的字段提示：编辑态允许为空，但该条不会出现在预览 / 展示页 */
@@ -138,15 +144,23 @@ function ListEditor({ module, editor, variant, locate }: ListEditorProps) {
   const [expandedId, setExpandedId] = useState<string | null>(locateItem?.itemId ?? items[0]?.id ?? null);
   const listRef = useRef<HTMLDivElement>(null);
 
-  // 定位到某条（item）：挂载后把卡片滚到视口中央并聚焦第一个输入框；bullet 目标由 BulletsEditor 聚焦要点
+  // 定位到某条（item）或旧数据遗留的要点目标：滚到卡片并聚焦对应编辑框
   useEffect(() => {
-    if (!locate || locate.target.kind !== 'item') return;
-    const itemId = locate.target.itemId;
+    if (!locate || (locate.target.kind !== 'item' && locate.target.kind !== 'bullet')) return;
+    const target = locate.target;
+    const itemId = target.itemId;
     const raf = requestAnimationFrame(() => {
       const card = listRef.current?.querySelector<HTMLElement>(`[data-item-id="${itemId}"]`);
       if (!card) return;
       card.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      card.querySelector<HTMLElement>('input, textarea, select')?.focus({ preventScroll: true });
+      if (target.kind === 'bullet') {
+        const sub = card.querySelector<HTMLElement>(`[data-subproject-id="${target.subId}"]`);
+        const editable = (sub ?? card).querySelector<HTMLElement>('[data-rich-text-input]')
+          ?? card.querySelector<HTMLElement>('[data-rich-text-input], input, textarea, select');
+        editable?.focus({ preventScroll: true });
+        return;
+      }
+      card.querySelector<HTMLElement>('input, textarea, [data-rich-text-input], select')?.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(raf);
   }, [locate]);
@@ -203,10 +217,11 @@ function ListEditor({ module, editor, variant, locate }: ListEditorProps) {
 function buildEmptyItem(variant: ListVariant, id: string): unknown {
   const now = new Date();
   const ymd = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   switch (variant) {
     case 'education': return { id, school: '', degree: '本科', major: '', period: { start: ymd, end: ymd }, gpa: '', courses: [], honors: '' };
-    case 'experience': return { id, org: '', role: '', location: '', period: { start: ymd, end: ymd }, url: '', tags: [], subprojects: [{ id: id + '_s1', name: '', role: '', summary: '', tags: [], bullets: [''], links: [] }], featured: false };
-    case 'projects': return { id, name: '', role: '', period: { start: ymd, end: ymd }, summary: '', tags: [], subprojects: [{ id: id + '_s1', name: '', role: '', summary: '', tags: [], bullets: [''], links: [] }], links: [], coverUrl: '', featured: true };
+    case 'experience': return { id, org: '', role: '', department: '', location: '', period: { start: ym, end: ym }, detail: '', submoduleMode: false, url: '', tags: [], subprojects: [], featured: false };
+    case 'projects': return { id, name: '', role: '', department: '', location: '', period: { start: ym, end: ym }, detail: '', submoduleMode: false, summary: '', tags: [], subprojects: [], links: [], coverUrl: '', featured: true };
     case 'credentials': return { id, title: '', issuer: '', date: undefined, url: '', description: '' };
     case 'languages': return { id, name: '', proficiency: '', level: 3 };
     case 'portfolio': return { id, title: '', imageUrl: '', link: '', description: '' };
@@ -257,17 +272,36 @@ function ItemFields({ variant, item, onChange, editor, locate }: { variant: List
       const e = item as Extract<Module, { type: 'experience' }>['items'][number];
       return (
         <div className={`${s.formGrid} ${s.formGrid3}`}>
-          <Field label="公司 / 组织" required error={requiredHint(e, 'org')}><input className={s.input} value={e.org} maxLength={60} onChange={(ev) => set({ org: ev.target.value })} /></Field>
-          <Field label="职位"><input className={s.input} value={e.role} maxLength={60} onChange={(ev) => set({ role: ev.target.value })} /></Field>
-          <Field label="地点"><input className={s.input} value={e.location} maxLength={40} onChange={(ev) => set({ location: ev.target.value })} /></Field>
-          <Field label="开始"><DatePicker value={e.period.start} onChange={(v) => set({ period: { ...e.period, start: v ?? '' } })} precision={precisionOf(e.period.start)} /></Field>
-          <Field label="结束"><DatePicker value={e.period.end} onChange={(v) => set({ period: { ...e.period, end: v } })} allowNow precision={precisionOf(e.period.end)} /></Field>
-          <Field label="公司链接"><input className={s.input} type="url" placeholder="https://" maxLength={300} value={e.url} onChange={(ev) => set({ url: ev.target.value })} /></Field>
-          <Field label="技术栈 / 标签" className={s.spanFull}><TagsInput value={e.tags} onChange={(tags) => set({ tags })} /></Field>
-          <Field label="参与的项目" className={s.spanFull} help="每段实习可拆成多个项目，每个项目各自的要点会实时检测">
-            <SubProjectsEditor value={e.subprojects} onChange={(subprojects) => set({ subprojects })} newId={editor.newId} noun="项目" locateBullet={locateBullet} />
+          <Field label="公司名称" required className={s.spanFull} error={requiredHint(e, 'org')}><input className={s.input} value={e.org} maxLength={60} placeholder="请填写" onChange={(ev) => set({ org: ev.target.value })} /></Field>
+          <Field label="职位名称" className={s.spanFull}><input className={s.input} value={e.role} maxLength={60} placeholder="请输入" onChange={(ev) => set({ role: ev.target.value })} /></Field>
+          <Field label="所在部门"><input className={s.input} value={e.department ?? ''} maxLength={60} placeholder="选填" onChange={(ev) => set({ department: ev.target.value })} /></Field>
+          <Field label="所在城市"><input className={s.input} value={e.location} maxLength={40} placeholder="请输入" onChange={(ev) => set({ location: ev.target.value })} /></Field>
+          <Field label="工作时间" className={s.spanFull}>
+            <div className={f.periodRow}>
+              <DatePicker value={monthOf(e.period.start)} onChange={(v) => set({ period: { ...e.period, start: v ?? '' } })} precision="month" placeholder="请选择开始日期" />
+              <span className={f.periodDash} aria-hidden="true">—</span>
+              <DatePicker value={monthOf(e.period.end)} onChange={(v) => set({ period: { ...e.period, end: v } })} allowNow precision="month" placeholder="请选择结束日期" />
+            </div>
           </Field>
-          <div className={s.spanFull}><SwitchRow title="展示页精选" desc="开启后在展示页「精选经历」中优先显示" checked={e.featured} onChange={(featured) => set({ featured })} /></div>
+          <Field label="内容" className={s.spanFull}>
+            <RichTextEditor value={e.detail ?? ''} onChange={(detail) => set({ detail })} placeholder="填写工作内容、负责的项目与结果…" ariaLabel="实习或工作经历内容" />
+          </Field>
+          <div className={`${s.spanFull} ${f.modeRow}`}>
+            <SwitchRow
+              title="子模块模式"
+              desc="开启后可把这段经历拆成多个子模块，每个子模块填写名称、角色和内容；关闭会保留数据但不在预览中显示"
+              checked={e.submoduleMode}
+              onChange={(submoduleMode) => set({
+                submoduleMode,
+                ...(submoduleMode && e.subprojects.length === 0 ? { subprojects: [{ id: editor.newId('sub'), name: '', role: '', detail: '', summary: '', tags: [], bullets: [], links: [] }] } : {}),
+              })}
+            />
+          </div>
+          {e.submoduleMode && (
+            <Field label="子模块" className={s.spanFull}>
+              <SubProjectsEditor value={e.subprojects} onChange={(subprojects) => set({ subprojects })} newId={editor.newId} noun="子模块" openId={locateBullet?.subId ?? null} />
+            </Field>
+          )}
         </div>
       );
     }
@@ -275,18 +309,36 @@ function ItemFields({ variant, item, onChange, editor, locate }: { variant: List
       const p = item as Extract<Module, { type: 'projects' }>['items'][number];
       return (
         <div className={`${s.formGrid} ${s.formGrid3}`}>
-          <Field label="项目名称" required className={s.span2} error={requiredHint(p, 'name')}><input className={s.input} value={p.name} maxLength={80} onChange={(ev) => set({ name: ev.target.value })} /></Field>
-          <Field label="角色"><input className={s.input} value={p.role} maxLength={60} onChange={(ev) => set({ role: ev.target.value })} /></Field>
-          <Field label="开始"><DatePicker value={p.period.start} onChange={(v) => set({ period: { ...p.period, start: v ?? '' } })} precision={precisionOf(p.period.start)} /></Field>
-          <Field label="结束"><DatePicker value={p.period.end} onChange={(v) => set({ period: { ...p.period, end: v } })} allowNow precision={precisionOf(p.period.end)} /></Field>
-          <Field label="封面图 URL"><ImageUrlField value={p.coverUrl} onChange={(v) => set({ coverUrl: v })} /></Field>
-          <Field label="一句话介绍" className={s.spanFull}><input className={s.input} value={p.summary} maxLength={300} onChange={(ev) => set({ summary: ev.target.value })} /></Field>
-          <Field label="技术栈" className={s.spanFull}><TagsInput value={p.tags} onChange={(tags) => set({ tags })} /></Field>
-          <Field label="子模块 / 分工" className={s.spanFull} help="大项目可拆成多个子模块，每个模块各自的要点">
-            <SubProjectsEditor value={p.subprojects} onChange={(subprojects) => set({ subprojects })} newId={editor.newId} noun="模块" locateBullet={locateBullet} />
+          <Field label="经历名称" required className={s.spanFull} error={requiredHint(p, 'name')}><input className={s.input} value={p.name} maxLength={80} placeholder="请填写" onChange={(ev) => set({ name: ev.target.value })} /></Field>
+          <Field label="你的角色" className={s.spanFull}><input className={s.input} value={p.role} maxLength={60} placeholder="请输入" onChange={(ev) => set({ role: ev.target.value })} /></Field>
+          <Field label="所在部门"><input className={s.input} value={p.department ?? ''} maxLength={60} placeholder="选填" onChange={(ev) => set({ department: ev.target.value })} /></Field>
+          <Field label="所在城市"><input className={s.input} value={p.location ?? ''} maxLength={40} placeholder="请输入" onChange={(ev) => set({ location: ev.target.value })} /></Field>
+          <Field label="工作时间" className={s.spanFull}>
+            <div className={f.periodRow}>
+              <DatePicker value={monthOf(p.period.start)} onChange={(v) => set({ period: { ...p.period, start: v ?? '' } })} precision="month" placeholder="请选择开始日期" />
+              <span className={f.periodDash} aria-hidden="true">—</span>
+              <DatePicker value={monthOf(p.period.end)} onChange={(v) => set({ period: { ...p.period, end: v } })} allowNow precision="month" placeholder="请选择结束日期" />
+            </div>
           </Field>
-          <Field label="链接" className={s.spanFull}><LinksEditor value={p.links} onChange={(links) => set({ links })} /></Field>
-          <div className={s.spanFull}><SwitchRow title="展示页精选" desc="开启后在展示页首屏「精选项目」中显示" checked={p.featured} onChange={(featured) => set({ featured })} /></div>
+          <Field label="内容" className={s.spanFull}>
+            <RichTextEditor value={p.detail ?? ''} onChange={(detail) => set({ detail })} placeholder="填写项目内容、你的职责与结果…" ariaLabel="项目经历内容" />
+          </Field>
+          <div className={`${s.spanFull} ${f.modeRow}`}>
+            <SwitchRow
+              title="子模块模式"
+              desc="开启后可把这段经历拆成多个子模块，每个子模块填写名称、角色和内容；关闭会保留数据但不在预览中显示"
+              checked={p.submoduleMode}
+              onChange={(submoduleMode) => set({
+                submoduleMode,
+                ...(submoduleMode && p.subprojects.length === 0 ? { subprojects: [{ id: editor.newId('sub'), name: '', role: '', detail: '', summary: '', tags: [], bullets: [], links: [] }] } : {}),
+              })}
+            />
+          </div>
+          {p.submoduleMode && (
+            <Field label="子模块" className={s.spanFull}>
+              <SubProjectsEditor value={p.subprojects} onChange={(subprojects) => set({ subprojects })} newId={editor.newId} noun="子模块" openId={locateBullet?.subId ?? null} />
+            </Field>
+          )}
         </div>
       );
     }

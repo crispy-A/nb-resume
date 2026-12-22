@@ -9,6 +9,12 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // 关掉开发态左下角的 Next 指示器：它会压住管理页/展示页的画面元素（编译与运行报错仍会显示）
   devIndicators: false,
+  async redirects() {
+    return [
+      // 旧的登录页地址：密钥入口已统一到首页的 START 弹层
+      { source: '/login', destination: '/?start=1', permanent: false },
+    ];
+  },
   async headers() {
     return [
       {

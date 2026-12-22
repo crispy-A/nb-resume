@@ -1,7 +1,8 @@
 /* A4 纸面预览 */
 
 /**
- * --s 是纸面的缩放系数：预览 1（420px 宽、10px 基准字号），打印 1.7（A4 满宽、正文约 11pt）。
+ * --s 是纸面的缩放系数：预览 1（420px 宽、10px 基准字号），内部 PDF 模板打印时 1.7（A4 满宽、正文约 11pt）。
+ * --font-scale / --line-height / --body-weight 来自每份简历的文字排版设置（见 lib/resume/typography.ts）。
  * 纸面内所有字号 / 间距都写成 calc(Npx * var(--s))，不要写死，否则打印时只有容器字号变大、内容不变。
  * aspect-ratio 给出"至少一页 A4"的高度；overflow 保持 visible，内容超过一页时纸面随之变高。
  */
@@ -14,8 +15,8 @@
   color: var(--sheet-fg);
   box-shadow: var(--shadow-lg);
   padding: calc(32px * var(--s)) calc(30px * var(--s));
-  font-size: calc(10px * var(--s));
-  line-height: 1.5;
+  font-size: calc(10px * var(--s) * var(--font-scale, 1));
+  line-height: var(--line-height, 1.5);
   aspect-ratio: 210 / 297;
   position: relative;
   transition: background-color var(--dur-base) var(--ease-out), color var(--dur-base) var(--ease-out);
@@ -27,6 +28,8 @@
   flex-direction: column;
   min-height: 100%;
   gap: 0;
+  font-size: calc(10px * var(--s) * var(--font-scale, 1));
+  line-height: var(--line-height, 1.5);
 }
 
 .section {
@@ -44,7 +47,7 @@
 
 .sectionTitle {
   font-family: var(--display);
-  font-size: calc(10px * var(--s));
+  font-size: calc(10px * var(--s) * var(--font-scale, 1));
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -70,46 +73,46 @@
   font-family: var(--display);
   font-weight: 700;
   color: var(--accent);
-  font-size: calc(15px * var(--s));
+  font-size: calc(15px * var(--s) * var(--font-scale, 1));
   overflow: hidden;
 }
 .avatar img { width: 100%; height: 100%; object-fit: cover; }
-.name { font-family: var(--display); font-size: calc(16px * var(--s)); font-weight: 700; line-height: 1.2; }
-.headline { font-size: calc(10px * var(--s)); color: color-mix(in oklch, var(--sheet-fg) 70%, transparent); margin-top: calc(1px * var(--s)); }
-.contact { display: flex; flex-wrap: wrap; gap: calc(3px * var(--s)) calc(10px * var(--s)); margin-top: calc(4px * var(--s)); font-size: calc(8.5px * var(--s)); color: color-mix(in oklch, var(--sheet-fg) 70%, transparent); }
+.name { font-family: var(--display); font-size: calc(16px * var(--s) * var(--font-scale, 1)); font-weight: 700; line-height: 1.2; }
+.headline { font-size: calc(10px * var(--s) * var(--font-scale, 1)); color: color-mix(in oklch, var(--sheet-fg) 70%, transparent); margin-top: calc(1px * var(--s)); }
+.contact { display: flex; flex-wrap: wrap; gap: calc(3px * var(--s)) calc(10px * var(--s)); margin-top: calc(4px * var(--s)); font-size: calc(8.5px * var(--s) * var(--font-scale, 1)); color: color-mix(in oklch, var(--sheet-fg) 70%, transparent); }
 .contact a { color: inherit; text-decoration: none; }
-.summary { font-size: calc(9px * var(--s)); color: color-mix(in oklch, var(--sheet-fg) 70%, transparent); margin-top: calc(6px * var(--s)); line-height: 1.55; }
+.summary { font-size: calc(9px * var(--s) * var(--font-scale, 1)); color: color-mix(in oklch, var(--sheet-fg) 70%, transparent); margin-top: calc(6px * var(--s)); line-height: var(--line-height, 1.5); font-weight: var(--body-weight, 400); }
 
 .entry { margin-bottom: calc(6px * var(--s)); }
 .entry:last-child { margin-bottom: 0; }
-.line1 { display: flex; justify-content: space-between; gap: calc(8px * var(--s)); font-weight: 600; font-size: calc(9.5px * var(--s)); }
-.line1 time { font-weight: 400; color: color-mix(in oklch, var(--sheet-fg) 55%, transparent); font-family: var(--font-mono); font-size: calc(8px * var(--s)); white-space: nowrap; }
-.line2 { display: flex; justify-content: space-between; gap: calc(8px * var(--s)); color: color-mix(in oklch, var(--sheet-fg) 70%, transparent); font-size: calc(8.8px * var(--s)); }
+.line1 { display: flex; justify-content: space-between; gap: calc(8px * var(--s)); font-weight: 600; font-size: calc(9.5px * var(--s) * var(--font-scale, 1)); }
+.line1 time { font-weight: 400; color: color-mix(in oklch, var(--sheet-fg) 55%, transparent); font-family: var(--font-mono); font-size: calc(8px * var(--s) * var(--font-scale, 1)); white-space: nowrap; }
+.line2 { display: flex; justify-content: space-between; gap: calc(8px * var(--s)); color: color-mix(in oklch, var(--sheet-fg) 70%, transparent); font-size: calc(8.8px * var(--s) * var(--font-scale, 1)); font-weight: var(--body-weight, 400); }
 .tags { display: flex; flex-wrap: wrap; gap: calc(3px * var(--s)); margin-top: calc(2px * var(--s)); }
-.tags i { font-style: normal; font-size: calc(7.5px * var(--s)); color: var(--accent); background: var(--accent-soft); padding: calc(1px * var(--s)) calc(5px * var(--s)); border-radius: 2px; }
+.tags i { font-style: normal; font-size: calc(7.5px * var(--s) * var(--font-scale, 1)); color: var(--accent); background: var(--accent-soft); padding: calc(1px * var(--s)) calc(5px * var(--s)); border-radius: 2px; }
 .bullets { list-style: none; margin-top: calc(3px * var(--s)); }
-.bullets li { position: relative; padding-left: calc(9px * var(--s)); font-size: calc(8.8px * var(--s)); color: color-mix(in oklch, var(--sheet-fg) 85%, transparent); }
+.bullets li { position: relative; padding-left: calc(9px * var(--s)); font-size: calc(8.8px * var(--s) * var(--font-scale, 1)); color: color-mix(in oklch, var(--sheet-fg) 85%, transparent); font-weight: var(--body-weight, 400); }
 .bullets li::before { content: ""; position: absolute; left: 0; top: calc(6px * var(--s)); width: calc(3px * var(--s)); height: calc(3px * var(--s)); border-radius: 50%; background: var(--accent); }
 
 /* 二级子项目（实习 / 项目经历按项目组织） */
 .subprojects { margin-top: calc(5px * var(--s)); display: flex; flex-direction: column; gap: calc(5px * var(--s)); }
 .subproject { padding-left: calc(8px * var(--s)); border-left: calc(1.5px * var(--s)) solid color-mix(in oklch, var(--accent) 35%, transparent); }
-.subHead { display: flex; align-items: baseline; gap: calc(5px * var(--s)); flex-wrap: wrap; font-size: calc(9px * var(--s)); }
+.subHead { display: flex; align-items: baseline; gap: calc(5px * var(--s)); flex-wrap: wrap; font-size: calc(9px * var(--s) * var(--font-scale, 1)); }
 .subName { font-weight: 600; color: var(--sheet-fg); }
 .subRole { color: color-mix(in oklch, var(--sheet-fg) 65%, transparent); }
-.subLink { color: var(--accent); text-decoration: none; margin-left: auto; font-size: calc(7.5px * var(--s)); }
+.subLink { color: var(--accent); text-decoration: none; margin-left: auto; font-size: calc(7.5px * var(--s) * var(--font-scale, 1)); }
 .subproject .bullets { margin-top: calc(2px * var(--s)); }
 
-.skills { display: grid; grid-template-columns: calc(58px * var(--s)) minmax(0, 1fr); gap: calc(3px * var(--s)) calc(8px * var(--s)); font-size: calc(8.8px * var(--s)); }
+.skills { display: grid; grid-template-columns: calc(58px * var(--s)) minmax(0, 1fr); gap: calc(3px * var(--s)) calc(8px * var(--s)); font-size: calc(8.8px * var(--s) * var(--font-scale, 1)); font-weight: var(--body-weight, 400); }
 .skills b { font-weight: 600; color: color-mix(in oklch, var(--sheet-fg) 70%, transparent); }
-.skills .level { color: var(--accent); font-size: calc(7.5px * var(--s)); margin-left: calc(2px * var(--s)); }
+.skills .level { color: var(--accent); font-size: calc(7.5px * var(--s) * var(--font-scale, 1)); margin-left: calc(2px * var(--s)); }
 
-.about p { font-size: calc(9px * var(--s)); color: color-mix(in oklch, var(--sheet-fg) 80%, transparent); white-space: pre-wrap; }
+.about p { font-size: calc(9px * var(--s) * var(--font-scale, 1)); color: color-mix(in oklch, var(--sheet-fg) 80%, transparent); white-space: pre-wrap; font-weight: var(--body-weight, 400); }
 .about .traits { display: flex; flex-wrap: wrap; gap: calc(3px * var(--s)); margin-top: calc(4px * var(--s)); }
 
 .emptyHint {
   position: absolute; inset: 0; display: grid; place-items: center;
-  color: color-mix(in oklch, var(--sheet-fg) 40%, transparent); font-size: calc(11px * var(--s));
+  color: color-mix(in oklch, var(--sheet-fg) 40%, transparent); font-size: calc(11px * var(--s) * var(--font-scale, 1));
 }
 
 /* ================= 版式：双栏经典 ================= */
@@ -126,24 +129,24 @@
   padding-left: calc(10px * var(--s));
 }
 .sideCol .section { border-bottom: 0; padding: calc(4px * var(--s)) 0; }
-.sideCol .sectionTitle { font-size: calc(8.5px * var(--s)); letter-spacing: 0.08em; text-transform: uppercase; }
+.sideCol .sectionTitle { font-size: calc(8.5px * var(--s) * var(--font-scale, 1)); letter-spacing: 0.08em; text-transform: uppercase; }
 .sideCol .skills { display: flex; flex-direction: column; gap: calc(3px * var(--s)); }
 .sideCol .skills b { display: block; }
-.contactList { display: flex; flex-direction: column; gap: calc(2px * var(--s)); font-size: calc(8px * var(--s)); color: color-mix(in oklch, var(--sheet-fg) 70%, transparent); word-break: break-all; }
+.contactList { display: flex; flex-direction: column; gap: calc(2px * var(--s)); font-size: calc(8px * var(--s) * var(--font-scale, 1)); color: color-mix(in oklch, var(--sheet-fg) 70%, transparent); word-break: break-all; }
 .contactList a { color: inherit; text-decoration: none; }
 
 /* ================= 版式：极简单栏 ================= */
 .sheet[data-layout='minimal'] .section { border-bottom: 0; padding: calc(6px * var(--s)) 0 0; }
 .sheet[data-layout='minimal'] .sectionTitle {
-  font-family: var(--font-sans); font-weight: 500; font-size: calc(7.5px * var(--s));
+  font-family: var(--font-sans); font-weight: 500; font-size: calc(7.5px * var(--s) * var(--font-scale, 1));
   letter-spacing: 0.16em; text-transform: uppercase;
   color: color-mix(in oklch, var(--sheet-fg) 55%, transparent);
   border-top: 1px solid color-mix(in oklch, var(--sheet-fg) 16%, transparent);
   padding-top: calc(5px * var(--s)); margin-bottom: calc(3px * var(--s));
 }
 .sheet[data-layout='minimal'] .avatar { display: none; }
-.sheet[data-layout='minimal'] .name { font-size: calc(15px * var(--s)); letter-spacing: 0.01em; }
-.sheet[data-layout='minimal'] .tags i { background: transparent; color: inherit; padding: 0; font-size: calc(8px * var(--s)); }
+.sheet[data-layout='minimal'] .name { font-size: calc(15px * var(--s) * var(--font-scale, 1)); letter-spacing: 0.01em; }
+.sheet[data-layout='minimal'] .tags i { background: transparent; color: inherit; padding: 0; font-size: calc(8px * var(--s) * var(--font-scale, 1)); }
 .sheet[data-layout='minimal'] .tags i + i::before { content: ' · '; color: color-mix(in oklch, var(--sheet-fg) 40%, transparent); }
 .sheet[data-layout='minimal'] .bullets li::before { width: calc(2px * var(--s)); height: calc(2px * var(--s)); background: currentColor; opacity: 0.55; }
 
@@ -152,13 +155,13 @@
 /* 页眉居中：.header 原本是「头像列 + 文字列」的网格，学术版式直接改成居中的整块文本 */
 .sheet[data-layout='academic'] .header { display: block; text-align: center; }
 .sheet[data-layout='academic'] .avatar { display: none; }
-.sheet[data-layout='academic'] .name { font-family: var(--font-serif); font-size: calc(18px * var(--s)); letter-spacing: 0.08em; }
+.sheet[data-layout='academic'] .name { font-family: var(--font-serif); font-size: calc(18px * var(--s) * var(--font-scale, 1)); letter-spacing: 0.08em; }
 .sheet[data-layout='academic'] .contact { justify-content: center; }
 .sheet[data-layout='academic'] .summary { text-align: center; }
 .sheet[data-layout='academic'] .section { border-bottom: 0; }
 .sheet[data-layout='academic'] .sectionTitle {
   counter-increment: sec;
-  font-family: var(--font-serif); font-weight: 700; font-size: calc(9px * var(--s));
+  font-family: var(--font-serif); font-weight: 700; font-size: calc(9px * var(--s) * var(--font-scale, 1));
   letter-spacing: 0.1em; text-transform: uppercase;
   border-bottom: 1.5px solid color-mix(in oklch, var(--sheet-fg) 80%, transparent);
   padding-bottom: calc(2px * var(--s));
@@ -168,7 +171,329 @@
 .sheet[data-layout='academic'] .tags i + i::before { content: ' · '; }
 .sheet[data-layout='academic'] .bullets li::before { border-radius: 0; width: calc(4px * var(--s)); height: 1px; top: calc(7px * var(--s)); background: currentColor; }
 
-/* 打印：条目 / 子项目 / 页眉不跨页拆开，章节标题不孤悬页尾 */
+/* ================= 版式：校招蓝（沿用 classic id 的默认纸面，参考一页式蓝白校招简历） =================
+   白色纸面 + 思源宋体正文；蓝色小节标题紧跟整宽分隔线；左照片 / 姓名联系方式 / 右上学校标记的页眉；
+   正文黑色、日期普通字重右对齐。所有尺寸继续走 --s / --font-scale，分页与 PDF 自动跟随。 */
+.sheetWrap[data-layout='classic'],
+.sheet[data-layout='classic'] {
+  --campus-blue: #4183ff;
+  --campus-blue-deep: #1e4fa1;
+  --campus-blue-soft: #e9f1ff;
+  --campus-ink: #17191d;
+  --campus-body: #1c1f24;
+  --campus-muted: #5d6472;
+  --accent: var(--campus-blue);
+  --accent-soft: var(--campus-blue-soft);
+  --sheet-fg: var(--campus-ink);
+  --sheet-bg: #ffffff;
+  font-family: var(--font-serif);
+  color: var(--campus-ink);
+}
+
+.sheet[data-layout='classic'] .section {
+  padding: calc(7px * var(--s)) 0 0;
+  border-bottom: 0;
+}
+.sheet[data-layout='classic'] .campusHeaderSection { padding-top: 0; }
+.sheet[data-layout='classic'] .sectionTitle {
+  margin: 0 0 calc(7px * var(--s));
+  padding-bottom: calc(3px * var(--s));
+  border-bottom: calc(1.35px * var(--s)) solid var(--campus-blue);
+  color: var(--campus-blue);
+  font-family: var(--font-serif);
+  font-size: calc(10.8px * var(--s) * var(--font-scale, 1));
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+
+/* ---- 页眉：左照片、中信息、右学校标记 ---- */
+.sheet[data-layout='classic'] .campusHeader {
+  display: grid;
+  grid-template-columns: calc(36px * var(--s)) minmax(0, 1fr) auto;
+  align-items: start;
+  gap: calc(10px * var(--s));
+}
+.sheet[data-layout='classic'] .campusAvatar {
+  display: grid;
+  place-items: center;
+  width: calc(36px * var(--s));
+  height: calc(47px * var(--s));
+  overflow: hidden;
+  border-radius: calc(1px * var(--s));
+  background: var(--campus-blue-soft);
+  color: var(--campus-blue-deep);
+  font-family: var(--font-serif);
+  font-size: calc(15px * var(--s) * var(--font-scale, 1));
+  font-weight: 700;
+  line-height: 1;
+}
+.sheet[data-layout='classic'] .campusAvatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.sheet[data-layout='classic'] .campusIdentity { min-width: 0; }
+.sheet[data-layout='classic'] .campusName {
+  color: var(--campus-ink);
+  font-family: var(--font-serif);
+  font-size: calc(16.5px * var(--s) * var(--font-scale, 1));
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: 0.06em;
+}
+.sheet[data-layout='classic'] .campusContacts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(2px * var(--s)) calc(11px * var(--s));
+  margin-top: calc(5px * var(--s));
+  color: #24272d;
+  font-family: var(--font-serif);
+  font-size: calc(8.6px * var(--s) * var(--font-scale, 1));
+  line-height: 1.5;
+}
+.sheet[data-layout='classic'] .campusContact {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(4px * var(--s));
+  max-width: 100%;
+  color: inherit;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.sheet[data-layout='classic'] .campusIcon {
+  flex-shrink: 0;
+  width: calc(9px * var(--s) * var(--font-scale, 1));
+  height: calc(9px * var(--s) * var(--font-scale, 1));
+  color: #343840;
+  stroke-width: 1.8;
+}
+.sheet[data-layout='classic'] .campusHeadline {
+  display: flex;
+  align-items: center;
+  gap: calc(4px * var(--s));
+  margin-top: calc(2px * var(--s));
+  color: #1f2227;
+  font-family: var(--font-serif);
+  font-size: calc(9px * var(--s) * var(--font-scale, 1));
+  line-height: 1.55;
+}
+.sheet[data-layout='classic'] .campusIntro {
+  margin: calc(4px * var(--s)) 0 0;
+  color: #333740;
+  font-family: var(--font-serif);
+  font-size: calc(8.5px * var(--s) * var(--font-scale, 1));
+  font-weight: var(--body-weight, 400);
+  line-height: var(--line-height, 1.5);
+}
+.sheet[data-layout='classic'] .campusSchool {
+  display: flex;
+  align-items: center;
+  gap: calc(6px * var(--s));
+  flex-shrink: 0;
+  padding-top: calc(1px * var(--s));
+  color: var(--campus-blue-deep);
+}
+.sheet[data-layout='classic'] .campusCrest {
+  display: grid;
+  place-items: center;
+  width: calc(23px * var(--s));
+  height: calc(23px * var(--s));
+  flex-shrink: 0;
+  border: calc(1.3px * var(--s)) solid var(--campus-blue-deep);
+  border-radius: 50%;
+  background: var(--campus-blue-soft);
+  font-family: var(--font-serif);
+  font-size: calc(11px * var(--s) * var(--font-scale, 1));
+  font-weight: 700;
+  line-height: 1;
+}
+.sheet[data-layout='classic'] .campusSchoolName {
+  max-width: calc(92px * var(--s));
+  color: var(--campus-blue-deep);
+  font-family: var(--font-serif);
+  font-size: calc(13px * var(--s) * var(--font-scale, 1));
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+/* ---- 各模块正文 ---- */
+.sheet[data-layout='classic'] .campusPara {
+  margin: 0;
+  color: var(--campus-body);
+  font-size: calc(9px * var(--s) * var(--font-scale, 1));
+  font-weight: var(--body-weight, 400);
+  line-height: var(--line-height, 1.5);
+  white-space: pre-wrap;
+}
+.sheet[data-layout='classic'] .campusTraits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(4px * var(--s)) calc(10px * var(--s));
+  margin-top: calc(4px * var(--s));
+  color: var(--campus-blue-deep);
+  font-size: calc(8.2px * var(--s) * var(--font-scale, 1));
+}
+.sheet[data-layout='classic'] .campusSkills { display: flex; flex-direction: column; gap: calc(2px * var(--s)); }
+.sheet[data-layout='classic'] .campusSkillLine {
+  margin: 0;
+  color: var(--campus-body);
+  font-size: calc(9px * var(--s) * var(--font-scale, 1));
+  font-weight: var(--body-weight, 400);
+  line-height: var(--line-height, 1.5);
+}
+.sheet[data-layout='classic'] .campusSkillLine b { color: var(--campus-ink); font-weight: 700; }
+.sheet[data-layout='classic'] .campusLanguages {
+  margin: 0;
+  color: var(--campus-body);
+  font-size: calc(9px * var(--s) * var(--font-scale, 1));
+  font-weight: var(--body-weight, 400);
+  line-height: var(--line-height, 1.5);
+}
+.sheet[data-layout='classic'] .campusLanguages b { color: var(--campus-ink); font-weight: 700; }
+
+/* ---- 条目 ---- */
+.sheet[data-layout='classic'] .campusEntry { margin-bottom: calc(7px * var(--s)); }
+.sheet[data-layout='classic'] .campusEntry:last-child { margin-bottom: 0; }
+.sheet[data-layout='classic'] .campusEntryHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: calc(8px * var(--s));
+  break-after: avoid;
+}
+.sheet[data-layout='classic'] .campusEntryTitle {
+  min-width: 0;
+  color: var(--campus-ink);
+  font-family: var(--font-serif);
+  font-size: calc(9.6px * var(--s) * var(--font-scale, 1));
+  font-weight: 700;
+  line-height: 1.45;
+}
+.sheet[data-layout='classic'] .campusEntryTitle a { color: inherit; text-decoration: none; }
+.sheet[data-layout='classic'] .campusPeriod {
+  flex-shrink: 0;
+  color: #2d3037;
+  font-family: var(--font-serif);
+  font-size: calc(8.8px * var(--s) * var(--font-scale, 1));
+  font-weight: 400;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+.sheet[data-layout='classic'] .campusEntrySub {
+  margin-top: calc(1px * var(--s));
+  color: #30343b;
+  font-family: var(--font-serif);
+  font-size: calc(8.8px * var(--s) * var(--font-scale, 1));
+  font-weight: var(--body-weight, 400);
+  line-height: 1.5;
+  break-after: avoid;
+}
+.sheet[data-layout='classic'] .campusEntrySummary {
+  margin: calc(3px * var(--s)) 0 0;
+  color: var(--campus-body);
+  font-family: var(--font-serif);
+  font-size: calc(9px * var(--s) * var(--font-scale, 1));
+  font-weight: var(--body-weight, 400);
+  line-height: var(--line-height, 1.5);
+}
+.sheet[data-layout='classic'] .campusCourseLine,
+.sheet[data-layout='classic'] .campusTagLine {
+  margin: calc(2px * var(--s)) 0 0;
+  font-size: calc(8.2px * var(--s) * var(--font-scale, 1));
+  font-weight: var(--body-weight, 400);
+  line-height: 1.5;
+}
+.sheet[data-layout='classic'] .campusCourseLine { color: #30343b; }
+.sheet[data-layout='classic'] .campusCourseLine b { color: var(--campus-ink); font-weight: 700; }
+.sheet[data-layout='classic'] .campusTagLine { color: var(--campus-muted); }
+.sheet[data-layout='classic'] .campusLinks { display: flex; flex-wrap: wrap; gap: 0 calc(10px * var(--s)); margin-top: calc(1px * var(--s)); }
+.sheet[data-layout='classic'] .campusLink {
+  color: #24324f;
+  font-family: var(--font-serif);
+  font-size: calc(8.4px * var(--s) * var(--font-scale, 1));
+  line-height: 1.5;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.sheet[data-layout='classic'] .campusLink:hover { color: var(--campus-blue); text-decoration: underline; }
+.sheet[data-layout='classic'] .bullets { margin-top: calc(3px * var(--s)); }
+.sheet[data-layout='classic'] .bullets li {
+  padding-left: calc(11px * var(--s));
+  color: var(--campus-body);
+  font-family: var(--font-serif);
+  font-size: calc(9px * var(--s) * var(--font-scale, 1));
+  font-weight: var(--body-weight, 400);
+  line-height: var(--line-height, 1.5);
+}
+.sheet[data-layout='classic'] .bullets li + li { margin-top: calc(2px * var(--s)); }
+.sheet[data-layout='classic'] .bullets li::before {
+  left: calc(1.5px * var(--s));
+  top: 0.62em;
+  width: calc(2.8px * var(--s) * var(--font-scale, 1));
+  height: calc(2.8px * var(--s) * var(--font-scale, 1));
+  background: #1a1c20;
+}
+.sheet[data-layout='classic'] .campusSubs {
+  display: flex;
+  flex-direction: column;
+  gap: calc(4px * var(--s));
+  margin-top: calc(4px * var(--s));
+}
+.sheet[data-layout='classic'] .campusSub { padding-left: calc(11px * var(--s)); break-inside: avoid; }
+.sheet[data-layout='classic'] .campusSubHead {
+  color: var(--campus-ink);
+  font-family: var(--font-serif);
+  font-size: calc(8.8px * var(--s) * var(--font-scale, 1));
+  line-height: 1.45;
+  break-after: avoid;
+}
+.sheet[data-layout='classic'] .campusSubHead b { font-weight: 700; }
+.sheet[data-layout='classic'] .campusSubHead span { color: var(--campus-muted); }
+
+/* 通用富文本编辑框输出（经历 / 项目） */
+.richText {
+  margin-top: calc(3px * var(--s));
+  color: inherit;
+  font-family: inherit;
+  font-size: calc(9px * var(--s) * var(--font-scale, 1));
+  font-weight: var(--body-weight, 400);
+  line-height: var(--line-height, 1.5);
+}
+.richText blockquote { margin-left: calc(15px * var(--s)); }
+.richText a { color: var(--accent); }
+.richText li { break-inside: avoid; }
+.sheet[data-layout='classic'] .campusRichText {
+  margin-top: calc(3px * var(--s));
+  color: var(--campus-body);
+  font-family: var(--font-serif);
+  font-size: calc(9px * var(--s) * var(--font-scale, 1));
+  font-weight: var(--body-weight, 400);
+  line-height: var(--line-height, 1.5);
+}
+
+/* ================= 分页预览（编辑器右栏） =================
+   PaginatedSheet 把 .flowSheet 放进 360×530 的版心：height 固定 + column-width 等于版心宽度，
+   超出内容会流到右侧的 overflow column；每个 column 就是一张 A4 的版心切片。
+   条目 / 子项目 / 页眉尽量不被拆开，章节标题不孤悬页尾。 */
+.flowSheet { width: 360px; }
+.sheet[data-paged='true'] {
+  position: relative;
+  display: block;
+  width: 360px;
+  height: 530px;
+  min-height: 0;
+  column-width: 360px;
+  column-gap: 40px;
+  column-fill: auto;
+  overflow: visible;
+}
+.sheet[data-paged='true'] .header,
+.sheet[data-paged='true'] .entry,
+.sheet[data-paged='true'] .subproject { break-inside: avoid; }
+.sheet[data-paged='true'] .sectionTitle { break-after: avoid; }
+
+/* 打印：条目 / 子项目 / 页眉不跨页拆开，章节标题不孤悬页尾（内部 PDF 模板使用） */
 @media print {
   .header, .entry, .subproject { break-inside: avoid; }
   .sectionTitle { break-after: avoid; }

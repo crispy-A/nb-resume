@@ -2,15 +2,7 @@
  * 后台简历列表的纯函数工具（客户端筛选 / 排序 / 复制对话框用，可单测）
  */
 
-export type LibraryCardState = 'published' | 'changed' | 'draft';
-export type LibraryStateFilter = 'all' | LibraryCardState;
 export type LibrarySort = 'updated' | 'created' | 'title';
-
-export const LIBRARY_STATE_LABEL: Record<LibraryCardState, string> = {
-  published: '已发布',
-  changed: '有未发布的修改',
-  draft: '未发布',
-};
 
 export interface LibrarySortable {
   id: string;
@@ -19,26 +11,13 @@ export interface LibrarySortable {
   /** ISO 字符串（服务端序列化后传给客户端） */
   updatedAt: string;
   createdAt?: string;
-  publication: { publishedAt: string | null; hasUnpublishedChanges: boolean };
 }
 
 /** 后台卡片用的完整数据：时间标签在服务端按 TZ 格式化好，客户端只负责显示与排序 */
 export interface LibraryCard extends LibrarySortable {
-  state: LibraryCardState;
   createdAt: string;
   updatedLabel: string;
   updatedFull: string;
-  publishedTitle: string | null;
-}
-
-export function cardStateOf(publication: { publishedAt: string | null; hasUnpublishedChanges: boolean }): LibraryCardState {
-  return publication.publishedAt ? (publication.hasUnpublishedChanges ? 'changed' : 'published') : 'draft';
-}
-
-export function countByState(items: { publication: LibrarySortable['publication'] }[]): Record<LibraryCardState, number> {
-  const counts: Record<LibraryCardState, number> = { published: 0, changed: 0, draft: 0 };
-  for (const it of items) counts[cardStateOf(it.publication)] += 1;
-  return counts;
 }
 
 /** 搜索：按空白拆词，每个词都要在标题或 slug 里出现（不区分大小写） */
@@ -69,9 +48,9 @@ export function sortLibrary<T extends LibrarySortable>(items: T[], sort: Library
 
 export function filterAndSortLibrary<T extends LibrarySortable>(
   items: T[],
-  opts: { query: string; state: LibraryStateFilter; sort: LibrarySort },
+  opts: { query: string; sort: LibrarySort },
 ): T[] {
-  const filtered = items.filter((it) => (opts.state === 'all' || cardStateOf(it.publication) === opts.state) && matchesLibraryQuery(it, opts.query));
+  const filtered = items.filter((it) => matchesLibraryQuery(it, opts.query));
   return sortLibrary(filtered, opts.sort);
 }
 

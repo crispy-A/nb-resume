@@ -1,59 +1,58 @@
 import { readFile, stat } from 'node:fs/promises';
+import { requireAdminApi } from '@/lib/auth/guard';
 import { ensurePdf } from '@/lib/resume/pdf';
-import { getPublishedState } from '@/lib/resume/repo';
+import { getResumeStateBySlug } from '@/lib/resume/repo';
 import { toBlocks } from '@/lib/resume/render';
 
 type Ctx = { params: Promise<{ slug: string }> };
 
 /**
- * GET /r/[slug]/resume.pdf → 已发布简历的 PDF（访客可直接下载）
- * 发布时会先生成；这里兜底：文件缺失或比发布版本旧（比如换了机器、镜像升级）就地生成一次。
+ * GET /r/[slug]/resume.pdf → 当前已保存简历的 PDF（需要管理会话）
+ * 文件缺失或落后于简历 updatedAt 时就地生成；发布流程已删除，不再有发布后的预生成。
  */
 export async function GET(_req: Request, ctx: Ctx) {
+  const denied = await requireAdminApi();
+  if (denied) return denied;
   const { slug } = await ctx.params;
-  const published = await getPublishedState(slug);
-  if (!published) return new Response('Not Found', { status: 404 });
+  const state = await getResumeStateBySlug(slug);
+  if (!state) return new Response('Not Found', { status: 404 });
 
   let file: string;
   try {
-    // 版式 / 主题改了也会改 updatedAt：取两者更晚的作为"该重新生成"的基准
-    const basis = published.publishedAt && published.publishedAt > published.updatedAt ? published.publishedAt : published.updatedAt;
-    file = await ensurePdf(slug, basis);
+    file = await ensurePdf(slug, state.updatedAt);
   } catch (e) {
     console.error('[pdf] 生成失败', e);
-    return Response.json({ error: 'PDF_FAILED', message: 'PDF 生成失败，请稍后重试或改用打印页' }, { status: 503 });
+    return Response.json({ error: 'PDF_FAILED', message: 'PDF 生成失败，请稍后重试' }, { status: 503 });
   }
 
   const [body, info] = await Promise.all([readFile(file), stat(file)]);
-  const basics = toBlocks(published.resume.content).find((b) => b.kind === 'basics');
-  const name = basics?.kind === 'basics' && basics.name ? basics.name : published.resume.title;
+  const basics = toBlocks(state.resume.content).find((b) => b.kind === 'basics');
+  const name = basics?.kind === 'basics' && basics.name ? basics.name : state.resume.title;
   return new Response(new Uint8Array(body), {
     headers: {
       'content-type': 'application/pdf',
       // 中文文件名走 filename*，filename 留 ASCII 兜底
-      'content-disposition': `attachment; filename="${published.resume.slug}.pdf"; filename*=UTF-8''${encodeURIComponent(name)}.pdf`,
-      'cache-control': 'public, max-age=0, must-revalidate',
+      'content-disposition': `attachment; filename="${state.resume.slug}.pdf"; filename*=UTF-8''${encodeURIComponent(name)}.pdf`,
+      'cache-control': 'private, max-age=0, must-revalidate',
       etag: `"${Math.floor(info.mtimeMs)}-${info.size}"`,
     },
   });
 }
 
 /**
- * HEAD /r/[slug]/resume.pdf → 只回报状态，不传内容（编辑器发布成功面板用它轮询 PDF 是否就绪）
- * 与 GET 走同一套「缺失 / 过期就地重生成」逻辑：HEAD 等生成完才返回，不会谎报就绪
+ * HEAD /r/[slug]/resume.pdf → 只回报状态（需要管理会话），与 GET 走同一套「缺失 / 过期就地重生成」逻辑。
  */
 export async function HEAD(_req: Request, ctx: Ctx) {
+  const denied = await requireAdminApi();
+  if (denied) return denied;
   const { slug } = await ctx.params;
-  const published = await getPublishedState(slug);
-  if (!published) return new Response(null, { status: 404 });
+  const state = await getResumeStateBySlug(slug);
+  if (!state) return new Response(null, { status: 404 });
   try {
-    const basis = published.publishedAt && published.publishedAt > published.updatedAt ? published.publishedAt : published.updatedAt;
-    await ensurePdf(slug, basis);
+    await ensurePdf(slug, state.updatedAt);
   } catch (e) {
     console.error('[pdf] 生成失败', e);
     return new Response(null, { status: 503 });
   }
   return new Response(null, { status: 200, headers: { 'content-type': 'application/pdf', 'cache-control': 'no-store' } });
 }
-
-/** 仅用于让 Next 知道这条路由要用 Node 运行时（fs / puppeteer） */

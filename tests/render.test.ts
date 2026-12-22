@@ -32,7 +32,7 @@ test('自定义模块：空标题条目不进 IR', () => {
 test('要点：留空的行不进 IR（拍平路径与具名子项目一致）', () => {
   const content = buildDefaultContent();
   const exp = content.modules.find((m) => m.type === 'experience')!;
-  exp.items[0].subprojects.push({ id: 'sx', name: '', role: '', summary: '', tags: [], bullets: ['', '  ', '直接写在经历下的要点'], links: [] });
+  exp.items[0].subprojects.push({ id: 'sx', name: '', role: '', detail: '', summary: '', tags: [], bullets: ['', '  ', '直接写在经历下的要点'], links: [] });
   exp.items[0].subprojects[0].bullets.push('', '\t');
   const [first] = entriesOf(content, 'experience');
   assert.deepEqual(first.bullets, ['直接写在经历下的要点']);
