@@ -1,0 +1,171 @@
+/* ============================================================
+   首页 START 弹层：管理密钥的首次领取 / 再次输入（来自 master 的 home.module.css）
+   只在首页的 .theme 容器内渲染，复用同一套玻璃主题 token。
+   ============================================================ */
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(22, 29, 70, 0.36);
+  -webkit-backdrop-filter: blur(12px) saturate(130%);
+  backdrop-filter: blur(12px) saturate(130%);
+  animation: overlay-in 0.18s ease-out;
+}
+.dialog {
+  position: relative;
+  width: min(464px, 100%);
+  max-height: calc(100vh - 48px);
+  overflow: auto;
+  padding: 30px 29px 24px;
+  border: 1px solid rgba(255, 255, 255, 0.96);
+  border-radius: 28px;
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.97) 0%, rgba(244, 246, 255, 0.93) 100%);
+  box-shadow: 0 42px 100px -32px rgba(19, 28, 88, 0.68), inset 0 1px 0 #ffffff;
+  color: var(--gl-ink);
+  animation: dialog-in 0.26s var(--ease-out);
+}
+.dialog:focus { outline: none; }
+.dialogClose {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.58);
+  color: var(--fg-2);
+  cursor: pointer;
+}
+.dialogClose:hover { background: #ffffff; }
+.dialogClose:disabled { opacity: 0.45; cursor: default; }
+.dialogClose:focus-visible { outline: 2px solid var(--gl-indigo); outline-offset: 2px; }
+.dialogKicker {
+  margin: 0 0 8px;
+  color: var(--gl-indigo);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+}
+.dialogTitle { margin: 0 0 10px; font-size: 27px; font-weight: 800; line-height: 1.2; letter-spacing: -0.035em; color: var(--gl-ink); }
+.dialogText { margin: 0 0 17px; color: var(--fg-2); font-size: 13.5px; line-height: 1.78; }
+.dialogText strong { color: var(--gl-ink); font-weight: 700; }
+.keyBox {
+  margin-bottom: 11px;
+  padding: 15px 16px;
+  border: 1px solid rgba(61, 79, 224, 0.22);
+  border-radius: 14px;
+  background: rgba(238, 241, 255, 0.85);
+  box-shadow: inset 0 1px 0 #ffffff;
+}
+.keyBox code {
+  display: block;
+  color: var(--gl-indigo-deep);
+  font-family: var(--font-mono);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: 0.04em;
+  word-break: break-all;
+  user-select: all;
+}
+.copyRow { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; margin-bottom: 16px; }
+.copyBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 14px;
+  border: 1px solid rgba(61, 79, 224, 0.24);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.76);
+  color: var(--gl-indigo-deep);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.copyBtn:hover { background: #ffffff; }
+.copyBtn:focus-visible { outline: 2px solid var(--gl-indigo); outline-offset: 2px; }
+.copyHint { color: var(--fg-3); font-size: 11.5px; }
+.savedLabel { display: flex; align-items: center; gap: 9px; margin-bottom: 16px; color: var(--fg-2); font-size: 12.5px; line-height: 1.5; cursor: pointer; }
+.savedLabel input { width: 16px; height: 16px; flex-shrink: 0; accent-color: var(--gl-indigo); }
+.dialogError {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border: 1px solid rgba(180, 35, 74, 0.2);
+  border-radius: 10px;
+  background: rgba(180, 35, 74, 0.09);
+  color: #962047;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.claimBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: 48px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--gl-gradient);
+  box-shadow: 0 16px 30px -16px rgba(64, 82, 235, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.2s var(--ease-out), box-shadow 0.2s var(--ease-out), opacity 0.2s var(--ease-out);
+}
+.claimBtn:hover:not(:disabled) { transform: translateY(-1px); }
+.claimBtn:disabled { opacity: 0.42; cursor: not-allowed; box-shadow: none; }
+.claimBtn:focus-visible { outline: 2px solid var(--gl-indigo); outline-offset: 3px; }
+.dialogFoot { margin: 14px 0 0; color: var(--fg-3); font-size: 11.5px; line-height: 1.68; }
+.inputLabel { display: block; margin-bottom: 7px; color: var(--fg-2); font-size: 12px; font-weight: 600; }
+.keyInput {
+  width: 100%;
+  height: 46px;
+  margin-bottom: 14px;
+  padding: 0 13px;
+  border: 1px solid rgba(61, 79, 224, 0.22);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.86);
+  color: var(--fg);
+  font: inherit;
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  letter-spacing: 0.02em;
+  outline: none;
+}
+.keyInput:focus { border-color: var(--gl-indigo); box-shadow: 0 0 0 3px rgba(61, 79, 224, 0.12); }
+.keyInput[aria-invalid='true'] { border-color: rgba(180, 35, 74, 0.5); }
+.keyInput::placeholder { color: var(--fg-3); opacity: 0.8; }
+
+@keyframes overlay-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes dialog-in {
+  from { opacity: 0; transform: translateY(12px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay,
+  .dialog { animation: none !important; }
+  .claimBtn { transition: none; }
+}
+
+@media (max-width: 720px) {
+  .overlay { padding: 14px; align-items: flex-start; padding-top: max(28px, env(safe-area-inset-top)); overflow-y: auto; }
+  .dialog { max-height: none; margin: auto 0; padding: 27px 21px 21px; border-radius: 24px; }
+  .dialogTitle { font-size: 24px; }
+  .keyBox code { font-size: 15px; }
+}

@@ -17,7 +17,7 @@ npm run dev                 # http://localhost:3000
 
 | 路由 | 说明 | 访问 |
 |---|---|---|
-| `/` | 品牌 LOGO + 功能简介 + 可交互演示；顶部与首屏的 **START** 是管理入口（首次展示密钥，之后输入密钥） | 公开 |
+| `/` | 一屏一页的产品展示（6 屏）：首屏 Logo + 描述 + Start，底部「产品展示」进入后面 5 屏；Start 打开管理密钥入口（首次展示密钥，之后输入密钥） | 公开 |
 | `/admin` | 后台：简历列表（搜索 / 排序、卡片「继续编辑」+「更多」菜单、复制为新简历、删除）、新建、退出登录；一份简历都没有时是首启引导 | 需管理密钥 |
 | `/edit/[id]` | 编辑器（左栏「模块 / 体检」标签 / 中栏编辑 / 右栏 A4 分页预览），顶栏保存状态、「更多」菜单与「预览」 | 需管理密钥 |
 | `/r/[slug]` | 只读展示页（可切换主题），读取**当前已保存**的内容 | 需管理密钥 |
@@ -74,6 +74,15 @@ npm run dev                 # http://localhost:3000
 - **移动端（≤760px）顶栏**：只保留 `☰ 菜单 | 当前模块 | 保存状态 | 外观 | 预览` 五个控件（核心按钮触控高度 ≥44px）。简历标题输入、返回后台、A4 预览、下载 PDF、退出登录、删除简历都收进侧栏抽屉底部的移动工具区（`[data-mobile-bar]`，桌面端不显示，行高 ≥44px，切到「体检」标签时仍在）；外观下拉框在窄屏是两列版式卡片 + 单列排版控件，可滚动。
 - 编辑器卡片与按钮的键盘可达性、`prefers-reduced-motion` 均已覆盖；模块排序仍只有拖拽（键盘上移 / 下移属于提案 P1）。
 
+## 站点首页（一屏一页的产品展示）
+
+- `/` 是按页上下滚动的产品展示首页：每屏 `100svh`，`scroll-snap-type: y mandatory` + `scroll-snap-stop: always`，滚轮 / 触控 / 键盘一次停在一屏。原生 mandatory snap 下滚轮一格（约 100px）越不过半屏会弹回本页，所以 `landing.tsx` 把纵向滚轮手势翻译成「上一页 / 下一页」（620ms 锁定 + 220ms 惯性安静窗口）；横向滚轮与 Ctrl+滚轮缩放不拦截，触控和 PageUp / PageDown 走原生滚动 + snap。**打开或刷新永远回到第 1 页**：页面内联脚本先把 `history.scrollRestoration` 设为 `manual`，客户端 layout effect 在绘制前 `scrollTo(0, 0)`。
+- 第 1 页只有 ResuMate Logo、一句话标题 + 简短描述、**Start**，以及水平居中靠下的「产品展示」入口（→ 第 2 页）。Start 打开管理密钥弹层：已有会话直接进 `/admin`，否则首次展示唯一密钥要求复制保存，之后只接受输入密钥（`?start=1` 被保护页重定向来时自动打开）。原导航栏不再存在。
+- 第 2–5 页分别是：一份内容 → 四种呈现（编辑预览 / 只读展示 / A4 分页 / PDF）；模块化编辑器（模块 / A4 分页预览 / 通用富文本 / 体检）；四套版式（校招蓝 / 双栏经典 / 极简单栏 / 学术 CV）与四套主题；自动保存 / 真 PDF / 多份简历 / 自托管。第 6 页是收尾 CTA（进入工作台 → 管理密钥弹层，「再看一次产品展示」→ 第 2 页，「回到第一页」）。
+- 实现：`app/page.tsx`（metadata + 首屏复位内联脚本）→ `app/landing.tsx`（客户端舞台：IntersectionObserver 标记当前屏、进入显影、锚点平滑滚动、滚轮翻页）→ `app/landing.module.css`；`app/start-gate.tsx` + `app/start-gate.module.css` 是从 master 的 START 弹层逻辑抽出的管理密钥入口（首次领取 / 输入密钥 / `?start=1` 自动打开 / 焦点陷阱 / 锁背景滚动）。产品展示图是真实界面截图：`app/home-shots/*.webp`（校招蓝、双栏经典、极简单栏、学术 CV、编辑器、后台），由 `next/image` 优化。
+- 动效仅在 `prefers-reduced-motion: no-preference` 且 JS 就绪时启用（非当前屏内容先隐藏、滚到时再显影）；无 JS / 减少动效时所有屏内容直接可见。底部「产品展示」在无 JS 时保留 `#source` 原生锚点。
+- 原公开简历索引与 `/resumes` 已移除：管理密钥重构后 `/r/*`、PDF、上传图片都需要管理会话，简历列表只在 `/admin`。首页是构建期静态预渲染（`○ /`），带自己的 title / description / OpenGraph 标题，但不输出依赖构建期 `SITE_URL` 的 canonical / og:url；sitemap 只列首页。
+
 ## 视觉风格：流光玻璃（Luminous Glass）
 
 首页 `/` 与后台 `/admin` 共用**玻璃拟态**视觉：浅色极光渐变背景上漂浮半透明磨砂面板，配细白高光描边、顶部 inset 反光和柔和投影；蓝紫 → 青是主强调渐变，信息层级用深墨色文字保持清晰。全部由 CSS 实现，不再依赖位图插画或墨线图标。
@@ -82,8 +91,8 @@ npm run dev                 # http://localhost:3000
   - `glass.module.css`：主题 token（`--glass-panel`、`--glass-border`、`--glass-blur`、`--glass-shadow` 等；`.theme` 同时重绑 `--bg / --fg / --accent` 等全站 token，让 Toast、共享按钮跟随）、极光背景各层、玻璃顶栏 `.nav`、品牌字标与 `.eyebrow` 胶囊标签。
   - `backdrop.tsx`：柔光底 → 紫 / 青 / 桃 / 玫瑰四团大色光 → 两块透明玻璃棱镜 → 细网格 → 指针柔光 → 颗粒。
   - `brand.tsx`：`.nav` 里的 ResuMate 字标（渐变玻璃方块 + 名称）；`use-glass-pointer.ts`：把指针位置写进 `--gx / --gy`，背景 `.sheen` 的柔光跟随指针，不触发 React 渲染。
-- **页面版式**：`app/home.module.css`（玻璃顶栏、品牌 wordmark、大标题 hero、可切换的四个功能演示台、功能卡片与 START 弹层）与 `app/admin.module.css`（hero 操作区、玻璃列表面板、搜索 / 排序、更多菜单、复制对话框、首启引导）。两侧共用 `Icon`（`components/ui/icon.tsx`）线性图标。首页不展示简历列表；简历列表只在 `/admin` 中，卡片「更多」菜单在下方空间不足时自动向上展开。
-- **动效与降级**：背景色团漂移 / 棱镜慢转（28–70s）、首页玻璃卡轻浮与日晕（7–22s）、加载指示等；`prefers-reduced-motion: reduce` 下全部停用，JS 指针柔光也会跳过。玻璃面板依赖 `backdrop-filter` 与 `color-mix()`（现代 Chrome / Edge / Safari / Firefox）。
+- **页面版式**：`app/landing.module.css`（一屏一页的产品展示：封面、浏览器玻璃框里的真实界面截图、四套版式预览卡片、浮动小卡、收尾 CTA）、`app/start-gate.module.css`（START 管理密钥弹层）与 `app/admin.module.css`（hero 操作区、玻璃列表面板、搜索 / 排序、更多菜单、复制对话框、首启引导）。三处共用 `Icon`（`components/ui/icon.tsx`）线性图标。首页不展示简历列表；简历列表只在 `/admin` 中，卡片「更多」菜单在下方空间不足时自动向上展开。
+- **动效与降级**：背景色团漂移 / 棱镜慢转（28–70s）、产品展示页的浮动小卡 / 滚动提示 / 进入当前屏的显影、加载指示等；`prefers-reduced-motion: reduce` 下全部停用，JS 指针柔光也会跳过。玻璃面板依赖 `backdrop-filter` 与 `color-mix()`（现代 Chrome / Edge / Safari / Firefox）。
 - **对比度**：正文与底色的对比度沿用 `--fg / --fg-2 / --fg-3` 深墨色系，辅助小字在磨砂浅底上仍需 ≥ 4.5:1；改玻璃透明度或背景色时请复测。
 
 ## 纸面版式
@@ -188,7 +197,10 @@ Next.js 16（App Router · Cache Components · Turbopack）· React 19 · TypeSc
 proxy.ts                后台访问控制（乐观拦截：页面跳转 / 接口 401 / 跨站写请求 403）
 instrumentation.ts      服务启动钩子：跑迁移、生成 / 加载管理密钥
 app/
-  page.tsx              首页壳：品牌 + 功能演示 + START（实际交互在 home-landing.tsx）
+  page.tsx              站点首页（一屏一页的产品展示；metadata + 首屏复位）
+  landing.tsx · landing.module.css   产品展示内容与版式（滚动吸附、进入显影、滚轮翻页）
+  start-gate.tsx · start-gate.module.css  首页 START 的管理密钥弹层（首次领取 / 输入 / ?start=1 自动打开）
+  home-shots/           首页产品展示用的真实界面 WebP 截图（校招蓝 / 双栏 / 极简 / 学术 / 编辑器 / 后台）
   admin/                后台：简历列表（library.tsx：搜索 / 排序 / 复制对话框）、新建、首启引导（onboarding.tsx）
   （/login 旧地址由 next.config.ts 的 redirects 跳到 /?start=1）
   edit/[id]/            编辑器页
@@ -256,7 +268,7 @@ npm test               # node:test：schema / 文字排版 / 富文本清洗与�
 npm run smoke          # 端到端：需要一个正在运行的实例
 ```
 
-`npm run smoke` 用 headless Edge（其它系统用 `SMOKE_BROWSER` 指定浏览器）对一个运行中的实例走一遍：START 入口与健康检查、未解锁 401 / 跳首页 START、首次密钥领取（`/api/auth/claim`）、错误密钥 401、正确密钥登录并下发 Cookie、跨站 403、已有会话识别 → 新建 → 未登录访问展示页 / PDF 被 307 拦下，登录后立即能看到 → 简化表单（字段 / 旧字段移除 / 默认非子模块模式 / 月份日历 / 子模块三字段）→ 通用富文本（工具栏、选区加粗、编辑器内撤销重做）→ 自动保存落库 → 无发布 UI 检查 → 「更多」菜单（下载 PDF、无打印 / 导出）→ 简历体检（标签、状态行、问题定位聚焦，不再有公开可见性）→ 左栏模块状态 → A4 分页预览（页数、420×594、页码与标题、四种版式切换）→ 文字排版（字号 / 行间距 / 加粗滑块与按钮、纸面计算样式、自动保存、展示页 CSS 变量、恢复默认）→ 保存后展示页立即读到新内容 → 真 PDF 下载（含未登录不可下载）→ 防抖窗口内跳走不丢字 → 上传图片（未登录 401）→ 已删除的发布 / 导入 / 导出 API → 后台列表（搜索 / 排序，无状态筛选、卡片动作、「复制为新简历」对话框、菜单删除）→ 新首页（LOGO / 功能介绍 / START）→ robots / sitemap 不再索引展示页 → 展示页可访问性 → 移动端编辑器（390px 顶栏、抽屉工具区含「无全局撤销重做」、A4 预览浮层）→ 移动端展示页（项目垂直列表、富文本内容、查看详情、Esc 还焦点）→ 退出。它只新建和删除自己创建的 `smoke-*` 简历，需要一个没有其他简历的测试库（列表数量断言）；目标不是本机地址时要求显式 `SMOKE_ALLOW_REMOTE=1`。
+`npm run smoke` 用 headless Edge（其它系统用 `SMOKE_BROWSER` 指定浏览器）对一个运行中的实例走一遍：START 入口与健康检查、未解锁 401 / 跳首页 START、首次密钥领取（`/api/auth/claim`）、错误密钥 401、正确密钥登录并下发 Cookie、跨站 403、已有会话识别 → 新建 → 未登录访问展示页 / PDF 被 307 拦下，登录后立即能看到 → 简化表单（字段 / 旧字段移除 / 默认非子模块模式 / 月份日历 / 子模块三字段）→ 通用富文本（工具栏、选区加粗、编辑器内撤销重做）→ 自动保存落库 → 无发布 UI 检查 → 「更多」菜单（下载 PDF、无打印 / 导出）→ 简历体检（标签、状态行、问题定位聚焦，不再有公开可见性）→ 左栏模块状态 → A4 分页预览（页数、420×594、页码与标题、四种版式切换）→ 文字排版（字号 / 行间距 / 加粗滑块与按钮、纸面计算样式、自动保存、展示页 CSS 变量、恢复默认）→ 保存后展示页立即读到新内容 → 真 PDF 下载（含未登录不可下载）→ 防抖窗口内跳走不丢字 → 上传图片（未登录 401）→ 已删除的发布 / 导入 / 导出 API → 后台列表（搜索 / 排序，无状态筛选、卡片动作、「复制为新简历」对话框、菜单删除）→ 新首页（6 屏滚动展示、无导航栏、首屏 Start + 底部产品展示入口、滚动吸附、刷新回第一页、已有会话 START 直达管理页）→ robots / sitemap 不再索引展示页 → 展示页可访问性 → 移动端编辑器（390px 顶栏、抽屉工具区含「无全局撤销重做」、A4 预览浮层）→ 移动端展示页（项目垂直列表、富文本内容、查看详情、Esc 还焦点）→ 退出。它只新建和删除自己创建的 `smoke-*` 简历，需要一个没有其他简历的测试库（列表数量断言）；目标不是本机地址时要求显式 `SMOKE_ALLOW_REMOTE=1`。
 
 ```bash
 SMOKE_BASE=http://localhost:3000 npm run smoke          # 同目录实例：默认读 data/auth-key.json（或 AUTH_KEY_PATH）

@@ -66,7 +66,7 @@ async function api() {
   const admin = await call('/admin');
   check('未登录：后台 /admin 跳转到首页 START 入口', [admin.status, admin.headers.get('location')?.startsWith('/?start=1')], [307, true]);
   const home = await call('/');
-  check('公开入口：首页 200、有 START、不再展示简历索引', [home.status, home.text.includes('START'), !home.text.includes('查看简历'), !home.text.includes('公开简历索引')], [200, true, true, true]);
+  check('公开入口：首页 200、6 屏产品展示 + Start 入口、不再展示简历索引', [home.status, home.text.includes('data-home-deck'), home.text.includes('data-start-button'), !home.text.includes('查看简历'), !home.text.includes('公开简历索引')], [200, true, true, true, true]);
   const loginPage = await call('/login');
   check('旧 /login 地址重定向到首页 START', [loginPage.status, loginPage.headers.get('location')?.startsWith('/?start=1')], [307, true]);
   // 冷启动时 instrumentation 可能在第一轮请求后才把密钥落盘：读过健康检查后再兜底读一次
@@ -488,14 +488,19 @@ async function browser(resume) {
     await ev(`document.querySelector('[role="dialog"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); 1`);
     check('项目详情：Esc 收起后焦点回到原卡片', await waitFor(`!document.querySelector('[role="dialog"]') && document.activeElement?.dataset?.card === '0'`), true);
 
-    // 首页是品牌 / 功能介绍 + START 入口；不再是公开简历索引
+    // 首页：一屏一页的产品展示（6 屏）；Start 打开管理密钥入口，不再是公开简历索引
     await send('Page.navigate', { url: `${BASE}/` });
-    check('首页：LOGO + 功能简介 + START，不再是公开简历索引', await waitFor(`document.body.textContent.includes('START') && document.body.textContent.includes('把经历写成一份') && document.querySelectorAll('[data-start-button]').length === 2 && !document.body.textContent.includes('查看简历') && !document.body.textContent.includes('公开简历索引')`, 60000), true);
+    check('首页：6 屏产品展示、无导航栏，文案已同步新模型（校招蓝 / A4 分页 / 无发布两态）', await waitFor(`!!document.querySelector('[data-home-deck]') && document.querySelectorAll('[data-slide]').length === 6 && !document.querySelector('header') && document.body.textContent.includes('把经历') && document.body.textContent.includes('校招蓝') && document.body.textContent.includes('A4 分页预览') && document.body.textContent.includes('不再有草稿与发布两态') && !document.body.textContent.includes('查看简历') && !document.body.textContent.includes('公开简历索引')`, 60000), true);
+    check('首页首屏只有 Logo / 描述 / Start + 底部产品展示入口', await waitFor(`(() => { const cover = document.querySelector('[data-slide="0"]'); if (!cover) return false; return cover.querySelectorAll('a, button').length === 2 && !!cover.querySelector('[data-start-button]') && !!cover.querySelector('a[href="#source"]') && cover.textContent.includes('ResuMate'); })()`, 8000), true);
     const home = await asVisitor('/');
-    check('访客访问首页：200 + START，不是登录页', [/\/login/.test(home.location), home.status, home.text.includes('START')], [false, 200, true]);
-    await waitFor(`!!document.querySelector('[data-start-button]')`, 60000);
-    check('首页 START 已完成水合（可点击）', await waitFor(`(() => { const el = document.querySelector('header [data-start-button]'); return !!el && Object.keys(el).some((k) => k.startsWith('__reactProps$') || k.startsWith('__reactFiber$')); })()`, 20000), true);
-    await ev(`document.querySelector('header [data-start-button]').click(); 1`);
+    check('访客访问首页：200 + 产品展示，不是登录页', [/\/login/.test(home.location), home.status, home.text.includes('data-home-deck')], [false, 200, true]);
+    check('首页打开固定第一页、整页按页吸附', await waitFor(`window.scrollY === 0 && document.querySelector('[data-slide="0"]')?.dataset.active === 'true' && document.documentElement.style.scrollSnapType === 'y mandatory' && getComputedStyle(document.querySelector('[data-slide="0"]')).scrollSnapAlign === 'start' && getComputedStyle(document.querySelector('[data-slide="0"]')).scrollSnapStop === 'always'`, 8000), true);
+    await ev(`document.querySelector('[data-slide="0"] a[href="#source"]').click(); 1`);
+    check('「产品展示」入口滚到第 2 页并成为当前屏', await waitFor(`Math.abs(window.scrollY - innerHeight) < 2 && document.querySelector('[data-slide="1"]')?.dataset.active === 'true'`, 10000), true);
+    await send('Page.reload');
+    check('刷新首页后固定回到第一页', await waitFor(`!!document.querySelector('[data-home-deck]') && window.scrollY === 0 && document.querySelector('[data-slide="0"]')?.dataset.active === 'true'`, 60000), true);
+    check('首页 START 已完成水合（可点击）', await waitFor(hydrated('[data-slide="0"] [data-start-button]'), 20000), true);
+    await ev(`document.querySelector('[data-slide="0"] [data-start-button]').click(); 1`);
     check('首页 START（已有会话）：直接进入管理页', await waitFor(`location.pathname === '/admin'`, 20000), true);
 
     // Cache Components 下 404 在流式渲染开始后才判定，HTTP 状态可能是 200 也可能是 404，页面文案才是稳定的断言
