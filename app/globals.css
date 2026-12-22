@@ -26,9 +26,13 @@
   --dur-base: 250ms;
   --dur-slow: 600ms;
 
-  /* 字体（由 next/font 注入变量名）。
-     next/font/google 只内联 CSS，woff2 在运行时从 fonts.gstatic.com 拉；国内加载不到时中文回落到系统字体，
-     所以回退栈要按平台挑像样的衬线：macOS 宋体 → Windows 华文中宋/思源宋体 → 宋体 */
+  /* 字体：@fontsource-variable 自托管 woff2（字体 CSS 在 app/layout.tsx 引入），
+     这里把家族名接到 --font-* 变量上。中文回退栈按平台挑像样的衬线：
+     macOS 宋体 → Windows 华文中宋/思源宋体 → 宋体 */
+  --font-inter: "Inter Variable";
+  --font-noto-sans-sc: "Noto Sans SC Variable";
+  --font-noto-serif-sc: "Noto Serif SC Variable";
+  --font-jetbrains-mono: "JetBrains Mono Variable";
   --font-serif: var(--font-noto-serif-sc), "Source Han Serif SC", "Noto Serif CJK SC", "Songti SC", "STZhongsong", "SimSun", Georgia, serif;
   --font-sans: var(--font-inter), var(--font-noto-sans-sc), "Source Han Sans SC", "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
   --font-mono: var(--font-jetbrains-mono), "SFMono-Regular", Consolas, monospace;
@@ -200,7 +204,8 @@ button {
 }
 /* ---------- 富文本（经历 / 项目通用编辑框的输出） ---------- */
 .rich-text {
-  font-weight: inherit;
+  /* 不要在这里声明 font-weight：纸面 / 展示页的.module 类用 var(--body-weight) 覆盖正文粗细，
+     同权重的声明会按 CSS 打包顺序互相覆盖（font-weight 默认就继承，无需写 inherit） */
   color: inherit;
   overflow-wrap: anywhere;
 }

@@ -15,8 +15,8 @@ RUN --mount=type=cache,target=/root/.npm npm ci --ignore-scripts
 FROM deps AS builder
 COPY . .
 # 构建期不碰数据库和密钥（instrumentation 在 build 阶段会跳过迁移与密钥生成）
-# 注意：next/font/google 会在构建时从 fonts.gstatic.com 拉 woff2，国内网络偶发超时，
-# 失败就重跑一次构建（不要给 .next/cache 挂 buildkit 缓存，会破坏 turbopack 的缓存写入）
+# 字体由 @fontsource-variable 自托管在 node_modules 里，构建不访问外网；
+# 但不要给 .next/cache 挂 buildkit 缓存，会破坏 turbopack 的缓存写入
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN npm run build
 
@@ -41,7 +41,6 @@ RUN apt-get update \
 ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium \
     HOME=/home/nextjs
 
-COPY --from=builder /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 # 启动时自动迁移需要迁移文件；数据目录挂在卷上

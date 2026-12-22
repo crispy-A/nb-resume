@@ -159,11 +159,11 @@ docker compose up -d --build     # http://localhost:3000；数据卷挂在 ./dat
 - 备份：`data/` 目录（`resumes.db` 及其 `-wal` / `-shm`，`uploads/` 图片、`pdf/` 里生成的 PDF，以及 `auth-key.json` 项目密钥——注意后者是凭证）。升级镜像后首次启动会自动跑迁移。
 - 首次部署：容器起来后在浏览器打开首页点 START，复制并保存界面展示的项目密钥；请先在本机或可信网络下完成这一步，再对公网开放。
 
-不用 Docker 时等价的三步：`npm run build`，把 `public/`、`.next/static/`、`db/migrations/` 拷进 `.next/standalone/`，然后 `node .next/standalone/server.js`（或直接 `next start`）；同样首次点首页 START 领取密钥。
+不用 Docker 时等价的三步：`npm run build`，把 `.next/static/`、`db/migrations/` 拷进 `.next/standalone/`，然后 `node .next/standalone/server.js`（或直接 `next start`）；同样首次点首页 START 领取密钥。
 
 ## 技术栈
 
-Next.js 16（App Router · Cache Components · Turbopack）· React 19 · TypeScript · SQLite（better-sqlite3 + Drizzle）· Zod · CSS Modules
+Next.js 16（App Router · Cache Components · Turbopack）· React 19 · TypeScript · SQLite（better-sqlite3 + Drizzle）· Zod · CSS Modules · 字体 @fontsource-variable 自托管（Inter / Noto Sans SC / Noto Serif SC / JetBrains Mono，woff2 打包在本地、按 unicode-range 分片，构建与运行都不访问 Google Fonts）
 
 ## 模块类型
 
@@ -318,7 +318,7 @@ GitHub Actions（`.github/workflows/ci.yml`）在 push / PR 时跑 typecheck →
 ## 已知限制
 
 - 上传的是图片文件本身（存在数据卷里），简历里只存站内地址：备份 / 换实例要连 `data/uploads/` 一起搬（JSON 导入导出已删除）。
-- `next/font/google` 只内联 CSS，woff2 在运行时从 Google 拉；境内网络下中文字体会回落到系统字体（回退栈见 `globals.css`），要彻底解决需用 `next/font/local` 自托管子集。
+- 字体已改为 `@fontsource-variable` 自托管（`app/layout.tsx` 引入，家族名在 `globals.css` 绑定到 `--font-*` 变量），构建与运行不再依赖 fonts.gstatic.com；`next/font` 下的字体度量回退（size-adjust）不再生效，首屏字体切换可能有轻微位移。
 - PDF 由服务端 Chromium 生成：容器里必须以 `--no-sandbox` 运行；如果哪天镜像里的 chromium 与字体缺失，下载接口会返回 503，请稍后重试或检查部署。
 - A4 分页预览由浏览器多栏排版计算（双栏是纵向切片），与服务端 Chromium 打印分页的断点可能略有差异；双栏纵向切片可能在极少数边界处从一行 / 一个侧栏小节中间切开。页数实时更新但不等同于服务端 PDF 的页数保证。
 - 没有生成 OpenGraph 缩略图（需要内置完整中文字体，~16MB）。
