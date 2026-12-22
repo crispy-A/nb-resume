@@ -283,6 +283,11 @@ GitHub Actions（`.github/workflows/ci.yml`）在 push / PR 时跑 typecheck →
 
 改 Next 相关代码前先读 `node_modules/next/dist/docs/`（见 `AGENTS.md`），这一版和旧认知有不少出入（proxy 取代 middleware、错误边界用 `retry()`、`io()` 等）。
 
+## 提交与推送约定
+
+- 每次功能修改完成后都要在本地做一次提交（`git commit`），保持工作区干净、改动可追溯；较大的改动建议按功能拆成多次提交。
+- 提交只保存在本地，**不要推送**；只有用户明确要求推送时才执行 `git push`。
+
 ## 主题
 
 4 套主题通过 `<html data-theme>` 切换，所有颜色 / 字体 / 阴影走 `app/globals.css` 的 CSS 变量：
