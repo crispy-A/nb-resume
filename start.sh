@@ -74,13 +74,25 @@ if [ "$SYSTEMD" = 1 ]; then
   fi
   echo "==> systemctl $ACTION $SERVICE"
   systemctl "$ACTION" "$SERVICE"
-  sleep 1
   systemctl is-active --quiet "$SERVICE" || { echo "启动失败，最近日志：" >&2; journalctl -u "$SERVICE" -n 20 --no-pager >&2; exit 1; }
   port="$(unit_env PORT)"; port="${port:-3000}"
   base="$(unit_env NEXT_PUBLIC_BASE_PATH)"
+  # 等服务开始监听（小内存机器冷启动 + 首次迁移可能要 3~5 秒）
+  ok=0
+  for _ in $(seq 1 40); do
+    if out="$(curl -fsS -m 2 "http://127.0.0.1:${port}${base}/api/health" 2>/dev/null)"; then ok=1; break; fi
+    systemctl is-active --quiet "$SERVICE" || break
+    sleep 0.5
+  done
   printf '已启动（systemd 单元 %s，端口 %s）\n' "$SERVICE" "$port"
   systemctl show "$SERVICE" -p MainPID --value | sed 's/^/MainPID: /'
-  curl -fsS -m 5 "http://127.0.0.1:${port}${base}/api/health" && echo
+  if [ "$ok" = 1 ]; then
+    echo "健康检查：OK  $out"
+  else
+    echo "健康检查：失败（查看 journalctl -u $SERVICE -n 30）" >&2
+    journalctl -u "$SERVICE" -n 10 --no-pager >&2
+    exit 1
+  fi
   exit 0
 fi
 
