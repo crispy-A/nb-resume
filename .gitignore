@@ -44,8 +44,5 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# prototype verification artifacts (screenshots / debug logs)
-/prototypes/_shots/
-
 # 桌面端为其它 agent 会话建的 git worktree（同一仓库的另一个检出，不能当嵌套仓库提交）
 /.agents/
