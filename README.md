@@ -1,8 +1,10 @@
 # ResuMate · 模块化简历
 
-面向互联网行业的简历编辑与展示工具，**自托管、单用户**：每个人部署自己的实例，数据在自己的服务器上。一份 JSON 数据源，三种呈现：编辑器 A4 分页预览、只读展示页、服务端 PDF 导出——全部在管理密钥登录后使用。
+面向互联网行业的简历编辑与展示工具，**自部署、自管理**：部署者把实例跑在自己的服务器上，数据也在自己的服务器上。一份 JSON 数据源，三种呈现：编辑器 A4 分页预览、简历展示页（HTML）、服务端 PDF 导出。
 
-产品与前端 UI/UX 的系统性优化方案见 [`docs/product-uiux-optimization.md`](docs/product-uiux-optimization.md)，其中的 P0/P1/P2 是后续产品提案。P0 的 10 项曾全部实现；**2026-12-21 重构后，发布 / 草稿两态、首次发布任务条、发布成功面板等与发布相关的 UI 已删除**（见 [重构记录与实施结果](docs/refactor-plan.md)）。保留的能力包括：简历体检、后台搜索 / 排序 / 复制简历、左栏模块状态提示、移动端顶栏、展示页核心信息不依赖动效、项目轮播线性降级、A4 分页预览等。P1/P2 仍为提案。
+> **语义约定（2026-12-22）**：本项目是自部署、自管理的私有简历编辑平台，默认不对外开放。全站只有一个权限级别：**持有项目密钥＝拥有全部权限**（查看、编辑、删除所有简历，下载 PDF、上传图片等）。不存在公开 / 发布 / 访客 / 只读角色，也没有发布状态；`/r/[slug]` 是简历的 HTML 展示页，打开条件就是项目密钥鉴权。界面文案目前把项目密钥写作「管理密钥」，本文统一称「项目密钥」。历史文档中出现的「公开」「发布」「草稿」「访客」「只读」等词只用于描述旧模型。
+
+产品与前端 UI/UX 的系统性优化方案见 [`docs/product-uiux-optimization.md`](docs/product-uiux-optimization.md)，其中的 P0/P1/P2 是后续产品提案。P0 的 10 项曾全部实现；**2026-12-21 重构后，旧内容状态模型及相关 UI 已整体移除**（见 [重构记录与实施结果](docs/refactor-plan.md)）。保留的能力包括：简历体检、后台搜索 / 排序 / 复制简历、左栏模块状态提示、移动端顶栏、展示页核心信息不依赖动效、项目轮播线性降级、A4 分页预览等。P1/P2 仍为提案。
 
 ## 快速开始（本地开发）
 
@@ -13,45 +15,45 @@ npm run db:seed             # 可选：写入一份示例简历（slug=kexin）�
 npm run dev                 # http://localhost:3000
 ```
 
-启动时会在 `data/auth-key.json` 生成唯一的管理密钥（重启沿用）。打开首页点 **START**：第一次会展示密钥并要求你复制保存，确认后直接进入管理页；之后点 START 只显示密钥输入框。第一次打开且库里没有简历时，后台 `/admin` 是首启引导：从示例模板开始 / 从空白开始。装依赖时如果本机没有 Python 和 C++ 工具链而报 `node-gyp` 错误，加 `--ignore-scripts` 即可（better-sqlite3 自带预编译二进制，npm ≥ 11 会多此一举地触发源码编译，见 Dockerfile 里的说明）。
+启动时会在 `data/auth-key.json` 生成唯一的项目密钥（重启沿用）。打开首页点 **START**：第一次会展示密钥并要求你复制保存，确认后直接进入后台；之后点 START 只显示密钥输入框。需要让他人使用这个实例时，由部署者自行把项目密钥交给对方——持有密钥即拥有全部权限。第一次打开且库里没有简历时，后台 `/admin` 是首启引导：从示例模板开始 / 从空白开始。装依赖时如果本机没有 Python 和 C++ 工具链而报 `node-gyp` 错误，加 `--ignore-scripts` 即可（better-sqlite3 自带预编译二进制，npm ≥ 11 会多此一举地触发源码编译，见 Dockerfile 里的说明）。
 
-| 路由 | 说明 | 访问 |
+| 路由 | 说明 | 访问条件 |
 |---|---|---|
-| `/` | 一屏一页的产品展示（6 屏）：首屏 Logo + 描述 + Start，底部「产品展示」进入后面 5 屏；Start 打开管理密钥入口（首次展示密钥，之后输入密钥） | 公开 |
-| `/admin` | 后台：简历列表（搜索 / 排序、卡片「继续编辑」+「更多」菜单、复制为新简历、删除）、新建、返回首页；一份简历都没有时是首启引导 | 需管理密钥 |
-| `/edit/[id]` | 编辑器（左栏「模块 / 体检」标签 / 中栏编辑 / 右栏 A4 分页预览），顶栏保存状态、「更多」菜单与「预览」 | 需管理密钥 |
-| `/r/[slug]` | 只读展示页（可切换主题），读取**当前已保存**的内容 | 需管理密钥 |
-| `/r/[slug]/resume.pdf` | 当前简历的 PDF（按需生成），点一下直接下载 | 需管理密钥 |
-| `/api/uploads/<name>` | 上传的图片（头像 / 封面 / 作品图） | 需管理会话 |
-| `/robots.txt` · `/sitemap.xml` | 搜索引擎用 | 公开 |
-| `/login` | 旧地址：重定向到 `/?start=1` | 公开 |
-| `/api/health` | 探活与部署自检（含数据库、鉴权是否已领取密钥） | 公开 |
+| `/` | 一屏一页的产品展示（6 屏）：首屏 Logo + 描述 + Start，底部「产品展示」进入后面 5 屏；Start 打开项目密钥入口（首次展示密钥，之后输入密钥） | 无需密钥的入口页 |
+| `/admin` | 后台：简历列表（搜索 / 排序、卡片「继续编辑」+「更多」菜单、复制为新简历、删除）、新建、返回首页；一份简历都没有时是首启引导 | 项目密钥鉴权 |
+| `/edit/[id]` | 编辑器（左栏「模块 / 体检」标签 / 中栏编辑 / 右栏 A4 分页预览），顶栏保存状态、「更多」菜单与「预览」 | 项目密钥鉴权 |
+| `/r/[slug]` | 简历展示页（HTML 网页版，可切换主题），读取**当前已保存**的内容 | 项目密钥鉴权 |
+| `/r/[slug]/resume.pdf` | 当前简历的 PDF（按需生成），点一下直接下载 | 项目密钥鉴权 |
+| `/api/uploads/<name>` | 上传的图片（头像 / 封面 / 作品图） | 项目密钥鉴权 |
+| `/robots.txt` · `/sitemap.xml` | 搜索引擎用 | 无需密钥 |
+| `/login` | 旧地址：重定向到 `/?start=1` | 无需密钥（仅重定向） |
+| `/api/health` | 探活与部署自检（含数据库、鉴权是否已领取密钥） | 无需密钥 |
 
-首页 `/`、`/login` 重定向、`/robots.txt`、`/sitemap.xml`、`/api/health` 与 START 解锁流程的接口公开；`/admin`、`/edit/*`、`/r/*`（展示页与 PDF）、`/api/uploads/<name>`、`/internal/*` 以及其余全部 `/api/*` 都需要管理密钥建立的管理会话。打印页、发布接口与 JSON 导入 / 导出接口已删除。
+不需要密钥即可访问的只有入口与自检：站点首页 `/`、`/login` 重定向、`/robots.txt`、`/sitemap.xml`、`/api/health`，以及 START 流程的 `/api/auth/start|claim|login|logout`。它们不承载任何简历内容。`/admin`、`/edit/*`、`/r/*`（展示页与 PDF）、`/api/uploads/<name>`、`/internal/*` 以及其余全部 `/api/*` 都需要有效的项目密钥鉴权会话。**任何持钥人都拥有全部权限**，可以查看、编辑、删除所有简历；没有访客、只读或按简历分配的权限。项目默认不对外开放；需要让别人使用时，由部署者自行把项目密钥交给对方。
 
-## 保存与展示（无发布流程）
+## 保存与展示
 
 - 编辑器改动在停止输入 800ms 后自动保存（内容 / 标题 / 主题 / 版式 / 文字排版统一走这一条），请求串行、不会乱序覆盖；站内跳转卸载时立即补存。顶栏只有 `保存中` / `已保存` / `保存失败 · 点击查看原因` 三个状态。
-- **没有草稿 / 已发布两态**：保存的内容就是 `/r/[slug]` 展示页与 PDF 读取的内容。发布按钮、发布快照、首次发布任务条、发布成功面板、草稿预览（`?draft=1`）均已删除；`?draft=1` 旧链接不再有特殊含义。
+- **保存即当前版本**：保存的内容就是 `/r/[slug]` 展示页与 PDF 读取的内容，不需要额外的确认步骤，也没有快照或历史版本。`?draft=1` 只是普通查询参数，没有特殊含义。
 - 每次保存刷新 `updated_at`；PDF 在下载时比对 `updated_at`，旧了就从当前内容重新生成。内容、标题、主题、版式、文字排版保存后立即生效。
-- 所有简历内容都在管理密钥鉴权之后：`/r/[slug]`、`/r/[slug]/resume.pdf`、`/api/uploads/<name>`、`/internal/pdf/[slug]` 都需要管理会话。顶栏「预览」直接打开 `/r/[slug]`；没有公开链接 / 访客视角。
+- 所有简历内容都需要项目密钥鉴权：`/r/[slug]`、`/r/[slug]/resume.pdf`、`/api/uploads/<name>`、`/internal/pdf/[slug]` 都需要有效的鉴权会话。顶栏「预览」直接打开 `/r/[slug]`；持钥人看到的就是当前保存的内容。
 - 必填为空的条目不进预览 / 展示 / PDF；编辑器顶部「N 处未完善」与体检会提示，补全后即出现。
-- 数据表只有一份 `content`；迁移 `0003_drop_publish_state` 删除 `published_content` / `published_at`（旧库升级保留当前 `content`，已发布与未发布过的内容都按当前内容展示）。
+- 数据表只有一份 `content`；迁移 `0003_drop_publish_state` 删除旧的快照字段 `published_content` / `published_at`（旧库升级保留当前 `content`）。
 - 迁移后**没有历史版本 / 回滚**；复制为新简历得到一份独立副本。
 
 ## PDF 导出
 
-- **真 PDF，不是浏览器对话框**：下载时用无头 Chromium 打开内部纸面模板（`/internal/pdf/[slug]`，没有用户入口、需要管理会话），按页面里的 `@page A4 / 12mm` 与 `--s: 1.7` 直接出纸；模板与编辑器预览共用 `Sheet` 结构。打印功能已删除，这个路由只给服务端 PDF 生成器使用。
-- 登录后在展示页点「简历 PDF」或编辑器「更多 → 下载 PDF」拿到 `/r/[slug]/resume.pdf`（`Content-Disposition: attachment`）；未登录会被 307 重定向到 START 入口。
-- **按需生成**：下载时如果文件缺失或比简历 `updated_at` 旧，就地生成（同一份简历并发请求只渲染一次）；生成失败返回 503 并提示稍后重试。已删除发布时的 `after()` 预生成。
+- **真 PDF，不是浏览器对话框**：下载时用无头 Chromium 打开内部纸面模板（`/internal/pdf/[slug]`，没有用户入口、需要项目密钥鉴权），按页面里的 `@page A4 / 12mm` 与 `--s: 1.7` 直接出纸；模板与编辑器预览共用 `Sheet` 结构。打印功能已删除，这个路由只给服务端 PDF 生成器使用。
+- 通过项目密钥鉴权后，在展示页点「简历 PDF」或编辑器「更多 → 下载 PDF」拿到 `/r/[slug]/resume.pdf`（`Content-Disposition: attachment`）；未通过鉴权会被 307 重定向到 START 入口。
+- **按需生成**：下载时如果文件缺失或比简历 `updated_at` 旧，就地生成（同一份简历并发请求只渲染一次）；生成失败返回 503 并提示稍后重试。PDF 不在保存时预生成。
 - 文件落在 `data/pdf/`（和数据库同一个数据卷），丢了能重新生成。
 - 中文依赖字体：Docker 镜像里装了 `fonts-noto-cjk` 与系统 `chromium`（`PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium`）；本机开发不设这个变量时自动找 Edge / Chrome。
 - 代价：镜像是 ~900MB（Chromium + 中文字体）；容器里 Chromium 以 `--no-sandbox` 运行（非 root、无 user namespace）。
 
 ## SEO
 
-- 展示页现在需要管理会话，统一 `noindex`，只保留基础 `<title>` / description；规范链接、OpenGraph、Twitter Card 与 schema.org Person 结构化数据已移除。
-- `/robots.txt` 放行首页、屏蔽 `/admin`、`/edit/`、`/api/`、`/internal/`、`/r/`，并指向 sitemap；`/sitemap.xml` 只列公开首页（不列登录后才可看的简历）。
+- 展示页需要项目密钥鉴权，统一 `noindex`，只保留基础 `<title>` / description；规范链接、OpenGraph、Twitter Card 与 schema.org Person 结构化数据已移除。
+- `/robots.txt` 放行站点入口、屏蔽 `/admin`、`/edit/`、`/api/`、`/internal/`、`/r/`，并指向 sitemap；`/sitemap.xml` 只列站点首页（不列需要项目密钥鉴权的展示页）。
 - 部署到正式域名时设置 `SITE_URL=https://your.domain`，robots / sitemap 使用它；不设则按 `http://localhost:3000` 处理。
 - 没有生成 OpenGraph 缩略图：satori 需要一份完整的中文 TTF（~16MB）内置进仓库，暂不做；社交平台会退回到页面标题与摘要。
 
@@ -59,7 +61,7 @@ npm run dev                 # http://localhost:3000
 
 - 编辑器里头像、项目封面、作品图三处可以直接上传（也仍然支持手填 URL）。
 - 服务端按文件头识别 PNG / JPEG / WebP / GIF，**明确不支持 SVG**（可能夹带脚本）；单张上限 4MB；文件名是随机十六进制，不含用户输入，没有路径穿越面。
-- 文件存在 `data/uploads/`（同一个数据卷），通过 `/api/uploads/<name>` 读取（需要管理会话、浏览器私有缓存）。服务端生成 PDF 时也会带上管理会话读取这些图片。
+- 文件存在 `data/uploads/`（同一个数据卷），通过 `/api/uploads/<name>` 读取（需要密钥鉴权会话、浏览器私有缓存）。服务端生成 PDF 时也会带上密钥鉴权会话读取这些图片。
 - 注意：简历里存的是站内相对地址（`/api/uploads/...`）；备份 / 迁移实例时要连 `data/uploads/` 一起搬，否则图片链接会断。JSON 导入 / 导出已删除。
 
 ## 编辑器界面
@@ -67,9 +69,9 @@ npm run dev                 # http://localhost:3000
 - **左栏两个标签**：模块导航与简历体检共用左侧栏。模块导航每项显示状态（纯函数在 `lib/resume/module-status.ts`，文案自带 ✓ / ! 符号，不单靠颜色）：个人信息 `✓ 完整` / `! 未完善`；列表类 `N 条` / `! N 条未完善` / `空`；专业技能 `N 组 · M 项`；自我评价 `N 字` 或 `N 个标签`；隐藏模块 `已隐藏`。
 - **A4 分页预览**：右栏把简历按 A4（420×594 的设计尺寸，版心 360×530）逐页展示——内容超过一页自动续页，页间有间距和「第 x / N 页」页码，顶部显示总页数；缩放 70%–140% 仍可用。经典 / 极简 / 学术用 CSS 多栏切页（标题和条目尽量不跨页）；双栏经典因 grid 不能直接参与多栏，改为连续纸面纵向切片，侧栏跟随内容自然结束，后续页只有主栏。切换版式、增删内容或图片 / 字体加载后页数会自动重算。
 - **外观下拉框**：顶栏「外观」按钮（`[data-appearance-trigger]`，位于标题 / 文字样式之后）展开下拉面板，里面是**纸面版式**（4 张版式预览卡横向排列，只显示示意图与名称）与**展示页主题**（仅非校招蓝版式显示；校招蓝为固定蓝白样式）；点外面、按 Esc 或再点按钮收起。原编辑区底部的外观区和 slug 路径已删除。
-- **文字排版**：桌面端直接内联在顶栏中间（`[data-typography-picker]`），可调 **字体大小**（正文倍率 85%–120%，步进 5%，默认 100%）、**行间距**（1.20–2.00 倍，步进 0.05，默认 1.50）与 **正文加粗**（正文 / 要点字重 400 → 600，标题字重不变），带滑杆、`− / +` 步进与「恢复默认」。1280px 以下逐级收起标签 / 步进按钮，≤760px 顶栏放不下时改为收进「外观」下拉框。设置按简历保存（`typography: { fontScale, lineHeight, bodyBold }`）；改动自动落库并同时作用于 A4 分页预览、下载的 PDF 与只读展示页，页数会自动重算。行业调研与取舍见 [docs/editor-typography-research.md](docs/editor-typography-research.md)。
+- **文字排版**：桌面端直接内联在顶栏中间（`[data-typography-picker]`），可调 **字体大小**（正文倍率 85%–120%，步进 5%，默认 100%）、**行间距**（1.20–2.00 倍，步进 0.05，默认 1.50）与 **正文加粗**（正文 / 要点字重 400 → 600，标题字重不变），带滑杆、`− / +` 步进与「恢复默认」。1280px 以下逐级收起标签 / 步进按钮，≤760px 顶栏放不下时改为收进「外观」下拉框。设置按简历保存（`typography: { fontScale, lineHeight, bodyBold }`）；改动自动落库并同时作用于 A4 分页预览、下载的 PDF 与展示页，页数会自动重算。行业调研与取舍见 [docs/editor-typography-research.md](docs/editor-typography-research.md)。
 - **通用富文本编辑框**：实习 / 工作经历、项目经历及其子模块的最后一项都是同一个受控富文本编辑器（`components/editor/rich-text-editor.tsx`，不依赖第三方编辑器）。选中文字可用工具栏：**撤销 / 重做、加粗、斜体、左对齐 / 居中 / 右对齐 / 两端对齐、无序 / 有序列表、减少 / 增加缩进、插入链接、清除格式**；占位提示随字段变化。撤销 / 重做是**每个编辑框自己的历史**（连续键入 800ms 合并一步、最多 100 步、格式命令单独成步；编辑框聚焦时也支持 Ctrl/Cmd+Z / Ctrl+Shift+Z / Ctrl+Y），不再是全编辑器历史。链接用内联地址输入，只放行 `http` / `https` / `mailto` / `tel`；粘贴只保留纯文本；内容存为清洗后的轻量 HTML（加粗 / 斜体 / 对齐 / 列表 / 引用缩进 / 链接），A4 预览、PDF 与展示页共用同一份清洗与 `.rich-text` 排版。详见 [docs/rich-text-editor.md](docs/rich-text-editor.md)。
-- **预览与导出**：右栏纸面预览是 A4 分页视图，与服务端 PDF 共用排版；顶栏「预览」打开只读展示页，查看当前已保存的简历（需要管理密钥登录）。分页预览由浏览器多栏排版计算，与服务端 Chromium 打印分页在字体 / 版式边界处可能略有差异；编辑页的说明性注释（保存生效说明、预览关系说明、文字排版提示 / 预览样例、固定样式说明、版式标签）已移除。
+- **预览与导出**：右栏纸面预览是 A4 分页视图，与服务端 PDF 共用排版；顶栏「预览」打开简历展示页，查看当前已保存的内容（需要项目密钥鉴权）。分页预览由浏览器多栏排版计算，与服务端 Chromium 打印分页在字体 / 版式边界处可能略有差异；编辑页的说明性注释（保存生效说明、预览关系说明、文字排版提示 / 预览样例、固定样式说明、版式标签）已移除。
 - **桌面顶栏**：返回后台 / 标题输入 / 保存状态 / A4 预览 / 外观 / 预览 / 更多（下载 PDF、退出登录、删除简历）；不再显示 `/r/<slug>` 路径。**全局撤销 / 重做入口已删除**（顶栏与移动端抽屉都不再有；模块 / 结构 / 标题 / 版式 / 排版改动保存后不可回退）。
 - **移动端（≤760px）顶栏**：只保留 `☰ 菜单 | 当前模块 | 保存状态 | 外观 | 预览` 五个控件（核心按钮触控高度 ≥44px）。简历标题输入、返回后台、A4 预览、下载 PDF、退出登录、删除简历都收进侧栏抽屉底部的移动工具区（`[data-mobile-bar]`，桌面端不显示，行高 ≥44px，切到「体检」标签时仍在）；外观下拉框在窄屏是两列版式卡片 + 单列排版控件，可滚动。
 - 编辑器卡片与按钮的键盘可达性、`prefers-reduced-motion` 均已覆盖；模块排序仍只有拖拽（键盘上移 / 下移属于提案 P1）。
@@ -77,11 +79,11 @@ npm run dev                 # http://localhost:3000
 ## 站点首页（一屏一页的产品展示）
 
 - `/` 是按页上下滚动的产品展示首页：每屏 `100svh`，`scroll-snap-type: y mandatory` + `scroll-snap-stop: always`，滚轮 / 触控 / 键盘一次停在一屏。原生 mandatory snap 下滚轮一格（约 100px）越不过半屏会弹回本页，所以 `landing.tsx` 把纵向滚轮手势翻译成「上一页 / 下一页」（620ms 锁定 + 220ms 惯性安静窗口）；横向滚轮与 Ctrl+滚轮缩放不拦截，触控和 PageUp / PageDown 走原生滚动 + snap。**打开或刷新永远回到第 1 页**：页面内联脚本先把 `history.scrollRestoration` 设为 `manual`，客户端 layout effect 在绘制前 `scrollTo(0, 0)`。
-- 第 1 页只有 ResuMate Logo、一句话标题 + 简短描述、**Start**，以及水平居中靠下的「产品展示」入口（→ 第 2 页）。Start 打开管理密钥弹层：已有会话直接进 `/admin`，否则首次展示唯一密钥要求复制保存，之后只接受输入密钥（`?start=1` 被保护页重定向来时自动打开）。原导航栏不再存在。
-- 第 2–5 页分别是：一份内容 → 四种呈现（编辑预览 / 只读展示 / A4 分页 / PDF）；模块化编辑器（模块 / A4 分页预览 / 通用富文本 / 体检）；四套版式（校招蓝 / 双栏经典 / 极简单栏 / 学术 CV）与四套主题；自动保存 / 真 PDF / 多份简历 / 自托管。第 6 页是收尾 CTA（进入工作台 → 管理密钥弹层，「再看一次产品展示」→ 第 2 页，「回到第一页」）。
-- 实现：`app/page.tsx`（metadata + 首屏复位内联脚本）→ `app/landing.tsx`（客户端舞台：IntersectionObserver 标记当前屏、进入显影、锚点平滑滚动、滚轮翻页）→ `app/landing.module.css`；`app/start-gate.tsx` + `app/start-gate.module.css` 是从 master 的 START 弹层逻辑抽出的管理密钥入口（首次领取 / 输入密钥 / `?start=1` 自动打开 / 焦点陷阱 / 锁背景滚动）。产品展示图是真实界面截图：`app/home-shots/*.webp`（校招蓝、双栏经典、极简单栏、学术 CV、编辑器、后台），由 `next/image` 优化。
+- 第 1 页只有 ResuMate Logo、一句话标题 + 简短描述、**Start**，以及水平居中靠下的「产品展示」入口（→ 第 2 页）。Start 打开项目密钥弹层：已有会话直接进 `/admin`，否则首次展示唯一密钥要求复制保存，之后只接受输入密钥（`?start=1` 被保护页重定向来时自动打开）。原导航栏不再存在。
+- 第 2–5 页分别是：一份内容 → 四种呈现（编辑预览 / 展示页 / A4 分页 / PDF）；模块化编辑器（模块 / A4 分页预览 / 通用富文本 / 体检）；四套版式（校招蓝 / 双栏经典 / 极简单栏 / 学术 CV）与四套主题；自动保存 / 真 PDF / 多份简历 / 自托管。第 6 页是收尾 CTA（进入工作台 → 项目密钥弹层，「再看一次产品展示」→ 第 2 页，「回到第一页」）。
+- 实现：`app/page.tsx`（metadata + 首屏复位内联脚本）→ `app/landing.tsx`（客户端舞台：IntersectionObserver 标记当前屏、进入显影、锚点平滑滚动、滚轮翻页）→ `app/landing.module.css`；`app/start-gate.tsx` + `app/start-gate.module.css` 是从 master 的 START 弹层逻辑抽出的项目密钥入口（首次领取 / 输入密钥 / `?start=1` 自动打开 / 焦点陷阱 / 锁背景滚动）。产品展示图是真实界面截图：`app/home-shots/*.webp`（校招蓝、双栏经典、极简单栏、学术 CV、编辑器、后台），由 `next/image` 优化。
 - 动效仅在 `prefers-reduced-motion: no-preference` 且 JS 就绪时启用（非当前屏内容先隐藏、滚到时再显影）；无 JS / 减少动效时所有屏内容直接可见。底部「产品展示」在无 JS 时保留 `#source` 原生锚点。
-- 原公开简历索引与 `/resumes` 已移除：管理密钥重构后 `/r/*`、PDF、上传图片都需要管理会话，简历列表只在 `/admin`。首页是构建期静态预渲染（`○ /`），带自己的 title / description / OpenGraph 标题，但不输出依赖构建期 `SITE_URL` 的 canonical / og:url；sitemap 只列首页。
+- 原简历索引与 `/resumes` 已移除：项目密钥模型上线后 `/r/*`、PDF、上传图片都需要项目密钥鉴权，简历列表只在 `/admin`。首页是构建期静态预渲染（`○ /`），带自己的 title / description / OpenGraph 标题，但不输出依赖构建期 `SITE_URL` 的 canonical / og:url；sitemap 只列首页。
 
 ## 视觉风格：流光玻璃（Luminous Glass）
 
@@ -91,7 +93,7 @@ npm run dev                 # http://localhost:3000
   - `glass.module.css`：主题 token（`--glass-panel`、`--glass-border`、`--glass-blur`、`--glass-shadow` 等；`.theme` 同时重绑 `--bg / --fg / --accent` 等全站 token，让 Toast、共享按钮跟随）、极光背景各层、玻璃顶栏 `.nav`、品牌字标与 `.eyebrow` 胶囊标签。
   - `backdrop.tsx`：柔光底 → 紫 / 青 / 桃 / 玫瑰四团大色光 → 两块透明玻璃棱镜 → 细网格 → 指针柔光 → 颗粒。
   - `brand.tsx`：`.nav` 里的 ResuMate 字标（渐变玻璃方块 + 名称）；`use-glass-pointer.ts`：把指针位置写进 `--gx / --gy`，背景 `.sheen` 的柔光跟随指针，不触发 React 渲染。
-- **页面版式**：`app/landing.module.css`（一屏一页的产品展示：封面、浏览器玻璃框里的真实界面截图、四套版式预览卡片、浮动小卡、收尾 CTA）、`app/start-gate.module.css`（START 管理密钥弹层）与 `app/admin.module.css`（侧边导航与窄屏顶栏、玻璃列表面板、与列表头同行的搜索 / 排序、更多菜单、复制对话框、首启引导）。三处共用 `Icon`（`components/ui/icon.tsx`）线性图标。首页不展示简历列表；简历列表只在 `/admin` 中，卡片「更多」菜单在下方空间不足时自动向上展开。
+- **页面版式**：`app/landing.module.css`（一屏一页的产品展示：封面、浏览器玻璃框里的真实界面截图、四套版式预览卡片、浮动小卡、收尾 CTA）、`app/start-gate.module.css`（START 项目密钥弹层）与 `app/admin.module.css`（侧边导航与窄屏顶栏、玻璃列表面板、与列表头同行的搜索 / 排序、更多菜单、复制对话框、首启引导）。三处共用 `Icon`（`components/ui/icon.tsx`）线性图标。首页不展示简历列表；简历列表只在 `/admin` 中，卡片「更多」菜单在下方空间不足时自动向上展开。
 - **动效与降级**：背景色团漂移 / 棱镜慢转（28–70s）、产品展示页的浮动小卡 / 滚动提示 / 进入当前屏的显影、加载指示等；`prefers-reduced-motion: reduce` 下全部停用，JS 指针柔光也会跳过。玻璃面板依赖 `backdrop-filter` 与 `color-mix()`（现代 Chrome / Edge / Safari / Firefox）。
 - **对比度**：正文与底色的对比度沿用 `--fg / --fg-2 / --fg-3` 深墨色系，辅助小字在磨砂浅底上仍需 ≥ 4.5:1；改玻璃透明度或背景色时请复测。
 
@@ -117,14 +119,14 @@ npm run dev                 # http://localhost:3000
 
 - 状态行用文字符号 + 颜色双通道（`✓` 通过 / `!` 建议完善 / `×` 无法展示 / `○` 尚未填写）：身份信息、联系方式、经历类模块（实习 / 项目 / 教育）、要点质量、空白条目、链接检查。
 - 问题列表每条都能「定位」：字段级问题滚动并聚焦到对应输入框；条目级问题展开该条目并聚焦第一个必填项；要点级问题展开到对应子模块的富文本编辑框（子模块模式关闭时落到主编辑框）。没有个人信息模块之类的不可定位问题不显示定位按钮。
-- 检查项：姓名 / 联系方式（`lib/resume/readiness.ts`）、必填为空的条目（`missingRequired`，隐藏模块与未完成条目的要点不重复报）、要点质量（弱动词开头 / 非动作动词开头 / 缺少数字 / 超过 70 字）、会被 `normalizeUrl` 丢弃的链接（`javascript:`、`data:`、协议相对地址等）。公开可见性检查与「去发布」已随发布功能删除。
+- 检查项：姓名 / 联系方式（`lib/resume/readiness.ts`）、必填为空的条目（`missingRequired`，隐藏模块与未完成条目的要点不重复报）、要点质量（弱动词开头 / 非动作动词开头 / 缺少数字 / 超过 70 字）、会被 `normalizeUrl` 丢弃的链接（`javascript:`、`data:`、协议相对地址等）。体检只覆盖内容质量与完整性，不包含可见性或状态检查。
 - 要点规则按语言策略组织（`lib/resume/bullet-quality.ts` 的 `BulletQualityStrategy`：`zh-CN` 已启用，`en-US` 规则与提示已备好但界面暂未暴露切换）；编辑器组件不再直接写中文正则。新数据直接读取富文本里的列表项；仍保留非空旧 `bullets` 的条目继续走兼容逻辑，避免同一批内容重复计数。
 - 每个问题只出现一次：经历类模块那一行只做汇总（未完成项数 / 待优化要点数），具体问题分别在「空白条目」「要点质量」里。
 
 ## 后台列表与复制简历
 
 - 列表页采用侧边导航：宽屏下左侧是吸顶的流光玻璃侧栏（ResuMate 品牌、分隔线、`新建简历`、底部 `返回首页`），右侧只有简历列表面板；原 `RESUME STUDIO` / `简历管理` / 副标题、`查看站点首页` 与 `退出登录` 均已从管理页移除（页面保留仅供读屏的 h1「简历管理」）。内容区最大宽度 1600，卡片最小列宽 280，1920 宽可排 4 列。≤1120px 侧栏折回顶部横栏（品牌 + 新建简历 + 返回首页图标）；≤840px 搜索 / 排序整体换到标题下一行；≤720px 顶栏收紧；≤350px 新建按钮只留加号。退出登录入口目前仍在编辑器「更多」菜单中。
-- 列表工具栏：搜索（标题或 slug，不区分大小写，空格分词按 AND 匹配）、排序（最近更新 / 最近创建 / 标题 A→Z，默认最近更新）。搜索无结果时给出空状态与「清除搜索」。搜索与排序在客户端组件 `app/admin/library.tsx` 里做（纯函数在 `lib/resume/library.ts`）；时间标签由服务端页面按 `TZ` 格式化后传入。发布状态筛选已删除。
+- 列表工具栏：搜索（标题或 slug，不区分大小写，空格分词按 AND 匹配）、排序（最近更新 / 最近创建 / 标题 A→Z，默认最近更新）。搜索无结果时给出空状态与「清除搜索」。搜索与排序在客户端组件 `app/admin/library.tsx` 里做（纯函数在 `lib/resume/library.ts`）；时间标签由服务端页面按 `TZ` 格式化后传入。
 - 卡片动作收敛：整卡点击或主按钮「继续编辑」进入编辑器；打开展示页、复制为新简历、删除简历都收在「更多」菜单里；卡片显示 slug `/r/<slug>` 与更新时间。
 - 复制为新简历（`POST /api/resumes/:id/duplicate`，对话框填新标题与新 slug）：
   - 复制的是**当前保存的完整内容**，生成一份独立新简历（拥有自己的 slug，后续改动互不影响）；
@@ -133,23 +135,23 @@ npm run dev                 # http://localhost:3000
   - 创建后直接进入新简历的编辑器。
 - 删除简历：卡片「更多 → 删除简历」（确认后删除并刷新列表），编辑器顶栏「更多」里也有同一入口。
 
-## 访问控制（唯一管理密钥 + 首页 START）
+## 访问控制（唯一项目密钥 + 首页 START）
 
-没有账号体系：不引入用户名 / 多用户 / 角色 / 注册 / 第三方登录，只有一个**项目启动时生成、持久化的管理密钥**。
+这个实例是自部署、自管理的私有工作台：默认不对外开放。**持有项目密钥就是拥有全部权限**——可以查看、编辑、删除所有简历，操作外观，下载 PDF，上传图片。需要让别人使用时，由部署者自行把项目密钥交给对方。这里没有「公开 / 只读 / 访客」这样的权限角色；简历展示页只是通过项目密钥鉴权后的简历 HTML 视图，不是另一级访问权限。没有账号体系：不引入用户名 / 多用户 / 角色 / 注册 / 第三方登录，只有**项目启动时生成、持久化的项目密钥**。
 
 - **启动生成**：`instrumentation.ts` 在服务开始处理请求前调用 `ensureAuthRecord()`。密钥文件默认是 `data/auth-key.json`（与数据库、上传、PDF 同一个数据卷；可用 `AUTH_KEY_PATH` 改路径）。文件不存在时才生成：24 字节密码学随机数 → 32 位 base64url 字符；写盘权限 0600，`data/` 已在 `.gitignore`。之后重启沿用同一密钥；文件损坏不会被静默换钥。删除该文件并重启会生成新密钥（所有旧会话失效）。
-- **首次 START**：首页的 START 按钮调用 `POST /api/auth/start`。如果密钥还没被确认保存过，返回 `{ state: 'setup', key }`；页面展示唯一密钥，要求用户复制并勾选“我已保存” → `POST /api/auth/claim` 校验后把 `claimedAt` 写入文件、直接设置管理会话并进入 `/admin`。
+- **首次 START**：首页的 START 按钮调用 `POST /api/auth/start`。如果密钥还没被确认保存过，返回 `{ state: 'setup', key }`；页面展示唯一密钥，要求用户复制并勾选“我已保存” → `POST /api/auth/claim` 校验后把 `claimedAt` 写入文件、直接设置密钥鉴权会话并进入 `/admin`。
 - **之后的 START**：`/api/auth/start` 只返回 `{ state: 'locked' }`，首页弹层显示密钥输入框；`POST /api/auth/login` 校验 `{ key }` 成功后设置会话。已有有效会话时点 START 直接进入管理页；访问受保护页面被重定向到 `/?start=1&next=…` 时会自动打开对应弹层，成功后回原地址（只接受站内路径，默认 `/admin`）。
-- **会话**：仍是 HttpOnly、`SameSite=Strict` 的签名 Cookie `resumate_session`（`<过期时间>.<HMAC>`，7 天），签名 key 由当前管理密钥派生（`SHA-256("resumate-session:" + key)`）；反向代理传 `x-forwarded-proto: https` 时加 `Secure`。服务端不存会话表；删除密钥文件并重启会让所有旧会话失效。退出登录只是清浏览器 Cookie。
+- **会话**：仍是 HttpOnly、`SameSite=Strict` 的签名 Cookie `resumate_session`（`<过期时间>.<HMAC>`，7 天），签名 key 由当前项目密钥派生（`SHA-256("resumate-session:" + key)`）；反向代理传 `x-forwarded-proto: https` 时加 `Secure`。服务端不存会话表；删除密钥文件并重启会让所有旧会话失效。退出登录只是清浏览器 Cookie。
 - **两道闸**：`proxy.ts` 做乐观拦截——未解锁的后台页面、`/r/*`（展示页与 PDF）与 `/internal/*` 307 到 `/?start=1&next=…`，接口回 401，跨站 Origin 的写请求回 403；每个后台页面、展示页、内部 PDF 模板与 Route Handler 在贴近数据处再用 `requireAdminPage` / `requireAdminApi` 校验（`lib/auth/guard.ts`）。不再有开发免登录或“未配置口令”状态。
 - **限速**：登录接口 `/api/auth/login` 按来源 IP 15 分钟 10 次失败，另有全局 15 分钟 50 次兜底，状态在进程内存里、重启清零、多实例不共享。真正防爆破建议放在反向代理层（nginx `limit_req` / fail2ban）。`/api/auth/claim` 依赖只有未领取时才返回的密钥。
-- **当前公开范围**：只有首页 `/`、`/login`（仅为重定向到 `/?start=1`）、`/robots.txt`、`/sitemap.xml`、`/api/health`，以及 START 流程的 `/api/auth/start|claim|login|logout`。`/admin`、`/edit/[id]`、展示页 `/r/[slug]` 与 `/r/[slug]/resume.pdf`、上传图片读取（`/api/uploads/<name>`）、`/internal/pdf/[slug]` 与所有数据读写 API 都需要管理会话——**能进管理页的人就能查看所有简历，不再有发布 / 公开可见性概念**。
+- **无需密钥的入口**：只有站点首页 `/`、`/login`（仅为重定向到 `/?start=1`）、`/robots.txt`、`/sitemap.xml`、`/api/health`，以及 START 流程的 `/api/auth/start|claim|login|logout`。它们只提供入口与自检，不含简历内容。`/admin`、`/edit/[id]`、展示页 `/r/[slug]` 与 `/r/[slug]/resume.pdf`、上传图片读取（`/api/uploads/<name>`）、`/internal/pdf/[slug]` 与所有数据读写 API 都需要有效的项目密钥鉴权会话——**任何持钥人对所有简历都有完整权限**。
 - **首次部署提醒**：密钥在未被确认保存前，任何能打开首页并点 START 的人都会看到它。公网部署请先在可信环境完成第一次 START 并保存密钥（或先在本机启动领取），完成后界面只接受输入。`/api/health` 的 `auth.claimed` 可用来判断是否已领取。
 
 ## 备份与迁移
 
-- 备份整个 `data/` 目录：`resumes.db`（以及 `-wal` / `-shm`）、`uploads/` 图片、`pdf/` 里生成的 PDF、`auth-key.json` 管理密钥。所有文件都在同一个数据卷里。
-- `auth-key.json` 是管理权限凭证：不要提交、不要打进镜像、不要发给不可信的人。丢失后删除它并重启可重新生成密钥（旧会话全部失效）。
+- 备份整个 `data/` 目录：`resumes.db`（以及 `-wal` / `-shm`）、`uploads/` 图片、`pdf/` 里生成的 PDF、`auth-key.json` 项目密钥。所有文件都在同一个数据卷里。
+- `auth-key.json` 是项目密钥凭证，也是全部权限的凭证：不要提交、不要打进镜像、不要发给不可信的人。丢失后删除它并重启可重新生成密钥（旧会话全部失效）。
 - 原来的 JSON 导入 / 导出功能已删除；编辑器与后台菜单里不再有「导入 JSON / 导出 JSON」入口，对应的两个 API 也已移除。
 
 ## 部署（Docker + SQLite）
@@ -162,8 +164,8 @@ docker compose up -d --build     # http://localhost:3000；数据卷挂在 ./dat
 - **启动即迁移并确保密钥**：`instrumentation.ts` 在服务开始处理请求前把 `db/migrations` 里未应用的迁移跑一遍（幂等），并生成 / 加载 `data/auth-key.json`（首次启动生成，重启沿用）；`next build` 阶段不碰数据库也不生成密钥，所以构建机不需要数据卷或密钥。
 - 环境变量：`DATABASE_PATH`（默认 `/app/data/resumes.db`）、`AUTH_KEY_PATH`（可选，默认 `data/auth-key.json`）、`PORT` / `HOSTNAME`、`TZ`（后台里"更新于"按时区显示，compose 默认 `Asia/Shanghai`）、`SITE_URL`（正式域名，见 SEO）。镜像里已设 `PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium`；PDF 与上传的图片固定落在数据卷的 `data/pdf`、`data/uploads`。不再需要 `ADMIN_PASSWORD`。
 - 前面建议挂一层反向代理（nginx / Caddy）做 TLS 与请求限制。应用已带 `X-Accel-Buffering: no`，nginx 不用额外关缓冲；展示页是流式渲染的。
-- 备份：`data/` 目录（`resumes.db` 及其 `-wal` / `-shm`，`uploads/` 图片、`pdf/` 里生成的 PDF，以及 `auth-key.json` 管理密钥——注意后者是凭证）。升级镜像后首次启动会自动跑迁移。
-- 首次部署：容器起来后在浏览器打开首页点 START，复制并保存界面展示的管理密钥；请先在本机或可信网络下完成这一步，再对公网开放。
+- 备份：`data/` 目录（`resumes.db` 及其 `-wal` / `-shm`，`uploads/` 图片、`pdf/` 里生成的 PDF，以及 `auth-key.json` 项目密钥——注意后者是凭证）。升级镜像后首次启动会自动跑迁移。
+- 首次部署：容器起来后在浏览器打开首页点 START，复制并保存界面展示的项目密钥；请先在本机或可信网络下完成这一步，再对公网开放。
 
 不用 Docker 时等价的三步：`npm run build`，把 `public/`、`.next/static/`、`db/migrations/` 拷进 `.next/standalone/`，然后 `node .next/standalone/server.js`（或直接 `next start`）；同样首次点首页 START 领取密钥。
 
@@ -196,11 +198,11 @@ Next.js 16（App Router · Cache Components · Turbopack）· React 19 · TypeSc
 
 ```
 proxy.ts                后台访问控制（乐观拦截：页面跳转 / 接口 401 / 跨站写请求 403）
-instrumentation.ts      服务启动钩子：跑迁移、生成 / 加载管理密钥
+instrumentation.ts      服务启动钩子：跑迁移、生成 / 加载项目密钥
 app/
   page.tsx              站点首页（一屏一页的产品展示；metadata + 首屏复位）
   landing.tsx · landing.module.css   产品展示内容与版式（滚动吸附、进入显影、滚轮翻页）
-  start-gate.tsx · start-gate.module.css  首页 START 的管理密钥弹层（首次领取 / 输入 / ?start=1 自动打开）
+  start-gate.tsx · start-gate.module.css  首页 START 的项目密钥弹层（首次领取 / 输入 / ?start=1 自动打开）
   home-shots/           首页产品展示用的真实界面 WebP 截图（校招蓝 / 双栏 / 极简 / 学术 / 编辑器 / 后台）
   admin/                后台：简历列表（library.tsx：搜索 / 排序 / 复制对话框）、新建、首启引导（onboarding.tsx）
   （/login 旧地址由 next.config.ts 的 redirects 跳到 /?start=1）
@@ -213,7 +215,7 @@ app/
   r/[slug]/resume.pdf/  当前简历的 PDF 下载（服务端 Chromium 按需生成）
   robots.ts · sitemap.ts  搜索引擎入口（SITE_URL 决定绝对地址）
   api/auth/             start（首次展示 / 判断）· claim（确认保存）· login（输入密钥）· logout
-  api/health/           探活（公开）
+  api/health/           探活（无需密钥）
 components/
   editor/               编辑器（保存状态区、模块导航含状态、体检面板、10 种编辑器、通用富文本编辑框 rich-text-editor）
   resume/sheet.tsx      Sheet / SheetFlow（A4 纸面与分栏内容流）
@@ -265,11 +267,11 @@ npm run db:studio      # Drizzle Studio 查看数据
 ```bash
 npm run typecheck
 npm run lint           # eslint（next core-web-vitals + typescript）
-npm test               # node:test：schema / 文字排版 / 富文本清洗与旧数据迁移 / IR / reducer（无全局历史）/ 会话与密钥文件 / 数据访问 / 升级迁移（含删除发布两列 + typography 列）/ 上传与 URL 规范化 / 个人信息检查 / 体检 / 要点质量 / 模块状态 / 后台列表（临时 SQLite）
+npm test               # node:test：schema / 文字排版 / 富文本清洗与旧数据迁移 / IR / reducer（无全局历史）/ 会话与密钥文件 / 数据访问 / 升级迁移（含删除旧快照两列 + typography 列）/ 上传与 URL 规范化 / 个人信息检查 / 体检 / 要点质量 / 模块状态 / 后台列表（临时 SQLite）
 npm run smoke          # 端到端：需要一个正在运行的实例
 ```
 
-`npm run smoke` 用 headless Edge（其它系统用 `SMOKE_BROWSER` 指定浏览器）对一个运行中的实例走一遍：START 入口与健康检查、未解锁 401 / 跳首页 START、首次密钥领取（`/api/auth/claim`）、错误密钥 401、正确密钥登录并下发 Cookie、跨站 403、已有会话识别 → 新建 → 未登录访问展示页 / PDF 被 307 拦下，登录后立即能看到 → 简化表单（字段 / 旧字段移除 / 默认非子模块模式 / 月份日历 / 子模块三字段）→ 通用富文本（工具栏、选区加粗、编辑器内撤销重做）→ 自动保存落库 → 无发布 UI 检查 → 「更多」菜单（下载 PDF、无打印 / 导出）→ 简历体检（标签、状态行、问题定位聚焦，不再有公开可见性）→ 左栏模块状态 → A4 分页预览（页数、420×594、页码与标题、四种版式切换）→ 文字排版（字号 / 行间距 / 加粗滑块与按钮、纸面计算样式、自动保存、展示页 CSS 变量、恢复默认）→ 保存后展示页立即读到新内容 → 真 PDF 下载（含未登录不可下载）→ 防抖窗口内跳走不丢字 → 上传图片（未登录 401）→ 已删除的发布 / 导入 / 导出 API → 后台列表（搜索 / 排序，无状态筛选、卡片动作、「复制为新简历」对话框、菜单删除）→ 新首页（6 屏滚动展示、无导航栏、首屏 Start + 底部产品展示入口、滚动吸附、刷新回第一页、已有会话 START 直达管理页）→ robots / sitemap 不再索引展示页 → 展示页可访问性 → 移动端编辑器（390px 顶栏、抽屉工具区含「无全局撤销重做」、A4 预览浮层）→ 移动端展示页（项目垂直列表、富文本内容、查看详情、Esc 还焦点）→ 退出。它只新建和删除自己创建的 `smoke-*` 简历，需要一个没有其他简历的测试库（列表数量断言）；目标不是本机地址时要求显式 `SMOKE_ALLOW_REMOTE=1`。
+`npm run smoke` 用 headless Edge（其它系统用 `SMOKE_BROWSER` 指定浏览器）对一个运行中的实例走一遍：START 入口与健康检查、未解锁 401 / 跳首页 START、首次密钥领取（`/api/auth/claim`）、错误密钥 401、正确密钥登录并下发 Cookie、跨站 403、已有会话识别 → 新建 → 未通过鉴权访问展示页 / PDF 被 307 拦下，鉴权后立即能看到 → 简化表单（字段 / 旧字段移除 / 默认非子模块模式 / 月份日历 / 子模块三字段）→ 通用富文本（工具栏、选区加粗、编辑器内撤销重做）→ 自动保存落库 → 检查无旧内容状态 UI → 「更多」菜单（下载 PDF、无打印 / 导出）→ 简历体检（标签、状态行、问题定位聚焦，不含可见性状态）→ 左栏模块状态 → A4 分页预览（页数、420×594、页码与标题、四种版式切换）→ 文字排版（字号 / 行间距 / 加粗滑块与按钮、纸面计算样式、自动保存、展示页 CSS 变量、恢复默认）→ 保存后展示页立即读到新内容 → 真 PDF 下载（未鉴权不可下载）→ 防抖窗口内跳走不丢字 → 上传图片（未鉴权 401）→ 已删除的旧内容状态 / 导入 / 导出 API → 后台列表（搜索 / 排序，无状态筛选、卡片动作、「复制为新简历」对话框、菜单删除）→ 新首页（6 屏滚动展示、无导航栏、首屏 Start + 底部产品展示入口、滚动吸附、刷新回第一页、已有会话 START 直达管理页）→ robots / sitemap 不再索引展示页 → 展示页可访问性 → 移动端编辑器（390px 顶栏、抽屉工具区含「无全局撤销重做」、A4 预览浮层）→ 移动端展示页（项目垂直列表、富文本内容、查看详情、Esc 还焦点）→ 退出。它只新建和删除自己创建的 `smoke-*` 简历，需要一个没有其他简历的测试库（列表数量断言）；目标不是本机地址时要求显式 `SMOKE_ALLOW_REMOTE=1`。
 
 ```bash
 SMOKE_BASE=http://localhost:3000 npm run smoke          # 同目录实例：默认读 data/auth-key.json（或 AUTH_KEY_PATH）
@@ -314,7 +316,7 @@ GitHub Actions（`.github/workflows/ci.yml`）在 push / PR 时跑 typecheck →
 - 项目经历：桌面端（>760px）是**手动切换的卡片轮播**（方向键 / 圆点 / 左右按钮，已取消自动轮播）；**移动端（≤760px）降级为垂直列表**，同一批项目逐条呈现时间 / 角色 / 标题 / **通用富文本内容**与「查看详情」，内容始终在线性 DOM 中；卡片摘要取富文本纯文本前 110 字。
 - 项目详情面板：点桌面中间卡片或列表「查看详情」在原位展开（`role=dialog` + `aria-modal`），显示部门 / 城市、富文本内容、启用子模块模式时的子模块（名称 / 角色 / 富文本）；打开时滚进视口并把焦点放到 44px 关闭按钮，Tab 焦点不出面板，Esc / 点击外部收起后焦点回到触发元素。
 - 经历时间轴与项目卡片同样优先渲染通用富文本（`detail`）；旧标签 / 要点 / 链接行在新模式下隐藏。原「展示页精选」开关已从简化表单移除，但 `featured` 数据保留，开启过的旧条目仍会排在前面。
-- 展示页与 PDF 都需要管理会话：未登录访问 `/r/[slug]` 或 `/r/[slug]/resume.pdf` 会被 307 重定向到首页 START 入口。旧的 `?draft=1` 草稿预览已删除，参数不再有特殊含义。
+- 展示页与 PDF 都需要项目密钥鉴权：未通过鉴权访问 `/r/[slug]` 或 `/r/[slug]/resume.pdf` 会被 307 重定向到首页 START 入口。`?draft=1` 只是普通查询参数，没有特殊含义。
 - 窄屏（≤1200px）预览改为顶栏按钮唤出的浮层；≤760px 模块导航改为顶栏 ☰ 唤出的抽屉。可点击的卡片头 / 导航项都是键盘可达的按钮。
 
 ## 纸面尺寸与分页

@@ -41,7 +41,7 @@ updated: 2026-12-22
 - 允许属性：`a[href]`（仅 `http` / `https` / `mailto` / `tel`，无协议头补 `https://`，并输出 `target="_blank" rel="noopener noreferrer"`）；块级元素仅允许 `text-align:left|center|right|justify`；
 - `<script>` / `<style>` / `<iframe>` 等连同内容丢弃；事件属性、`style` 中的其他属性全部去掉；
 - 粘贴只接收纯文本（`text/plain`），再通过 `insertText` 写入，外部 HTML 不会进入内容；
-- 渲染端（编辑器、A4 / PDF、展示页）与保存前都过同一个清洗函数；`RichTextView` 是只读渲染入口。
+- 渲染端（编辑器、A4 / PDF、展示页）与保存前都过同一个清洗函数；`RichTextView` 是纯展示渲染组件，不提供编辑。
 
 ## 2. 富文本编辑框
 
