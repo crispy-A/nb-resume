@@ -161,6 +161,19 @@ docker compose up -d --build     # http://localhost:3000；数据卷挂在 ./dat
 
 不用 Docker 时等价的三步：`npm run build`，把 `.next/static/`、`db/migrations/` 拷进 `.next/standalone/`，然后 `node .next/standalone/server.js`（或直接 `next start`）；同样首次点首页 START 领取密钥。
 
+**运维脚本**（仓库根目录；线上服务器用 systemd 单元 `nb-resume` 管理，不是容器）：
+
+```bash
+./start.sh            # 仅启动（使用已有构建产物）
+./start.sh --build    # 先构建（npm ci --ignore-scripts → next build → 组装 standalone）再启动
+./stop.sh             # 停止服务
+./stop.sh --status    # 查看运行状态（systemd 服务状态 / MainPID / 端口 / 健康检查）
+```
+
+存在 systemd 单元 `nb-resume` 时脚本交给 `systemctl` 管理；没有 systemd 的环境（如本地 git-bash）改为 nohup 后台运行 `.next/standalone/server.js`，PID / 日志 / 环境记录在 `.run/`（可用 `BIND_HOST`、`PORT`、`NEXT_PUBLIC_BASE_PATH` 覆盖）。内存小的服务器（如 1.6GB）不要在线 `--build`，请在本地构建后上传产物。
+
+非 Docker 的 Linux 服务器要导出 PDF，还需安装 Chrome / Chromium 与中文字体（如 `google-noto-sans-cjk-sc-fonts`、`google-noto-serif-cjk-sc-fonts`），并用 `PUPPETEER_EXECUTABLE_PATH` 指向浏览器；缺任一项时 PDF 接口返回 503，其余功能不受影响。
+
 **子路径部署**（例如挂在 `http://host/nbResume/`）：构建与运行时都设 `NEXT_PUBLIC_BASE_PATH=/nbResume`（`next.config.ts` 的 `basePath` 跟随它；静态资源、链接、redirect、上传地址、PDF 内部模板都会带上前缀，默认空串＝根路径）。反向代理要把**完整前缀**原样转给应用：nginx 用 `location /nbResume/ { proxy_pass http://127.0.0.1:3100; }`（`proxy_pass` 末尾不要带 `/`，否则前缀会被剥掉）。
 
 ## 技术栈

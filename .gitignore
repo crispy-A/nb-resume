@@ -37,6 +37,9 @@ yarn-error.log*
 # local database
 /data/
 
+# start.sh / stop.sh 后台进程模式（PID、日志）
+/.run/
+
 # vercel
 .vercel
 
