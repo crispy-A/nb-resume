@@ -313,9 +313,9 @@ async function browser(resume) {
     check('桌面端顶栏有左栏收起按钮（aria-expanded=true）', await ev(`(() => { const b = ${desktopNavBtn}; return !!b && b.getAttribute('aria-expanded') === 'true' && b.getAttribute('aria-label') === '收起模块导航'; })()`), true);
     const mainWidthBefore = await ev(`Math.round(document.querySelector('main')?.getBoundingClientRect().width ?? 0)`);
     await ev(`${desktopNavBtn}.click(); 1`);
-    check('点收起：左栏隐藏（aria-expanded=false，.display:none）', await waitFor(`(() => { const b = ${desktopNavBtn}; const a = document.querySelector('#editor-nav'); return b?.getAttribute('aria-expanded') === 'false' && b.getAttribute('aria-label') === '展开模块导航' && !!a && getComputedStyle(a).display === 'none' && a.getBoundingClientRect().width === 0; })()`), true);
+    check('点收起：左栏收成 56px 图标栏（保留模块图标，aria-expanded=false）', await waitFor(`(() => { const b = ${desktopNavBtn}; const a = document.querySelector('#editor-nav'); const rail = a?.querySelector('nav[aria-label^="模块导航"]'); if (!b || !a || !rail) return false; const ar = a.getBoundingClientRect(); const first = rail.querySelector('button[data-module]'); return b.getAttribute('aria-expanded') === 'false' && b.getAttribute('aria-label') === '展开模块导航' && getComputedStyle(a).display !== 'none' && Math.abs(ar.width - 56) < 1 && rail.querySelectorAll('button[data-module]').length === 8 && !!rail.querySelector('button[data-module][aria-current="true"]') && !!first?.querySelector('svg') && !!first.getAttribute('aria-label')?.includes('个人信息'); })()`), true);
     const mainWidthAfter = await ev(`Math.round(document.querySelector('main')?.getBoundingClientRect().width ?? 0)`);
-    check('左栏收起后中间编辑区变宽（>100px）', mainWidthAfter > mainWidthBefore + 100, true);
+    check('左栏收起为图标栏后中间编辑区变宽（>100px）', mainWidthAfter > mainWidthBefore + 100, true);
     check('收起偏好写入 localStorage', await ev(`localStorage.getItem('resumate.editor.nav-collapsed')`), '1');
     await ev(`${desktopNavBtn}.click(); 1`);
     check('再点展开：左栏恢复、偏好写回', await waitFor(`(() => { const b = ${desktopNavBtn}; const a = document.querySelector('#editor-nav'); return b?.getAttribute('aria-expanded') === 'true' && b.getAttribute('aria-label') === '收起模块导航' && !!a && getComputedStyle(a).display !== 'none' && a.getBoundingClientRect().width > 150 && localStorage.getItem('resumate.editor.nav-collapsed') === '0'; })()`), true);

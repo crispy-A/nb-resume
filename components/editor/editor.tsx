@@ -403,24 +403,28 @@ export function EditorPage({ initialResume }: EditorPageProps) {
 
       <div className={`${e.layout} ${desktopNavCollapsed ? e.layoutNavCollapsed : ''}`}>
         {/* 左栏：模块导航（移动端为抽屉；桌面端可用顶栏按钮收起 / 展开） */}
-        <aside id="editor-nav" className={`${e.nav} ${panel === 'nav' ? e.navOpen : ''} ${desktopNavCollapsed ? e.navHidden : ''}`} aria-label="侧栏">
-          <div className={e.navPanel}>
-            <div className={e.navHead}>
-              <span>简历模块</span>
-              <span className={e.navHeadRight}>
-                <span className={e.navHeadCount}>{editor.stats.visible}/{editor.stats.modules} 显示</span>
-                <button type="button" className={e.panelClose} onClick={() => setPanel(null)} aria-label="收起侧栏"><Icon name="x" size={14} /></button>
-              </span>
+        <aside id="editor-nav" className={`${e.nav} ${panel === 'nav' ? e.navOpen : ''} ${desktopNavCollapsed ? e.navRailMode : ''}`} aria-label="侧栏">
+          {desktopNavCollapsed ? (
+            <NavRail modules={state.content.modules} activeId={activeId} onSelect={goTo} />
+          ) : (
+            <div className={e.navPanel}>
+              <div className={e.navHead}>
+                <span>简历模块</span>
+                <span className={e.navHeadRight}>
+                  <span className={e.navHeadCount}>{editor.stats.visible}/{editor.stats.modules} 显示</span>
+                  <button type="button" className={e.panelClose} onClick={() => setPanel(null)} aria-label="收起侧栏"><Icon name="x" size={14} /></button>
+                </span>
+              </div>
+              <NavList modules={state.content.modules} activeId={activeId} onSelect={goTo} onToggle={(id) => editor.dispatch({ type: 'TOGGLE_VISIBLE', id })} onMove={(id, to) => editor.dispatch({ type: 'MOVE_MODULE', id, toIndex: to })} />
+              <div className={e.navFoot}>
+                <button type="button" className={`${s.btn} ${s.btnSm}`} style={{ width: '100%', justifyContent: 'center' }} onClick={() => setShowAddMenu((v) => !v)}>
+                  <Icon name="plus" size={14} />
+                  添加模块
+                </button>
+                {showAddMenu && <AddMenu onPick={addModule} onClose={() => setShowAddMenu(false)} existing={state.content.modules.map((m) => m.type)} />}
+              </div>
             </div>
-            <NavList modules={state.content.modules} activeId={activeId} onSelect={goTo} onToggle={(id) => editor.dispatch({ type: 'TOGGLE_VISIBLE', id })} onMove={(id, to) => editor.dispatch({ type: 'MOVE_MODULE', id, toIndex: to })} />
-            <div className={e.navFoot}>
-              <button type="button" className={`${s.btn} ${s.btnSm}`} style={{ width: '100%', justifyContent: 'center' }} onClick={() => setShowAddMenu((v) => !v)}>
-                <Icon name="plus" size={14} />
-                添加模块
-              </button>
-              {showAddMenu && <AddMenu onPick={addModule} onClose={() => setShowAddMenu(false)} existing={state.content.modules.map((m) => m.type)} />}
-            </div>
-          </div>
+          )}
           {/* 移动端（≤760）工具区：桌面顶栏的返回后台 / 标题 / A4 预览 / 更多操作都收进抽屉底部，
               顶栏只保留 ☰ | 当前模块 | 保存状态 | 预览（文档 9.2 / 原则 5） */}
           <div className={e.navMobileBar} data-mobile-bar>
@@ -504,6 +508,37 @@ export function EditorPage({ initialResume }: EditorPageProps) {
         </aside>
       </div>
     </div>
+  );
+}
+
+/* ---------- 收起后的图标导航栏 ---------- */
+
+function NavRail({ modules, activeId, onSelect }: { modules: Module[]; activeId: string | null; onSelect: (id: string) => void }) {
+  return (
+    <nav className={e.navRail} aria-label="模块导航（图标）">
+      <div className={e.navRailList}>
+        {modules.map((m) => {
+          const status = moduleNavStatus(m);
+          const isActive = m.id === activeId;
+          return (
+            <button
+              key={m.id}
+              type="button"
+              className={`${e.navRailItem} ${isActive ? e.navRailItemActive : ''} ${!m.visible ? e.navRailHidden : ''}`}
+              data-module={m.id}
+              data-nav-status={status.tone}
+              aria-current={isActive ? 'true' : undefined}
+              aria-label={`${m.title}，${status.text}`}
+              title={`${m.title} · ${status.text}`}
+              onClick={() => onSelect(m.id)}
+            >
+              <Icon name={MODULE_ICON[m.type]} size={18} />
+              {status.tone === 'warn' && <i className={e.navRailDot} aria-hidden="true" />}
+            </button>
+          );
+        })}
+      </div>
+    </nav>
   );
 }
 
