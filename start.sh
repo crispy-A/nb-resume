@@ -9,7 +9,7 @@
 # 运行方式自动判断：
 #   - 部署服务器：存在 systemd 单元 nb-resume 时交给 systemctl 管理（端口 / 子路径 / 数据目录 / Chrome 路径都在单元里）。
 #     注意：线上 121.199.58.143 只有 1.6GB 内存，`--build` 在这台机器上会因 swap 极慢（15 分钟以上）——
-#     线上更新请在本地构建后上传产物（见 /data/deploy-nb-resume.sh）；这里的 --build 面向本地 / 构建机。
+#     线上更新请在本地构建后上传产物（见 /data/nb-resume/deploy/deploy.sh）；这里的 --build 面向本地 / 构建机。
 #   - 其它环境（没有 systemd 单元，例如本地 git-bash）：用 nohup 后台运行 .next/standalone/server.js，
 #     PID 写 .run/nb-resume.pid，日志写 .run/nb-resume.log。
 #     可用环境变量：BIND_HOST（默认 127.0.0.1）、PORT（默认 3000）、NEXT_PUBLIC_BASE_PATH（默认空＝根路径，

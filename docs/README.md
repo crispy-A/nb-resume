@@ -26,7 +26,7 @@ updated: 2026-12-22
 
 ## 部署与运维
 
-- [发版流程（121.199.58.143）](release-process.md)：线上实例的部署形态（systemd 单元 `nb-resume` + nginx `/nbResume` 子路径 + `/data/nb-resume-data` 数据目录 + Chrome/Noto 字体用于 PDF）、本地构建并上传 `standalone.tgz` 的发版步骤、改动类型对照（文档/脚本、应用代码、数据库迁移、依赖）、备份与回滚、已知坑与排查，以及 2026-12-22 首次部署与 PDF 补装记录。
+- [发版流程（121.199.58.143）](release-process.md)：线上实例的部署形态（systemd 单元 `nb-resume` + nginx `/nbResume` 子路径 + `/data/nb-resume/data` 数据目录 + Chrome/Noto 字体用于 PDF）、本地构建并上传 `standalone.tgz` 的发版步骤、改动类型对照（文档/脚本、应用代码、数据库迁移、依赖）、备份与回滚、已知坑与排查，以及 2026-12-22 首次部署与 PDF 补装记录。
 
 ## 文档约定
 
