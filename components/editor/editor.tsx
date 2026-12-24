@@ -27,6 +27,7 @@ import { THEMES } from '@/lib/resume/render';
 import { toast } from '@/components/ui/form';
 import { withBase } from '@/lib/base-path';
 import { LogoutButton } from '@/components/auth/logout-button';
+import { PdfDownloadLink } from '@/components/pdf-download';
 
 const MODULE_ICON: Record<ModuleType, IconName> = {
   basics: 'user', about: 'quote', education: 'cap', experience: 'briefcase', projects: 'code',
@@ -410,10 +411,10 @@ export function EditorPage({ initialResume }: EditorPageProps) {
               </button>
               {moreOpen && (
                 <div className={e.moreMenu} role="menu" aria-label="更多操作">
-                  <a role="menuitem" href={`${viewUrl}/resume.pdf`} target="_blank" rel="noopener noreferrer" className={s.menuItem} aria-label="下载 PDF" onClick={() => setMoreOpen(false)}>
+                  <PdfDownloadLink href={`${viewUrl}/resume.pdf`} className={s.menuItem} role="menuitem" ariaLabel="下载 PDF" onStart={() => setMoreOpen(false)}>
                     <Icon name="download" size={14} />
                     下载 PDF
-                  </a>
+                  </PdfDownloadLink>
                   <div className={s.menuSep} role="separator" />
                   <LogoutButton menuItem />
                   <button type="button" role="menuitem" className={`${s.menuItem} ${s.menuItemDanger}`} onClick={() => { setMoreOpen(false); void handleDelete(); }} disabled={deleting}>
@@ -478,10 +479,10 @@ export function EditorPage({ initialResume }: EditorPageProps) {
               </button>
             </div>
             <div className={e.navMobileMenu} role="menu" aria-label="更多操作">
-              <a role="menuitem" href={`${viewUrl}/resume.pdf`} target="_blank" rel="noopener noreferrer" className={e.navMobileItem} aria-label="下载 PDF" onClick={() => setPanel(null)}>
+              <PdfDownloadLink href={`${viewUrl}/resume.pdf`} className={e.navMobileItem} role="menuitem" ariaLabel="下载 PDF" onStart={() => setPanel(null)}>
                 <Icon name="download" size={14} />
                 下载 PDF
-              </a>
+              </PdfDownloadLink>
               <LogoutButton menuItem className={e.navMobileItem} />
               <button type="button" role="menuitem" className={`${e.navMobileItem} ${e.navMobileDanger}`} onClick={() => { setPanel(null); void handleDelete(); }} disabled={deleting}>
                 <Icon name="trash" size={14} />

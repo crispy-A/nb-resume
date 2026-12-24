@@ -8,7 +8,8 @@ type Ctx = { params: Promise<{ slug: string }> };
 
 /**
  * GET /r/[slug]/resume.pdf → 当前已保存简历的 PDF（需要管理会话）
- * 文件缺失或落后于简历 updatedAt 时就地生成；发布流程已删除，不再有发布后的预生成。
+ * 缓存按内容指纹判断（content + layout + typography，见 lib/resume/pdf-cache.ts）：
+ * 缺失或指纹变了就地生成；改标题 / 换展示页主题不会触发重生成。
  */
 export async function GET(_req: Request, ctx: Ctx) {
   const denied = await requireAdminApi();
@@ -19,7 +20,7 @@ export async function GET(_req: Request, ctx: Ctx) {
 
   let file: string;
   try {
-    file = await ensurePdf(slug, state.updatedAt);
+    file = await ensurePdf(state.resume);
   } catch (e) {
     console.error('[pdf] 生成失败', e);
     return Response.json({ error: 'PDF_FAILED', message: 'PDF 生成失败，请稍后重试' }, { status: 503 });
@@ -49,7 +50,7 @@ export async function HEAD(_req: Request, ctx: Ctx) {
   const state = await getResumeStateBySlug(slug);
   if (!state) return new Response(null, { status: 404 });
   try {
-    await ensurePdf(slug, state.updatedAt);
+    await ensurePdf(state.resume);
   } catch (e) {
     console.error('[pdf] 生成失败', e);
     return new Response(null, { status: 503 });

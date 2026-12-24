@@ -9,6 +9,7 @@ import { typographyCssVars } from '@/lib/resume/typography';
 import { richTextToPlainText } from '@/lib/resume/rich-text';
 import { withBase } from '@/lib/base-path';
 import { RichTextView } from '@/components/resume/rich-text-view';
+import { PdfDownloadLink } from '@/components/pdf-download';
 
 /** 各模块在展示页上的英文小标签 */
 const SECTION_LABEL: Partial<Record<ModuleType, string>> = {
@@ -210,10 +211,10 @@ function Hero({ basics, pdfUrl, projectsId }: HeroProps) {
         {/* 行动优先级（文档 9.3）：下载 PDF > 联系我 > 查看项目；主题切换已收进右上角「样式」菜单 */}
         <div className={s.heroActions}>
           {pdfUrl && (
-            <a className={`${s.btn} ${s.btnPrimary}`} href={pdfUrl} target="_blank" rel="noopener noreferrer">
+            <PdfDownloadLink href={pdfUrl} className={`${s.btn} ${s.btnPrimary}`}>
               <Icon name="download" size={16} />
               简历 PDF
-            </a>
+            </PdfDownloadLink>
           )}
           {basics.email && <a className={s.btn} href={`mailto:${basics.email}`}>联系我</a>}
           {projectsId && <a className={s.btn} href={`#${projectsId}`}>看项目</a>}

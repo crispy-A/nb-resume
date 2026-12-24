@@ -35,7 +35,7 @@ npm run dev                 # http://localhost:3000
 
 - 编辑器改动在停止输入 800ms 后自动保存（内容 / 标题 / 主题 / 版式 / 文字排版统一走这一条），请求串行、不会乱序覆盖；站内跳转卸载时立即补存。顶栏只有 `保存中` / `已保存` / `保存失败 · 点击查看原因` 三个状态。
 - **保存即当前版本**：保存的内容就是 `/r/[slug]` 展示页与 PDF 读取的内容，不需要额外的确认步骤，也没有快照或历史版本。`?draft=1` 只是普通查询参数，没有特殊含义。
-- 每次保存刷新 `updated_at`；PDF 在下载时比对 `updated_at`，旧了就从当前内容重新生成。内容、标题、主题、版式、文字排版保存后立即生效。
+- 每次保存刷新 `updated_at`；PDF 缓存按内容指纹（正文 + 版式 + 文字排版）判定——只改标题或只换展示页主题不会触发重生成，正文 / 版式 / 排版变化后下次下载自动重生成（见「PDF 导出」）。内容、标题、主题、版式、文字排版保存后立即生效。
 - 所有简历内容都需要项目密钥鉴权：`/r/[slug]`、`/r/[slug]/resume.pdf`、`/api/uploads/<name>`、`/internal/pdf/[slug]` 都需要有效的鉴权会话。顶栏「预览」直接打开 `/r/[slug]`；持钥人看到的就是当前保存的内容。
 - 必填为空的条目不进预览 / 展示 / PDF；字段下会提示未填写，补全后即出现。
 - 数据表只有一份 `content`；迁移 `0003_drop_publish_state` 删除旧的快照字段 `published_content` / `published_at`（旧库升级保留当前 `content`）。
@@ -44,8 +44,9 @@ npm run dev                 # http://localhost:3000
 ## PDF 导出
 
 - **真 PDF，不是浏览器对话框**：下载时用无头 Chromium 打开内部纸面模板（`/internal/pdf/[slug]`，没有用户入口、需要项目密钥鉴权），按页面里的 `@page A4 / 12mm` 与 `--s: 1.7` 直接出纸；模板与编辑器预览共用 `Sheet` 结构。打印功能已删除，这个路由只给服务端 PDF 生成器使用。
-- 通过项目密钥鉴权后，在展示页点「简历 PDF」或编辑器「更多 → 下载 PDF」拿到 `/r/[slug]/resume.pdf`（`Content-Disposition: attachment`）；未通过鉴权会被 307 重定向到 START 入口。
-- **按需生成**：下载时如果文件缺失或比简历 `updated_at` 旧，就地生成（同一份简历并发请求只渲染一次）；生成失败返回 503 并提示稍后重试。PDF 不在保存时预生成。
+- 通过项目密钥鉴权后，在展示页点「简历 PDF」或编辑器「更多 → 下载 PDF」拿到 `/r/[slug]/resume.pdf`（`Content-Disposition: attachment`）；未通过鉴权会被 307 重定向到 START 入口。左键点击会立即在右下角显示「正在生成 PDF…」进度提示（带已等待秒数），`fetch` 拿到文件后自动触发保存并收起提示；生成失败会提示并可重试。中键 / 右键仍可直接打开直链（直链本身在生成期间没有任何响应，会空白等待）。
+- **按需生成 + 内容指纹缓存**：缓存文件是 `data/pdf/<slug>.pdf`，旁边配 `data/pdf/<slug>.meta.json`（`fingerprint` = `content + layout + typography` 的稳定哈希、`rendererVersion`、`bytes`、`renderedAt`、`slug`）。命中条件：meta 匹配当前指纹与渲染器版本，PDF 文件存在、大小一致且以 `%PDF-` 开头；否则就地重生成（先写临时文件校验后原子替换，再原子写 meta）。渲染器模板 / 纸面 CSS / 字体变更时把 `lib/resume/pdf-cache.ts` 的 `PDF_RENDERER_VERSION` +1 统一失效旧缓存。同一份简历并发请求只渲染一次；渲染期间内容又保存了，下次请求指纹不匹配会自动重生成（meta 记录渲染开始时的指纹，修掉竞态）。删除简历 / 改 slug 会同时清理旧 PDF 与 meta。PDF 不在保存时预生成；生成失败返回 503 并提示稍后重试。
+- **生成性能**：进程内复用常驻无头浏览器（懒启动，空闲 60s 自动关闭，可用 `PDF_BROWSER_IDLE_MS` 调整；断开自动重建）；PDF 模板不需要客户端 JS 水合，请求拦截里跳过外部 JS chunk（只保留本页 HTML / CSS / 字体与内联脚本）；同时只渲染 1 份（其余排队），避免 2 核小机多个 Chrome 互相拖慢。
 - 文件落在 `data/pdf/`（和数据库同一个数据卷），丢了能重新生成。
 - 中文依赖字体：Docker 镜像里装了 `fonts-noto-cjk` 与系统 `chromium`（`PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium`）；本机开发不设这个变量时自动找 Edge / Chrome。
 - 代价：镜像是 ~900MB（Chromium + 中文字体）；容器里 Chromium 以 `--no-sandbox` 运行（非 root、无 user namespace）。
@@ -112,7 +113,7 @@ npm run dev                 # http://localhost:3000
 - 「校招蓝」沿用原来的 `classic` id，所以既有默认简历自动变成新版式；旧名「经典单栏」不再使用。页眉右上角用**第一段教育经历的学校名**生成文字校徽（不抓取、不内置任何学校 logo），有头像时照片按竖版证件照比例显示，没有头像时用姓氏占位。学校名、专业 / 学位 / GPA / 主修课程、经历的职位 / 部门 / 城市、项目的角色 / 部门 / 城市与通用富文本（含链接）、技能分组与语言都会映射到对应区块；技能备注在该版式中省略以保持紧凑（切回其他版式仍显示）。版式分析与字段映射见 [docs/campus-layout.md](docs/campus-layout.md)。
 - 编辑器的 A4 分页预览、服务端内部 PDF 模板用的是**同一个 `Sheet` 组件**，不会出现三套模板对不上；分页预览的切页方式见「编辑器界面」与下方「纸面尺寸与分页」。
 - **展示页不是纸面版式的复刻**：四套版式（含校招蓝）的 `/r/[slug]` 都使用同一套主题化 HTML 网页（Hero、TOC、时间轴、项目轮播，见「展示页」），由 `theme` 换肤；双栏版式只额外把技能 / 证书 / 语言放进网页右侧栏。纸面版式只影响 A4 分页预览与 PDF。
-- 版式、主题、文字排版、内容、标题都在自动保存后立即生效；每次更新都会刷新 `updatedAt`，下次下载时发现 PDF 比它旧就自动重生成。文字排版通过 `--font-scale`、`--line-height`、`--body-weight` 三个 CSS 变量同时传给 `Sheet`、分页预览与展示页。
+- 版式、主题、文字排版、内容、标题都在自动保存后立即生效；每次更新都会刷新 `updatedAt`，但 PDF 缓存只按 `content + layout + typography` 指纹判定（改标题 / 主题不作废缓存），纸面内容变化后下次下载自动重生成。文字排版通过 `--font-scale`、`--line-height`、`--body-weight` 三个 CSS 变量同时传给 `Sheet`、分页预览与展示页。
 
 ## 后台列表与复制简历
 

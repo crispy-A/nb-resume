@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { io } from 'next/cache';
 import { db, resumes } from '@/db';
+import { removePdfCache } from './pdf-cache';
 import {
   DEFAULT_TYPOGRAPHY,
   ResumeContentSchema,
@@ -146,12 +147,17 @@ export async function updateResume(id: string, patch: Partial<Pick<Resume, 'titl
   if (patch.content) assertNoMojibake(next.content, 'content');
   const updatedAt = new Date();
   await db.update(resumes).set({ ...next, updatedAt }).where(eq(resumes.id, id));
+  // slug 改名后清掉旧 slug 的 PDF 缓存（文件 + meta），避免孤儿文件
+  if (next.slug !== row.slug) removePdfCache(row.slug);
   // 直接返回已校验过的字段：不再回查一次数据库、也不再整份 ResumeSchema.parse 一遍
   return { id: row.id, ...next };
 }
 
 export async function deleteResume(id: string): Promise<void> {
+  const row = await db.select({ slug: resumes.slug }).from(resumes).where(eq(resumes.id, id)).get();
   await db.delete(resumes).where(eq(resumes.id, id));
+  // 顺手清掉该 slug 的 PDF 缓存（文件 + meta），不留孤儿文件
+  if (row) removePdfCache(row.slug);
 }
 
 /**

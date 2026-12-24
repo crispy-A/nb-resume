@@ -6,6 +6,7 @@ import '@fontsource-variable/jetbrains-mono';
 import '@fontsource-variable/noto-sans-sc';
 import '@fontsource-variable/noto-serif-sc';
 import { ToastHost } from '@/components/ui/form';
+import { PdfDownloadHost } from '@/components/pdf-download';
 import { siteUrl } from '@/lib/site';
 import './globals.css';
 
@@ -24,6 +25,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
       <body>
         {children}
         <ToastHost />
+        <PdfDownloadHost />
       </body>
     </html>
   );
