@@ -78,11 +78,33 @@ async function closeSharedBrowser(): Promise<void> {
   const browser = sharedBrowser;
   sharedBrowser = null;
   browserLaunch = null;
-  if (browser) {
-    try {
-      await browser.close();
-    } catch {
-      /* 已断开 / 已在退出则忽略 */
+  if (!browser) return;
+  // 小主机上 Chrome 优雅关闭实测可能拖到 20~30s；最多等 2s，之后强杀主进程释放内存
+  // （主进程退出后 pipe 断开，zygote / renderer / crashpad 子进程随之退出）
+  const proc = browser.process();
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  try {
+    await Promise.race([
+      browser.close().catch(() => undefined),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(() => {
+          try {
+            proc?.kill('SIGKILL');
+          } catch {
+            /* 已退出 */
+          }
+          resolve();
+        }, 2_000);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+    if (proc && proc.exitCode === null) {
+      try {
+        proc.kill('SIGKILL');
+      } catch {
+        /* 已退出 */
+      }
     }
   }
 }
