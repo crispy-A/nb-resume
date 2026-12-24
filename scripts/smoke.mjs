@@ -464,6 +464,20 @@ async function browser(resume) {
     check('卡片动作：主按钮「继续编辑」+「更多」菜单按钮', await ev(`(() => { const c = document.querySelector('[data-resume-id="${resume.id}"]'); const p = c.querySelector('a[class*="cardPrimary"]'); const m = c.querySelector('button[aria-haspopup="menu"]'); return !!p && p.textContent.includes('继续编辑') && p.getAttribute('href') === '/edit/${resume.id}' && !!m; })()`), true);
     await ev(`document.querySelector('[data-resume-id="${resume.id}"] button[aria-haspopup="menu"]').click(); 1`);
     check('卡片「更多」菜单：展示页 / 复制 / 删除；不再有打印或导出 JSON', await waitFor(`(() => { const m = document.querySelector('[data-resume-id="${resume.id}"] [role="menu"]'); return !!m && m.textContent.includes('打开展示页') && m.textContent.includes('复制为新简历') && m.textContent.includes('删除简历') && !m.textContent.includes('打印') && !m.textContent.includes('导出') && !m.querySelector('a[href*="/api/resumes/"]'); })()`), true);
+    // 重命名：菜单入口 → 对话框（预填 / 空值校验 / 未修改禁用）→ PATCH 落库 → 卡片标题与更新时间刷新
+    check('卡片「更多」菜单：有重命名入口', await ev(`[...document.querySelectorAll('[data-resume-id="${resume.id}"] [role="menuitem"]')].some((el) => el.textContent.includes('重命名'))`), true);
+    const titleBefore = (await call(`/api/resumes/${resume.id}`)).json?.resume?.title;
+    await ev(`[...document.querySelectorAll('[data-resume-id="${resume.id}"] [role="menuitem"]')].find((el) => el.textContent.includes('重命名')).click(); 1`);
+    check('重命名对话框：预填当前标题并聚焦，未修改时禁用保存', await waitFor(`(() => { const d = document.querySelector('[data-rename-dialog]'); if (!d) return false; const input = d.querySelector('input'); return !!input && input.value === ${JSON.stringify(titleBefore)} && document.activeElement === input && d.querySelector('button[type="submit"]').disabled; })()`), true);
+    await ev(`window.__set(document.querySelector('[data-rename-dialog] input'), ''); 1`);
+    check('重命名对话框：空标题给出提示并禁用保存', await waitFor(`(() => { const d = document.querySelector('[data-rename-dialog]'); return !!d && d.textContent.includes('标题不能为空') && d.querySelector('button[type="submit"]').disabled; })()`), true);
+    await ev(`window.__set(document.querySelector('[data-rename-dialog] input'), '冒烟重命名'); 1`);
+    await waitFor(`!document.querySelector('[data-rename-dialog] button[type="submit"]')?.disabled`);
+    await ev(`document.querySelector('[data-rename-dialog] button[type="submit"]').click(); 1`);
+    check('重命名：对话框关闭、卡片标题更新且接口读回新标题', [await waitFor(`!document.querySelector('[data-rename-dialog]') && document.querySelector('[data-resume-id="${resume.id}"] h3')?.textContent === '冒烟重命名'`, 15000), (await call(`/api/resumes/${resume.id}`)).json?.resume?.title], [true, '冒烟重命名']);
+    // 重命名时卡片菜单已收起；重新打开「更多」菜单，继续「复制为新简历」流程
+    await ev(`document.querySelector('[data-resume-id="${resume.id}"] button[aria-haspopup="menu"]').click(); 1`);
+    await waitFor(`!!document.querySelector('[data-resume-id="${resume.id}"] [role="menu"]')`);
     await ev(`[...document.querySelectorAll('[data-resume-id="${resume.id}"] [role="menuitem"]')].find((el) => el.textContent.includes('复制为新简历')).click(); 1`);
     check('复制对话框：默认标题带「副本」、slug 为 -copy、默认勾选复制外观', await waitFor(`(() => { const d = document.querySelector('[data-duplicate-dialog]'); if (!d) return false; const inputs = d.querySelectorAll('input'); return d.textContent.includes('复制为新简历') && inputs[0].value.includes('副本') && inputs[1].value === '${resume.slug}-copy' && inputs[2].checked === true; })()`), true);
     await ev(`window.__set(document.querySelectorAll('[data-duplicate-dialog] input')[1], '${resume.slug}'); 1`);

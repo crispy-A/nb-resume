@@ -31,6 +31,7 @@ export function ResumeLibrary({ items }: { items: LibraryCard[] }) {
   /** 卡片菜单位置：按钮下方空间不足时向上展开（移动端卡片在视口底部时尤其需要） */
   const [menuUpId, setMenuUpId] = useState<string | null>(null);
   const [duplicating, setDuplicating] = useState<LibraryCard | null>(null);
+  const [renaming, setRenaming] = useState<LibraryCard | null>(null);
   const [deletedIds, setDeletedIds] = useState<Set<string>>(() => new Set());
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -189,6 +190,9 @@ export function ResumeLibrary({ items }: { items: LibraryCard[] }) {
                           <a role="menuitem" className={s.menuItem} href={withBase(`/r/${card.slug}`)} target="_blank" rel="noopener noreferrer">
                             <Icon name="eye" size={15} />打开展示页
                           </a>
+                          <button type="button" role="menuitem" className={s.menuItem} onClick={() => { setOpenMenuId(null); setRenaming(card); }}>
+                            <Icon name="rename" size={15} />重命名…
+                          </button>
                           <button type="button" role="menuitem" className={s.menuItem} onClick={() => { setOpenMenuId(null); setDuplicating(card); }}>
                             <Icon name="copy" size={15} />复制为新简历…
                           </button>
@@ -216,6 +220,7 @@ export function ResumeLibrary({ items }: { items: LibraryCard[] }) {
       {duplicating && (
         <DuplicateDialog source={duplicating} existingSlugs={existingSlugs} onClose={() => setDuplicating(null)} />
       )}
+      {renaming && <RenameDialog card={renaming} onClose={() => setRenaming(null)} />}
     </>
   );
 }
@@ -360,6 +365,126 @@ function DuplicateDialog({ source, existingSlugs, onClose }: { source: LibraryCa
             </button>
             <button type="submit" className={s.modalPrimary} disabled={blocked}>
               {submitting ? '复制中…' : '复制并编辑'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- 重命名简历对话框 ---------- */
+
+function RenameDialog({ card, onClose }: { card: LibraryCard; onClose: () => void }) {
+  const router = useRouter();
+  const [title, setTitle] = useState(card.title);
+  const [serverError, setServerError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const titleRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  // 打开时聚焦标题输入框并全选，方便直接改写
+  useEffect(() => {
+    titleRef.current?.focus();
+    titleRef.current?.select();
+  }, []);
+
+  // Esc 关闭；Tab 在对话框内循环
+  useEffect(() => {
+    function onKey(ev: KeyboardEvent) {
+      if (ev.key === 'Escape') {
+        ev.preventDefault();
+        onClose();
+        return;
+      }
+      if (ev.key === 'Tab' && dialogRef.current) {
+        const focusables = [...dialogRef.current.querySelectorAll<HTMLElement>('input, button, select, textarea, a[href]')].filter((el) => !el.hasAttribute('disabled'));
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (ev.shiftKey && document.activeElement === first) {
+          ev.preventDefault();
+          last.focus();
+        } else if (!ev.shiftKey && document.activeElement === last) {
+          ev.preventDefault();
+          first.focus();
+        }
+      }
+    }
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const trimmed = title.trim();
+  const titleError = trimmed.length === 0 ? '标题不能为空' : trimmed.length > 60 ? '标题最多 60 个字符' : null;
+  const unchanged = trimmed === card.title;
+  const blocked = Boolean(titleError || unchanged || submitting);
+
+  const submit = async (ev: FormEvent) => {
+    ev.preventDefault();
+    if (blocked) return;
+    setSubmitting(true);
+    setServerError(null);
+    try {
+      const res = await fetch(withBase(`/api/resumes/${card.id}`), {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ title: trimmed }),
+      });
+      const body = (await res.json().catch(() => null)) as { message?: string } | null;
+      if (!res.ok) {
+        throw new Error(res.status === 401 ? '登录已过期，请重新登录' : body?.message ?? `重命名失败（${res.status}）`);
+      }
+      toast(`已重命名为「${trimmed}」`);
+      onClose();
+      // 重新拉服务端列表：卡片标题、更新时间和排序都跟着刷新
+      router.refresh();
+    } catch (e) {
+      setServerError(e instanceof Error ? e.message : '重命名失败');
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div
+      className={s.modalBackdrop}
+      onMouseDown={(ev) => {
+        if (ev.target === ev.currentTarget) onClose();
+      }}
+    >
+      <div className={s.modal} role="dialog" aria-modal="true" aria-labelledby="rename-dialog-title" ref={dialogRef} data-rename-dialog>
+        <h2 id="rename-dialog-title" className={s.modalTitle}>重命名简历</h2>
+        <p className={s.modalSub}>
+          只修改简历标题；内容、slug 与外观不变。
+        </p>
+        <form className={s.modalForm} onSubmit={submit} noValidate>
+          <label className={s.modalField}>
+            <span className={s.modalLabel}>新标题</span>
+            <input
+              ref={titleRef}
+              className={s.modalInput}
+              value={title}
+              maxLength={60}
+              onChange={(e) => {
+                setTitle(e.target.value);
+                setServerError(null);
+              }}
+              aria-invalid={titleError ? true : undefined}
+              aria-label="新标题"
+            />
+            {titleError && <span className={s.modalFieldError}>{titleError}</span>}
+          </label>
+          {serverError && (
+            <p className={s.modalError} role="alert">
+              {serverError}
+            </p>
+          )}
+          <div className={s.modalActions}>
+            <button type="button" className={s.modalCancel} onClick={onClose} disabled={submitting}>
+              取消
+            </button>
+            <button type="submit" className={s.modalPrimary} disabled={blocked}>
+              {submitting ? '保存中…' : '保存'}
             </button>
           </div>
         </form>
