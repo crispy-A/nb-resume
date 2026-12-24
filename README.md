@@ -174,6 +174,8 @@ docker compose up -d --build     # http://localhost:3000；数据卷挂在 ./dat
 
 非 Docker 的 Linux 服务器要导出 PDF，还需安装 Chrome / Chromium 与中文字体（如 `google-noto-sans-cjk-sc-fonts`、`google-noto-serif-cjk-sc-fonts`），并用 `PUPPETEER_EXECUTABLE_PATH` 指向浏览器；缺任一项时 PDF 接口返回 503，其余功能不受影响。
 
+线上实例（`http://121.199.58.143/nbResume`）的完整发版流程（部署形态、本地构建上传步骤、改动类型对照、备份回滚与已知坑）见 [docs/release-process.md](docs/release-process.md)。
+
 **子路径部署**（例如挂在 `http://host/nbResume/`）：构建与运行时都设 `NEXT_PUBLIC_BASE_PATH=/nbResume`（`next.config.ts` 的 `basePath` 跟随它；静态资源、链接、redirect、上传地址、PDF 内部模板都会带上前缀，默认空串＝根路径）。反向代理要把**完整前缀**原样转给应用：nginx 用 `location /nbResume/ { proxy_pass http://127.0.0.1:3100; }`（`proxy_pass` 末尾不要带 `/`，否则前缀会被剥掉）。
 
 ## 技术栈
