@@ -8,10 +8,11 @@
   height: 100vh;
 }
 
+/* 顶栏三栏网格：左（返回 / 侧栏开关 / 标题）· 中（文字排版胶囊，真正居中）· 右（保存状态 | 图标操作组） */
 .topbar {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
   padding: 0 16px;
   border-bottom: 1px solid var(--line);
@@ -19,9 +20,11 @@
   position: relative;
   z-index: 10;
 }
-.topbarLeft, .topbarRight { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.topbarRight { flex-shrink: 0; }
-.topbarCenter { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; gap: 10px; min-width: 0; }
+.topbarLeft { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.topbarCenter { display: flex; align-items: center; justify-content: center; min-width: 0; }
+.topbarRight { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
+.topbarRightRule { flex: 0 0 auto; width: 1px; height: 18px; background: var(--line); }
+.topbarActions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
 /* 顶栏文字排版：收进一个胶囊组（浅灰底 + 1px 边），不再散成一排孤立控件 */
 .topbarTypo {
   display: flex; align-items: center; gap: 8px; min-width: 0;
@@ -60,15 +63,11 @@
 }
 .topbarReset:hover:not(:disabled) { background: var(--bg-muted); color: var(--fg); }
 .topbarReset:disabled { opacity: 0.35; cursor: default; }
-.backLink {
-  display: inline-flex; align-items: center; gap: 5px; height: 34px; padding: 0 8px 0 6px; margin-left: -6px;
-  border-radius: var(--radius-sm); color: var(--fg-2); font-size: 13px; text-decoration: none; white-space: nowrap;
-  transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
-}
-.backLink:hover { background: var(--bg-muted); color: var(--fg); }
+/* 返回后台：与其它顶栏操作同款的 34×34 图标按钮（按钮底样式来自 ui.module.css 的 .btn / .btnGhost / .btnIcon），提示文本走 title */
+.backLink { flex: 0 0 auto; }
 .titleInput {
-  font: inherit; font-size: 13px; color: var(--fg); background: transparent; border: 1px solid transparent;
-  border-radius: 4px; padding: 4px 8px; margin-left: -8px; min-width: 120px; max-width: 280px; outline: none;
+  font: inherit; font-size: 13px; font-weight: 600; color: var(--fg); background: transparent; border: 1px solid transparent;
+  border-radius: var(--radius-sm); padding: 4px 8px; margin-left: 4px; min-width: 120px; max-width: 280px; outline: none;
   transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
 }
 .titleInput:hover { background: var(--bg-muted); }
@@ -484,7 +483,6 @@
 
 /* 顶栏文字样式：中等宽度先收起标签与恢复默认文案，再收起步进按钮，保证不挤占标题和状态区 */
 @media (max-width: 1280px) {
-  .topbarCenter { gap: 8px; }
   .topbarTypo { gap: 6px; }
   .topbarTypoName { display: none; }
   .topbarRange { width: 48px; }
@@ -495,25 +493,23 @@
   .topbarStep { display: none; }
   .topbarBoldText { display: none; }
   .topbarBoldBtn { width: 28px; padding: 0; justify-content: center; }
-  .appearanceLabel { display: none; }
-  .topbarCenter { gap: 6px; }
 }
 
 /* 顶栏压缩：≤900px 先把次要控件收掉，避免 topbar 的最小内容宽度把整页撑出视口（761–900 之间布局仍是两栏） */
 @media (max-width: 900px) {
-  .topbar { padding: 0 10px; gap: 6px; }
-  .topbarLeft { gap: 6px; }
-  .topbarRight { gap: 4px; }
-  .backLabel { display: none; }
-  .backLink { padding: 0 6px; margin-left: -4px; }
-  .titleInput { max-width: 120px; min-width: 40px; }
+  .topbar { padding: 0 10px; gap: 8px; }
+  .topbarLeft { gap: 2px; }
+  .topbarRight { gap: 6px; }
+  .topbarActions { gap: 2px; }
+  .titleInput { max-width: 120px; min-width: 40px; margin-left: 2px; }
   .saveStatus { max-width: 22vw; padding: 4px 2px; }
   .statusFull { display: none; }
   .statusShort { display: inline; }
 }
 @media (max-width: 760px) {
-  /* 移动端重新设计顶栏（文档 9.2 / 原则 5）：☰ | 当前模块 | 保存状态 | 预览 | 发布，
-     其余操作（返回后台 / 标题 / 撤销重做 / A4 预览 / 下载 PDF / 退出 / 删除）收进抽屉底部 */
+  /* 移动端顶栏（≤760px 回到 flex）：☰ | 当前模块 | 保存状态 | 外观 | 预览（外观里回退承载文字排版）；
+     返回后台 / 标题 / A4 预览 / 下载 PDF / 退出 / 删除都收进侧栏抽屉底部工具区 */
+  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
   .topbarLeft { flex: 1 1 auto; min-width: 0; gap: 6px; }
   .topbarLeft .backLink { display: none; }
   .topbarLeft .titleInput { display: none; }
@@ -522,13 +518,15 @@
     display: block; flex: 1 1 auto; min-width: 0; font-size: 13px; font-weight: 500; color: var(--fg);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
+  .topbarCenter { display: none; }
+  .topbarTypo { display: none !important; }
+  .topbarRight { flex: 0 0 auto; gap: 4px; }
+  .topbarRightRule { display: none; }
   .topbarRight .mTogglePreview { display: none; }
   .topbarMore { display: none; }
-  .topbarCenter { flex: 0 0 auto; gap: 0; justify-content: flex-end; }
-  .topbarTypo { display: none !important; }
+  .topbarActions { gap: 4px; }
   .topbarRight .previewBtn { width: 44px; min-height: 44px; padding: 0; justify-content: center; }
-  .topbarRight .previewLabel { display: none; }
-  .topbarCenter .appearanceBtn { width: 44px; min-height: 44px; padding: 0; justify-content: center; }
+  .topbarRight .appearanceBtn { width: 44px; min-height: 44px; padding: 0; justify-content: center; }
   .appearancePanel {
     top: 56px; right: 8px; width: calc(100vw - 16px); max-height: calc(100dvh - 66px);
     padding: 12px; border-radius: 14px;
@@ -560,8 +558,7 @@
   .topbar { gap: 4px; padding: 0 8px; }
   .topbarLeft { gap: 4px; }
   .topbarRight { gap: 2px; }
-  .backLink { padding: 0 4px; margin-left: -2px; }
-  .titleInput { max-width: 70px; min-width: 0; }
+  .topbarActions { gap: 2px; }
   .topbarRight .publishBtn { padding: 0 9px; }
   .appearancePanel { right: 6px; width: calc(100vw - 12px); padding: 10px; }
   .typoStep { width: 38px; height: 38px; }

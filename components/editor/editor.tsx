@@ -279,9 +279,8 @@ export function EditorPage({ initialResume }: EditorPageProps) {
     <div className={e.app} ref={appRef} data-enter="">
       <header className={e.topbar}>
         <div className={e.topbarLeft}>
-          <Link href="/admin" className={e.backLink} aria-label="返回后台" title="返回后台">
+          <Link href="/admin" className={`${s.btn} ${s.btnGhost} ${s.btnIcon} ${e.backLink}`} aria-label="返回后台" title="返回后台">
             <Icon name="arrowLeft" size={16} />
-            <span className={e.backLabel}>返回后台</span>
           </Link>
           <button
             type="button"
@@ -311,49 +310,6 @@ export function EditorPage({ initialResume }: EditorPageProps) {
               onChange={(typography) => editor.dispatch({ type: 'SET_TYPOGRAPHY', typography })}
             />
           )}
-          {/* 外观：纸面版式 + 展示页主题（四套版式通用）；窄屏下文字排版也收在这里 */}
-          <div className={e.appearanceWrap} ref={appearanceRef}>
-            <button
-              type="button"
-              className={`${s.btn} ${s.btnGhost} ${e.appearanceBtn}`}
-              data-appearance-trigger
-              aria-haspopup="dialog"
-              aria-expanded={appearanceOpen}
-              aria-controls="appearance-panel"
-              aria-label="外观"
-              title="纸面版式与主题"
-              onClick={() => {
-                setAppearanceOpen((open) => {
-                  const next = !open;
-                  if (next) {
-                    setPanel(null);
-                    setMoreOpen(false);
-                  }
-                  return next;
-                });
-              }}
-            >
-              <Icon name="palette" />
-              <span className={`${s.btnLabel} ${e.appearanceLabel}`}>外观</span>
-            </button>
-            {appearanceOpen && (
-              <div id="appearance-panel" className={e.appearancePanel} data-appearance-panel role="dialog" aria-label="外观设置">
-                <div className={e.appearancePopHead}>
-                  <span className={e.appearancePopTitle}>外观设置</span>
-                  <button type="button" className={e.appearanceClose} onClick={() => setAppearanceOpen(false)} aria-label="关闭外观设置">
-                    <Icon name="x" size={14} />
-                  </button>
-                </div>
-                <div className={e.appearancePopBody}>
-                  <LayoutPicker value={state.layout} onChange={(layout) => editor.dispatch({ type: 'SET_LAYOUT', layout })} />
-                  {mobileTopbar && (
-                    <TypographyPicker value={state.typography} onChange={(typography) => editor.dispatch({ type: 'SET_TYPOGRAPHY', typography })} />
-                  )}
-                  <ThemePicker value={state.theme} onChange={(theme) => editor.dispatch({ type: 'SET_THEME', theme })} sampleName={basicsName} />
-                </div>
-              </div>
-            )}
-          </div>
         </div>
         <div className={e.topbarRight}>
           {statusAction ? (
@@ -375,47 +331,98 @@ export function EditorPage({ initialResume }: EditorPageProps) {
               {statusBody}
             </span>
           )}
-          <button type="button" className={`${s.btn} ${s.btnGhost} ${s.btnIcon} ${e.mTogglePreview}`} onClick={() => setPanel((p) => (p === 'preview' ? null : 'preview'))} aria-label="A4 预览" aria-expanded={panel === 'preview'}>
-            <Icon name="file" />
-          </button>
-          {/* 预览：打开展示页（只读查看当前已保存的简历，需要管理会话） */}
-          <a
-            href={viewHref}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={`${s.btn} ${s.btnPrimary} ${e.previewBtn}`}
-            title="打开展示页（只读查看已保存的内容）"
-            aria-label="预览"
-          >
-            <Icon name="eye" />
-            <span className={`${s.btnLabel} ${e.previewLabel}`}>预览</span>
-          </a>
-          <div className={`${e.moreWrap} ${e.topbarMore}`} ref={moreRef}>
+          <span className={e.topbarRightRule} aria-hidden="true" />
+          <div className={e.topbarActions}>
             <button
               type="button"
-              className={`${s.btn} ${s.btnGhost}`}
-              aria-haspopup="menu"
-              aria-expanded={moreOpen}
-              aria-label="更多操作"
-              onClick={() => setMoreOpen((v) => !v)}
+              className={`${s.btn} ${s.btnGhost} ${s.btnIcon} ${e.mTogglePreview}`}
+              onClick={() => setPanel((p) => (p === 'preview' ? null : 'preview'))}
+              aria-label="A4 预览"
+              title="A4 预览"
+              aria-expanded={panel === 'preview'}
             >
-              <Icon name="more" />
-              <span className={s.btnLabel}>更多</span>
+              <Icon name="file" />
             </button>
-            {moreOpen && (
-              <div className={e.moreMenu} role="menu" aria-label="更多操作">
-                <a role="menuitem" href={`${viewUrl}/resume.pdf`} target="_blank" rel="noopener noreferrer" className={s.menuItem} aria-label="下载 PDF" onClick={() => setMoreOpen(false)}>
-                  <Icon name="download" size={14} />
-                  下载 PDF
-                </a>
-                <div className={s.menuSep} role="separator" />
-                <LogoutButton menuItem />
-                <button type="button" role="menuitem" className={`${s.menuItem} ${s.menuItemDanger}`} onClick={() => { setMoreOpen(false); void handleDelete(); }} disabled={deleting}>
-                  <Icon name="trash" size={14} />
-                  {deleting ? '删除中…' : '删除简历'}
-                </button>
-              </div>
-            )}
+            {/* 外观：纸面版式 + 展示页主题（四套版式通用）；窄屏下文字排版也收在这里 */}
+            <div className={e.appearanceWrap} ref={appearanceRef}>
+              <button
+                type="button"
+                className={`${s.btn} ${s.btnGhost} ${s.btnIcon} ${e.appearanceBtn}`}
+                data-appearance-trigger
+                aria-haspopup="dialog"
+                aria-expanded={appearanceOpen}
+                aria-controls="appearance-panel"
+                aria-label="外观"
+                title="外观（纸面版式与展示页主题）"
+                onClick={() => {
+                  setAppearanceOpen((open) => {
+                    const next = !open;
+                    if (next) {
+                      setPanel(null);
+                      setMoreOpen(false);
+                    }
+                    return next;
+                  });
+                }}
+              >
+                <Icon name="palette" />
+              </button>
+              {appearanceOpen && (
+                <div id="appearance-panel" className={e.appearancePanel} data-appearance-panel role="dialog" aria-label="外观设置">
+                  <div className={e.appearancePopHead}>
+                    <span className={e.appearancePopTitle}>外观设置</span>
+                    <button type="button" className={e.appearanceClose} onClick={() => setAppearanceOpen(false)} aria-label="关闭外观设置">
+                      <Icon name="x" size={14} />
+                    </button>
+                  </div>
+                  <div className={e.appearancePopBody}>
+                    <LayoutPicker value={state.layout} onChange={(layout) => editor.dispatch({ type: 'SET_LAYOUT', layout })} />
+                    {mobileTopbar && (
+                      <TypographyPicker value={state.typography} onChange={(typography) => editor.dispatch({ type: 'SET_TYPOGRAPHY', typography })} />
+                    )}
+                    <ThemePicker value={state.theme} onChange={(theme) => editor.dispatch({ type: 'SET_THEME', theme })} sampleName={basicsName} />
+                  </div>
+                </div>
+              )}
+            </div>
+            {/* 预览：打开展示页（只读查看当前已保存的简历，需要管理会话） */}
+            <a
+              href={viewHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`${s.btn} ${s.btnPrimary} ${s.btnIcon} ${e.previewBtn}`}
+              title="打开展示页（只读查看已保存的内容）"
+              aria-label="预览"
+            >
+              <Icon name="eye" />
+            </a>
+            <div className={`${e.moreWrap} ${e.topbarMore}`} ref={moreRef}>
+              <button
+                type="button"
+                className={`${s.btn} ${s.btnGhost} ${s.btnIcon}`}
+                aria-haspopup="menu"
+                aria-expanded={moreOpen}
+                aria-label="更多操作"
+                title="更多操作"
+                onClick={() => setMoreOpen((v) => !v)}
+              >
+                <Icon name="more" />
+              </button>
+              {moreOpen && (
+                <div className={e.moreMenu} role="menu" aria-label="更多操作">
+                  <a role="menuitem" href={`${viewUrl}/resume.pdf`} target="_blank" rel="noopener noreferrer" className={s.menuItem} aria-label="下载 PDF" onClick={() => setMoreOpen(false)}>
+                    <Icon name="download" size={14} />
+                    下载 PDF
+                  </a>
+                  <div className={s.menuSep} role="separator" />
+                  <LogoutButton menuItem />
+                  <button type="button" role="menuitem" className={`${s.menuItem} ${s.menuItemDanger}`} onClick={() => { setMoreOpen(false); void handleDelete(); }} disabled={deleting}>
+                    <Icon name="trash" size={14} />
+                    {deleting ? '删除中…' : '删除简历'}
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </header>
