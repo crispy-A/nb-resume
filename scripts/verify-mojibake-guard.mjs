@@ -31,5 +31,6 @@ const okRes = await fetch(`${BASE}/api/resumes/${rid}`, {
   headers: { 'content-type': 'application/json' },
   body: JSON.stringify({ title: before.title }),
 });
-const after = (await okRes.json()).resume;
+// PATCH 现在只返回 { ok: true }（不再回传整份简历），内容用 GET 读回
+const after = (await (await fetch(`${BASE}/api/resumes/${rid}`)).json()).resume;
 console.log('good title ->', okRes.status, '| name intact:', after.content.modules.find((m) => m.type === 'basics').items.name);

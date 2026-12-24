@@ -26,8 +26,10 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
     return NextResponse.json({ error: 'INVALID_INPUT', issues: parsed.error.issues }, { status: 400 });
   }
   try {
-    const resume = await updateResume(id, parsed.data);
-    return NextResponse.json({ resume });
+    // 自动保存只关心成功与否：不回传整份简历（原来要再查一次库 + 整份序列化，约 8~9KB）；
+    // 需要完整数据时客户端再 GET /api/resumes/:id
+    await updateResume(id, parsed.data);
+    return NextResponse.json({ ok: true });
   } catch (e) {
     if (e instanceof MojibakeDetected) {
       return NextResponse.json(

@@ -11,6 +11,8 @@ function createDb() {
   if (!existsSync(dirname(DB_PATH))) mkdirSync(dirname(DB_PATH), { recursive: true });
   const sqlite = new Database(DB_PATH);
   sqlite.pragma('journal_mode = WAL');
+  // WAL 下用 NORMAL：不再每次提交都 fsync，写入（自动保存 PATCH）延迟更稳；极端断电可能丢最后一条提交
+  sqlite.pragma('synchronous = NORMAL');
   sqlite.pragma('foreign_keys = ON');
   return drizzle(sqlite, { schema: { resumes } });
 }

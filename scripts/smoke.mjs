@@ -80,6 +80,7 @@ async function api() {
     const claim = await call('/api/auth/claim', { method: 'POST', body: { key: KEY } });
     check('首次 START：确认保存密钥并领取会话', [claim.status, claim.json?.ok], [200, true]);
   }
+  check('健康检查：领取后 auth.claimed 立即变为 true（health 路由未被缓存）', (await call('/api/health')).json?.auth?.claimed, true);
   check('START：领取后只接受输入密钥', (await call('/api/auth/start', { method: 'POST' })).json?.state, 'locked');
   check('错误密钥被拒绝', (await call('/api/auth/login', { method: 'POST', body: { key: `${KEY}-wrong` } })).status, 401);
   const login = await call('/api/auth/login', { method: 'POST', body: { key: KEY } });

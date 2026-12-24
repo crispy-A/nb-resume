@@ -1,5 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
 /**
@@ -42,18 +42,46 @@ function isAuthRecord(value: unknown): value is AuthRecord {
   );
 }
 
+/**
+ * 进程内缓存最近一次读到的记录：每个受保护请求 proxy.ts 和 guard.ts 会各校验一次会话，
+ * 不缓存就是两次 readFileSync + JSON.parse。用文件 stat（mtime + size）判断缓存是否仍然新鲜，
+ * 文件被外部删除 / 替换时自动失效；本进程内的写入（ensure / claim / persist）会主动失效缓存。
+ */
+let authCache: { file: string; mtimeMs: number; size: number; record: AuthRecord } | null = null;
+
+function invalidateAuthCache(): void {
+  authCache = null;
+}
+
 /** 读取持久化记录；尚未生成返回 null。文件损坏时抛错（不静默换钥，避免悄悄踢掉所有者）。 */
 export function readAuthRecord(): AuthRecord | null {
   const file = authKeyPath();
+  let info: ReturnType<typeof statSync>;
+  try {
+    info = statSync(file);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') {
+      authCache = null;
+      return null;
+    }
+    throw e;
+  }
+  if (authCache && authCache.file === file && authCache.mtimeMs === info.mtimeMs && authCache.size === info.size) {
+    return authCache.record;
+  }
   let raw: string;
   try {
     raw = readFileSync(file, 'utf8');
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') {
+      authCache = null;
+      return null;
+    }
     throw e;
   }
   const parsed: unknown = JSON.parse(raw);
   if (!isAuthRecord(parsed)) throw new Error(`管理密钥文件格式异常：${file}（删除该文件并重启可重新生成）`);
+  authCache = { file, mtimeMs: info.mtimeMs, size: info.size, record: parsed };
   return parsed;
 }
 
@@ -78,9 +106,13 @@ export function ensureAuthRecord(): AuthRecord {
   try {
     // wx：多个 worker 同时启动时只有一个能落盘，其余重新读同一个密钥
     writeFileSync(file, `${JSON.stringify(record, null, 2)}\n`, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
+    invalidateAuthCache();
     return record;
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'EEXIST') return readAuthRecord()!;
+    if ((e as NodeJS.ErrnoException).code === 'EEXIST') {
+      invalidateAuthCache();
+      return readAuthRecord()!;
+    }
     throw e;
   }
 }
@@ -91,6 +123,7 @@ function persistAuthRecord(record: AuthRecord): void {
   const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
   writeFileSync(tmp, `${JSON.stringify(record, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 });
   renameSync(tmp, file);
+  invalidateAuthCache();
 }
 
 export function keysEqual(a: string, b: string): boolean {

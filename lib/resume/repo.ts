@@ -66,7 +66,18 @@ export async function listResumes(): Promise<ResumeListItem[]> {
   // better-sqlite3 是同步驱动，查询在构建期预渲染时会直接执行并可能被烤进静态壳；
   // io() 让这一段只在真实请求时运行（见 Next 文档 io() / connection()）
   await io();
-  const rows = await db.select().from(resumes).all();
+  // 只取列表用到的列：content 等大字段不读出，简历多、内容大时后台列表更省
+  const rows = await db
+    .select({
+      id: resumes.id,
+      title: resumes.title,
+      slug: resumes.slug,
+      theme: resumes.theme,
+      createdAt: resumes.createdAt,
+      updatedAt: resumes.updatedAt,
+    })
+    .from(resumes)
+    .all();
   return rows
     .map((r) => ({
       id: r.id,
@@ -120,19 +131,23 @@ export async function updateResume(id: string, patch: Partial<Pick<Resume, 'titl
   const row = await db.select().from(resumes).where(eq(resumes.id, id)).get();
   if (!row) throw new ResumeNotFound(id);
   if (patch.slug && patch.slug !== row.slug && (await getResumeBySlug(patch.slug))) throw new SlugTaken(patch.slug);
+  // 逐字段校验（标题 / slug / 主题 / 版式 / 排版），内容只在传入时 parse 一次；
+  // 全部校验在写库之前完成，非法值不会落库
   const next = {
-    title: patch.title ?? row.title,
-    slug: patch.slug ?? row.slug,
-    theme: patch.theme ?? (row.theme as ThemeId),
-    layout: patch.layout ?? (row.layout as LayoutId),
-    typography: patch.typography ? TypographySchema.parse(patch.typography) : (row.typography ?? { ...DEFAULT_TYPOGRAPHY }),
+    title: ResumeSchema.shape.title.parse(patch.title ?? row.title),
+    slug: ResumeSchema.shape.slug.parse(patch.slug ?? row.slug),
+    theme: ResumeSchema.shape.theme.parse(patch.theme ?? row.theme),
+    layout: ResumeSchema.shape.layout.parse(patch.layout ?? row.layout),
+    typography: TypographySchema.parse(patch.typography ?? row.typography ?? { ...DEFAULT_TYPOGRAPHY }),
     content: patch.content ? ResumeContentSchema.parse(patch.content) : row.content,
   };
   // 防线：拒绝写入疑似双重编码的内容（见 scripts/README.md 事故记录）
   if (patch.title !== undefined) assertNoMojibake(next.title, 'title');
   if (patch.content) assertNoMojibake(next.content, 'content');
-  await db.update(resumes).set({ ...next, updatedAt: new Date() }).where(eq(resumes.id, id));
-  return (await getResumeById(id))!;
+  const updatedAt = new Date();
+  await db.update(resumes).set({ ...next, updatedAt }).where(eq(resumes.id, id));
+  // 直接返回已校验过的字段：不再回查一次数据库、也不再整份 ResumeSchema.parse 一遍
+  return { id: row.id, ...next };
 }
 
 export async function deleteResume(id: string): Promise<void> {
