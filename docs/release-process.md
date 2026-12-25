@@ -54,7 +54,7 @@ NEXT_PUBLIC_BASE_PATH=/nbResume npm run build
 # 组装 standalone（next build 不会自动带 static、migrations 与 public）
 cp -r .next/static .next/standalone/.next/static
 mkdir -p .next/standalone/db && cp -r db/migrations .next/standalone/db/migrations
-# 静态资源（预置校徽 public/school-logos/neu.png）：standalone 不会自动带 public/
+# 静态资源（如历史兜底校徽 public/school-logos/neu.png）：standalone 不会自动带 public/
 cp -r public .next/standalone/public
 
 cd .next/standalone

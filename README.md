@@ -25,6 +25,8 @@ npm run dev                 # http://localhost:3000
 | `/r/[slug]` | 简历展示页（HTML 网页版，可切换主题），读取**当前已保存**的内容 | 项目密钥鉴权 |
 | `/r/[slug]/resume.pdf` | 当前简历的 PDF（按需生成），点一下直接下载 | 项目密钥鉴权 |
 | `/api/uploads/<name>` | 上传的图片（个人照片 / 校徽 / 项目封面 / 作品图） | 项目密钥鉴权 |
+| `/api/school-logos?q=` | 校徽库搜索（按学校名 / 别名模糊匹配，当前收录东北大学）→ `{ items: [{ id, name, width, height, url }] }` | 项目密钥鉴权 |
+| `/api/school-logos/<id>/image` | 校徽库图片（从 SQLite `school_logos` 表的 BLOB 读出，PNG） | 项目密钥鉴权 |
 | `/robots.txt` · `/sitemap.xml` | 搜索引擎用 | 无需密钥 |
 | `/login` | 旧地址：重定向到 `/?start=1` | 无需密钥（仅重定向） |
 | `/api/health` | 探活与部署自检（含数据库、鉴权是否已领取密钥） | 无需密钥 |
@@ -60,8 +62,8 @@ npm run dev                 # http://localhost:3000
 
 ## 图片上传
 
-- 编辑器里个人照片、校徽、项目封面、作品图四处可以直接上传（也仍然支持手填 URL）。个人照片字段是个人信息里的竖版预览 + 上传 / 更换 / 移除；校徽字段在教育经历每条里，默认预填东北大学校徽 URL `https://www.neu.edu.cn/images/libpic/logo.png`，可上传自定义校徽或清空。
-- 服务端按文件头识别 PNG / JPEG / WebP / GIF，**明确不支持 SVG**（可能夹带脚本）；单张上限 4MB；文件名是随机十六进制，不含用户输入，没有路径穿越面。
+- 编辑器里个人照片、项目封面、作品图仍然可以直接上传 / 手填 URL；**校徽不再提供 URL 输入**：教育经历里的校徽字段只显示当前校徽预览 +「更换校徽 / 选择校徽」与「清除」按钮，点开「添加校徽」弹窗后可以**搜索校徽库**（数据库表 `school_logos`，当前收录东北大学）或**本地上传**（≤1MB，PNG / JPEG / WebP / GIF）；选中后在校徽预览区显示，点「确定」才写回字段并自动保存，取消 / Esc 不修改原值。弹窗内打开时不预填学校名，搜索框按输入的关键词在下方列出匹配学校（空输入列出全部）。
+- 服务端按文件头识别 PNG / JPEG / WebP / GIF，**明确不支持 SVG**（可能夹带脚本）；单张上限 4MB；文件名是随机十六进制，不含用户输入，没有路径穿越面。校徽本地文件在弹窗前端按 1MB 校验。
 - 文件存在 `data/uploads/`（同一个数据卷），通过 `/api/uploads/<name>` 读取（需要密钥鉴权会话、浏览器私有缓存）。服务端生成 PDF 时也会带上密钥鉴权会话读取这些图片。
 - 注意：简历里存的是站内相对地址（`/api/uploads/...`）；备份 / 迁移实例时要连 `data/uploads/` 一起搬，否则图片链接会断。JSON 导入 / 导出已删除。
 
@@ -113,7 +115,7 @@ npm run dev                 # http://localhost:3000
 
 - **模板删减**：原「极简单栏（`minimal`）」已删除；数据库迁移 `0005_drop_minimal_layout` 会把历史简历的 `minimal` 版式统一回退为 `classic`。
 - **个人照片**：纸面 / PDF 里 4 个旧样式全部改为**纯矩形照片**（5:7 比例、`object-fit: cover`、无圆角 / 边框 / 底色 / 首字占位），没有照片时整块不渲染、页眉文字靠左；学术 CV 的照片放在页眉顶部正中央；展示页 Hero 仍保留原来的装饰相框与首字占位。字段沿用 `basics.avatarUrl`。
-- **校徽**：每条教育经历新增 `logoUrl`，默认值 `https://www.neu.edu.cn/images/libpic/logo.png`（老数据没有该字段时由 Zod 默认补上，空串表示不显示）。渲染时预设 URL 会映射到随仓库自托管的 `public/school-logos/neu.png`（`lib/resume/school-logo.ts`）——PDF 渲染拦截外站请求，且学校站点可能慢 / 防盗链，本地镜像后离线也能画出来；上传的自定义校徽走 `/api/uploads` 原样使用。
+- **校徽**：每条教育经历新增 `logoUrl`，默认值 `https://www.neu.edu.cn/images/libpic/logo.png`（老数据没有该字段时由 Zod 默认补上，空串表示不显示）。校徽库存在数据库新表 `school_logos`（迁移 `0006_school_logos` 建表并把东北大学 309×83 PNG 以 BLOB 写入种子行，别名支持 `东大 / NEU / 東北大學 / Northeastern University`）；`GET /api/school-logos?q=` 做模糊搜索，`GET /api/school-logos/<id>/image` 从数据库读出图片。`lib/resume/school-logo.ts` 的 `resolveSchoolLogo` 把默认外链、旧静态路径 `/school-logos/neu.png` 与校徽库接口统一归一化成 `withBase('/api/school-logos/<id>/image')`（PDF 渲染同源带会话可读）；本地上传的 `/api/uploads/...` 与旧自定义外链原样保留。旧的 `public/school-logos/neu.png` 仅作历史兜底。
   - 校徽**只放页眉顶部**，不再出现在教育经历条目前：`classic` 页眉右上角用第一段教育经历的横版校徽替换原文字圆章（无校徽时回落学校名文字）；`twoColumn` 与 `academic` 都在页眉右上角显示（`academic` 的个人照片仍居中于顶部正中）。
 - **一句话简介**：`basics.summary` 只用于展示页 Hero，A4 分页预览与 PDF 的 `Sheet` 不再渲染。
 - 「校招蓝」沿用原来的 `classic` id，所以既有默认简历自动变成新版式；旧名「经典单栏」不再使用。学校名、专业 / 学位 / GPA / 主修课程、经历的职位 / 部门 / 城市、项目的角色 / 部门 / 城市与通用富文本（含链接）、技能分组与语言都会映射到对应区块；技能备注在该版式中省略以保持紧凑（切回其他版式仍显示）。版式分析与字段映射见 [docs/campus-layout.md](docs/campus-layout.md)。
@@ -161,6 +163,7 @@ docker compose up -d --build     # http://localhost:3000；数据卷挂在 ./dat
 ```
 
 - 镜像是多阶段构建的 standalone 产物（`.next/standalone` + `.next/static` + `db/migrations`），以非 root 用户运行，内置健康检查；运行镜像里另装了 chromium 与 Noto CJK 字体用于 PDF 导出（约 900MB）。
+- **校徽库表**：SQLite 除 `resumes` 外还有 `school_logos`（`id`、`name`、`aliases`、`mime`、`image BLOB`、`width`、`height`、`sort`、`created_at`）；当前只收录东北大学，种子在迁移 `0006_school_logos` 里，新增学校往表里追加行即可被搜索到。
 - **启动即迁移并确保密钥**：`instrumentation.ts` 在服务开始处理请求前把 `db/migrations` 里未应用的迁移跑一遍（幂等），并生成 / 加载 `data/auth-key.json`（首次启动生成，重启沿用）；`next build` 阶段不碰数据库也不生成密钥，所以构建机不需要数据卷或密钥。
 - 环境变量：`DATABASE_PATH`（默认 `/app/data/resumes.db`）、`AUTH_KEY_PATH`（可选，默认 `data/auth-key.json`）、`PORT` / `HOSTNAME`、`TZ`（后台里"更新于"按时区显示，compose 默认 `Asia/Shanghai`）、`SITE_URL`（正式域名，见 SEO）。镜像里已设 `PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium`；PDF 与上传的图片固定落在数据卷的 `data/pdf`、`data/uploads`。不再需要 `ADMIN_PASSWORD`。
 - 前面建议挂一层反向代理（nginx / Caddy）做 TLS 与请求限制。应用已带 `X-Accel-Buffering: no`，nginx 不用额外关缓冲；展示页是流式渲染的。
@@ -221,7 +224,7 @@ app/
   landing.tsx · landing.module.css   产品展示内容与版式（滚动吸附、进入显影、滚轮翻页）
   start-gate.tsx · start-gate.module.css  首页 START 的项目密钥弹层（首次领取 / 输入 / ?start=1 自动打开）
   home-shots/           首页产品展示用的真实界面 WebP 截图（校招蓝 / 双栏 / 学术 / 编辑器 / 后台）
-  school-logos/         预置校徽静态资源（neu.png：东北大学横版校徽，预设 URL 的本地镜像）
+  school-logos/         旧校徽静态资源（neu.png，仅作历史兼容兜底；现行校徽库存于数据库 school_logos 表）
   admin/                后台：简历列表（library.tsx：搜索 / 排序 / 复制对话框）、新建、首启引导（onboarding.tsx）
   （/login 旧地址由 next.config.ts 的 redirects 跳到 /?start=1）
   edit/[id]/            编辑器页

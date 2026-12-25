@@ -3,7 +3,7 @@ import Database from 'better-sqlite3';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { existsSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { resumes } from './schema';
+import { resumes, schoolLogos } from './schema';
 
 const DB_PATH = process.env.DATABASE_PATH ?? resolve(process.cwd(), 'data', 'resumes.db');
 
@@ -14,7 +14,7 @@ function createDb() {
   // WAL 下用 NORMAL：不再每次提交都 fsync，写入（自动保存 PATCH）延迟更稳；极端断电可能丢最后一条提交
   sqlite.pragma('synchronous = NORMAL');
   sqlite.pragma('foreign_keys = ON');
-  return drizzle(sqlite, { schema: { resumes } });
+  return drizzle(sqlite, { schema: { resumes, schoolLogos } });
 }
 
 /**
@@ -25,5 +25,5 @@ const globalForDb = globalThis as unknown as { __resumateDb?: ReturnType<typeof 
 export const db = globalForDb.__resumateDb ?? createDb();
 if (process.env.NODE_ENV !== 'production') globalForDb.__resumateDb = db;
 
-export { resumes };
+export { resumes, schoolLogos };
 export type Db = typeof db;

@@ -53,7 +53,7 @@ export interface Entry {
   links?: { label: string; url: string }[];
   featured?: boolean;
   coverUrl?: string;
-  /** 教育经历校徽图片地址（已按预设 URL 映射为站内静态文件） */
+  /** 教育经历校徽图片地址（已映射为校徽库图片接口 / 本地上传地址） */
   logoUrl?: string;
   /** 二级子项目：实习 / 项目经历下按项目组织的要点 */
   subprojects?: SubEntry[];

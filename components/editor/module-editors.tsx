@@ -9,7 +9,8 @@ import { Icon } from '@/components/ui/icon';
 import { LinksEditor, SubProjectsEditor } from './shared';
 import { RichTextEditor } from './rich-text-editor';
 import { ImageUrlField } from './image-field';
-import { PhotoField, SchoolLogoField } from './photo-field';
+import { PhotoField } from './photo-field';
+import { SchoolLogoField } from './school-logo-field';
 import { MODULE_ORDER, MODULE_META, DEFAULT_SCHOOL_LOGO_URL, formatDate, formatPeriod, type DateRange, type Module } from '@/lib/resume/schema';
 import type { Editor } from '@/lib/resume/editor';
 
@@ -266,7 +267,7 @@ function ItemFields({ variant, item, onChange, editor }: { variant: ListVariant;
           <Field label="专业"><input className={s.input} value={e.major} maxLength={60} onChange={(ev) => set({ major: ev.target.value })} /></Field>
           <Field label="开始"><DatePicker value={e.period.start} onChange={(v) => set({ period: { ...e.period, start: v ?? '' } })} precision={precisionOf(e.period.start)} /></Field>
           <Field label="结束"><DatePicker value={e.period.end} onChange={(v) => set({ period: { ...e.period, end: v } })} allowNow precision={precisionOf(e.period.end)} /></Field>
-          <Field label="校徽" className={s.spanFull} help="显示在纸面 / PDF 的学校名旁；默认东北大学校徽，可上传自定义校徽或粘贴图片地址，留空不显示">
+          <Field label="校徽" className={s.spanFull} help="显示在纸面 / PDF 的页眉顶部；支持校徽库搜索或本地上传，留空不显示">
             <div data-education-field="logo">
               <SchoolLogoField value={e.logoUrl ?? DEFAULT_SCHOOL_LOGO_URL} onChange={(logoUrl) => set({ logoUrl })} />
             </div>

@@ -222,7 +222,7 @@ export const ProjectItemSchema = z.preprocess(
 );
 export type ProjectItem = z.infer<typeof ProjectItemSchema>;
 
-/** 预设校徽图片地址（东北大学横版校徽）；渲染时会映射到随仓库自托管的镜像文件，见 lib/resume/school-logo.ts */
+/** 预设校徽图片地址（东北大学横版校徽）；渲染时会映射到数据库校徽库的图片接口，见 lib/resume/school-logo.ts */
 export const DEFAULT_SCHOOL_LOGO_URL = 'https://www.neu.edu.cn/images/libpic/logo.png';
 
 export const EducationItemSchema = z.object({

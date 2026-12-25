@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer } from 'drizzle-orm/sqlite-core';
+import { sqliteTable, text, integer, blob } from 'drizzle-orm/sqlite-core';
 import type { ResumeContent, ResumeTypography } from '@/lib/resume/schema';
 
 /**
@@ -23,3 +23,20 @@ export const resumes = sqliteTable('resumes', {
 
 export type ResumeRow = typeof resumes.$inferSelect;
 export type ResumeInsert = typeof resumes.$inferInsert;
+
+/**
+ * 校徽库（预设校徽）：图片以 BLOB 存库，随 SQLite 数据卷一起备份 / 迁移；
+ * 当前仅收录东北大学（迁移 0006 写入种子行），后续可继续追加学校。
+ */
+export const schoolLogos = sqliteTable('school_logos', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  /** 逗号分隔的别名 / 缩写，搜索时与 name 一起模糊匹配 */
+  aliases: text('aliases').notNull().default(''),
+  mime: text('mime').notNull().default('image/png'),
+  image: blob('image', { mode: 'buffer' }).notNull(),
+  width: integer('width').notNull().default(0),
+  height: integer('height').notNull().default(0),
+  sort: integer('sort').notNull().default(0),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().$defaultFn(() => new Date()),
+});

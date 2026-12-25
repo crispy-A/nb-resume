@@ -5,8 +5,6 @@ import { useRef, useState } from 'react';
 import { Icon } from '@/components/ui/icon';
 import { toast } from '@/components/ui/form';
 import { withBase } from '@/lib/base-path';
-import { DEFAULT_SCHOOL_LOGO_URL } from '@/lib/resume/schema';
-import { isPresetSchoolLogo, resolveSchoolLogo } from '@/lib/resume/school-logo';
 import s from '@/components/ui/ui.module.css';
 import f from './fields.module.css';
 
@@ -79,58 +77,6 @@ export function PhotoField({ value, onChange }: { value: string; onChange: (valu
           onChange={(ev) => onChange(ev.target.value)}
         />
         <p className={f.photoHint}>建议 5:7 竖版证件照（PNG / JPEG / WebP / GIF，≤4MB）；A4 预览与 PDF 按纯矩形原图比例裁切展示。</p>
-      </div>
-    </div>
-  );
-}
-
-/**
- * 校徽字段（教育经历模块）
- * 默认值是东北大学校徽外链；预览 / 纸面 / PDF 渲染时映射到随仓库自托管的镜像文件（见 lib/resume/school-logo.ts）。
- */
-export function SchoolLogoField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
-  const { inputRef, uploading, pick, onFile } = useImageUpload(onChange);
-  const preview = resolveSchoolLogo(value);
-  const preset = isPresetSchoolLogo(value);
-  return (
-    <div className={f.logoField} data-logo-field>
-      <div className={f.logoPreview} data-logo-preview>
-        {preview ? <img src={preview} alt="校徽预览" /> : <span>无校徽</span>}
-      </div>
-      <div className={f.logoControls}>
-        <div className={f.photoActions}>
-          <input
-            ref={inputRef}
-            type="file"
-            accept="image/png,image/jpeg,image/webp,image/gif"
-            className={f.fileInput}
-            aria-label="上传校徽"
-            onChange={(ev) => void onFile(ev.target.files?.[0])}
-          />
-          <button type="button" className={f.uploadBtn} disabled={uploading} onClick={pick}>
-            <Icon name="upload" size={13} />
-            {uploading ? '上传中…' : '上传校徽'}
-          </button>
-          <button type="button" className={f.uploadBtn} disabled={preset} onClick={() => onChange(DEFAULT_SCHOOL_LOGO_URL)}>
-            使用默认校徽
-          </button>
-          {value && (
-            <button type="button" className={f.removeBtn} onClick={() => onChange('')}>
-              <Icon name="trash" size={13} />
-              清除
-            </button>
-          )}
-        </div>
-        <input
-          className={s.input}
-          type="url"
-          placeholder="校徽图片地址"
-          aria-label="校徽图片地址"
-          maxLength={500}
-          value={value}
-          onChange={(ev) => onChange(ev.target.value)}
-        />
-        <p className={f.photoHint}>默认东北大学校徽；建议上传站内图片，外链校徽在 PDF 中可能无法加载。</p>
       </div>
     </div>
   );

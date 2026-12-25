@@ -92,6 +92,26 @@ async function api() {
   // CSRF：跨站 Origin 的改写请求必须被拒
   const forbidden = await call('/api/resumes', { method: 'POST', body: { title: 'x' }, headers: { origin: 'https://evil.example' } });
   check('跨站 Origin 的写请求被拒绝', forbidden.status, 403);
+  // 校徽库（数据库 school_logos）：搜索 + 图片接口
+  const logoSearch = await call(`/api/school-logos?q=${encodeURIComponent('东北')}`);
+  const logoItem = logoSearch.json?.items?.[0];
+  check('校徽库搜索：按学校名匹配东北大学并返回图片接口地址', [
+    logoSearch.status, logoSearch.json?.items?.length, logoItem?.id, logoItem?.name, logoItem?.width, logoItem?.height,
+    (logoItem?.url ?? '').includes('/api/school-logos/neu/image'),
+  ], [200, 1, 'neu', '东北大学', 309, 83, true]);
+  check('校徽库搜索：空查询返回全部（当前收录东北大学），别名 / 英文也能命中', [
+    (await call('/api/school-logos')).json?.items?.length,
+    (await call('/api/school-logos?q=东大')).json?.items?.[0]?.id,
+    (await call(`/api/school-logos?q=${encodeURIComponent('NEU')}`)).json?.items?.[0]?.id,
+    (await call(`/api/school-logos?q=${encodeURIComponent('不存在的学校')}`)).json?.items?.length,
+  ], [1, 'neu', 'neu', 0]);
+  const logoImage = await fetch(`${BASE}/api/school-logos/neu/image`, { headers: { cookie } });
+  const logoBuf = Buffer.from(await logoImage.arrayBuffer());
+  check('校徽库图片接口：返回 PNG BLOB（11036B），未登录 401', [
+    logoImage.status, logoImage.headers.get('content-type'), logoBuf.length, logoBuf.subarray(0, 8).toString('hex'),
+    (await fetch(`${BASE}/api/school-logos/neu/image`)).status,
+    (await call('/api/school-logos?q=neu', { headers: { cookie: '' } })).status,
+  ], [200, 'image/png', 11036, '89504e470d0a1a0a', 401, 401]);
   return true;
 }
 
@@ -249,7 +269,7 @@ async function browser(resume) {
       const avatarImg = avatar?.querySelector('img');
       const avatarCs = avatar ? getComputedStyle(avatar) : null;
       return !!header && header.textContent.includes('陈可欣')
-        && !!logo && logo.complete && logo.naturalWidth > 0 && (logo.getAttribute('src') ?? '').includes('/school-logos/neu.png')
+        && !!logo && logo.complete && logo.naturalWidth > 0 && (logo.getAttribute('src') ?? '').includes('/api/school-logos/neu/image')
         && !!avatarImg && avatarImg.complete && avatarImg.naturalWidth > 0 && avatarCs && avatarCs.borderRadius === '0px' && avatarCs.backgroundColor === 'rgba(0, 0, 0, 0)'
         && !!(avatar.getBoundingClientRect().height > avatar.getBoundingClientRect().width)
         && !sheet.querySelector('img[class*="campusEntryLogo"]')
@@ -312,19 +332,124 @@ async function browser(resume) {
     check('统一状态区：只显示保存状态「已保存」', await waitFor(`document.querySelector('[data-status]')?.textContent.includes('已保存')`), true);
     check('发布 UI 已全部移除：无发布按钮、无首次发布任务条', await ev(`!document.querySelector('button[aria-label="发布"]') && !document.querySelector('[data-first-publish]') && !document.body.textContent.includes('发布修改')`), true);
     check('编辑器有图片上传入口', await ev(`document.querySelectorAll('input[type="file"][accept*="image/png"]').length >= 1`), true);
-    check('编辑器：个人信息有个人照片上传预览，教育经历有校徽字段（默认东北大学 URL + 本地预览）', await ev(`(() => {
+    check('编辑器：个人信息有个人照片上传预览，教育经历有校徽字段（数据库校徽预览，无 URL 输入框）', await ev(`(() => {
       const pf = document.querySelector('[data-basics-field="avatar"] [data-photo-field]');
       const pimg = pf?.querySelector('[data-photo-preview] img');
       const lf = document.querySelector('[data-education-field="logo"] [data-logo-field]');
       const limg = lf?.querySelector('[data-logo-preview] img');
-      const linp = lf?.querySelector('input[aria-label="校徽图片地址"]');
+      const openBtn = lf?.querySelector('[data-logo-open]');
       const labels = [...document.querySelectorAll('label')].map((l) => l.textContent.trim());
       return !!pf && !!pimg && pimg.complete && pimg.naturalWidth > 0
         && !!lf && !!limg && limg.complete && limg.naturalWidth > 0
-        && (limg.getAttribute('src') ?? '').includes('/school-logos/neu.png')
-        && linp?.value === 'https://www.neu.edu.cn/images/libpic/logo.png'
+        && (limg.getAttribute('src') ?? '').includes('/api/school-logos/neu/image')
+        && !!openBtn && openBtn.textContent.includes('更换校徽')
+        && lf.querySelectorAll('input').length === 0
+        && !lf.textContent.includes('校徽图片地址')
         && labels.includes('个人照片') && labels.includes('校徽');
     })()`), true);
+
+    // 校徽弹窗：校徽库搜索 / 下拉选项 / 预览 / 取消与确定 / 本地上传（1MB 校验）
+    const openLogoDialog = async () => {
+      await ev(`document.querySelector('[data-logo-field] [data-logo-open]')?.click(); 1`);
+      return waitFor(`!!document.querySelector('[data-logo-dialog]')`, 5000);
+    };
+    const closeLogoDialogByBtn = async () => {
+      await ev(`document.querySelector('[data-logo-cancel]')?.click(); 1`);
+      return waitFor(`!document.querySelector('[data-logo-dialog]')`, 5000);
+    };
+    const setLogoSearch = async (value) => {
+      await ev(`(() => { const el = document.querySelector('[data-logo-search]'); window.__set(el, ${JSON.stringify(value)}); return 1; })()`);
+    };
+    const logoOfResume = async () => (await call(`/api/resumes/${resume.id}`)).json?.resume?.content?.modules?.find((m) => m.type === 'education')?.items?.[0]?.logoUrl;
+    check('校徽弹窗：打开后展示校徽库搜索（当前东北大学）与本地上传，确认按钮初始禁用', [
+      await openLogoDialog(),
+      await waitFor(`!!document.querySelector('[data-logo-option="neu"]')`, 5000),
+      await ev(`(() => {
+        const d = document.querySelector('[data-logo-dialog]');
+        if (!d) return false;
+        const img = d.querySelector('[data-logo-option="neu"] img');
+        return d.querySelector('h2')?.textContent === '添加校徽'
+          && d.querySelectorAll('input[type="url"]').length === 0
+          && d.querySelector('[data-logo-search]')?.value === ''
+          && d.textContent.includes('校徽库')
+          && d.textContent.includes('不超过 1MB')
+          && d.querySelector('[data-logo-option="neu"]')?.textContent.includes('东北大学')
+          && !!img && img.getAttribute('src')?.includes('/api/school-logos/neu/image')
+          && d.querySelector('[data-logo-confirm]')?.disabled === true;
+      })()`),
+    ], [true, true, true]);
+    await setLogoSearch('不存在的学校');
+    check('校徽弹窗：搜索无匹配时展示空状态', await waitFor(`document.querySelector('[data-logo-empty]')?.textContent.includes('未找到匹配')`, 5000), true);
+    await setLogoSearch('东北');
+    check('校徽弹窗：输入学校名下拉匹配东北大学，选中后预览区展示数据库校徽', [
+      await waitFor(`!!document.querySelector('[data-logo-option="neu"]')`, 5000),
+      await ev(`document.querySelector('[data-logo-option="neu"]')?.click(); true`),
+      await waitFor(`(() => { const img = document.querySelector('[data-logo-dialog-preview] img'); return !!img && img.complete && img.naturalWidth > 0 && (img.getAttribute('src') ?? '').includes('/api/school-logos/neu/image') && document.querySelector('[data-logo-confirm]')?.disabled === false; })()`, 5000),
+    ], [true, true, true]);
+    const logoBeforeCancel = await logoOfResume();
+    check('校徽弹窗：取消不改动原校徽', [await closeLogoDialogByBtn(), await logoOfResume()], [true, logoBeforeCancel]);
+    check('校徽弹窗：重新打开选择东北大学并确定 → 写入校徽库接口地址', await (async () => {
+      if (!(await openLogoDialog())) return false;
+      if (!(await waitFor(`!!document.querySelector('[data-logo-option="neu"]')`, 5000))) return false;
+      await ev(`document.querySelector('[data-logo-option="neu"]')?.click(); 1`);
+      await ev(`document.querySelector('[data-logo-confirm]')?.click(); 1`);
+      const closed = await waitFor(`!document.querySelector('[data-logo-dialog]')`, 5000);
+      let saved = '';
+      for (let i = 0; i < 30; i++) {
+        saved = (await logoOfResume()) ?? '';
+        if (saved.includes('/api/school-logos/neu/image')) break;
+        await sleep(200);
+      }
+      const loaded = await waitFor(`(() => { const img = document.querySelector('[data-logo-field] [data-logo-preview] img'); return !!img && img.complete && img.naturalWidth > 0 && (img.getAttribute('src') ?? '').includes('/api/school-logos/neu/image'); })()`, 5000);
+      return closed && loaded && saved.includes('/api/school-logos/neu/image');
+    })(), true);
+    check('校徽弹窗：本地上传可预览并满足 1MB 校验提示', await (async () => {
+      if (!(await openLogoDialog())) return false;
+      const pngB64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+      await ev(`(() => {
+        const d = document.querySelector('[data-logo-dialog]');
+        const input = d?.querySelector('[data-logo-local-input]');
+        const big = new File([new Uint8Array(1024 * 1024 + 1)], 'big.png', { type: 'image/png' });
+        const dtBig = new DataTransfer(); dtBig.items.add(big); input.files = dtBig.files;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        return 1;
+      })()`);
+      const bigErr = await waitFor(`document.querySelector('[data-logo-dialog] [role="alert"]')?.textContent.includes('1MB')`, 5000);
+      await ev(`(() => {
+        const d = document.querySelector('[data-logo-dialog]');
+        const input = d?.querySelector('[data-logo-local-input]');
+        const bin = atob(${JSON.stringify(pngB64)});
+        const bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const file = new File([bytes], 'logo.png', { type: 'image/png' });
+        const dt = new DataTransfer(); dt.items.add(file); input.files = dt.files;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        return 1;
+      })()`);
+      const previewBlob = await waitFor(`document.querySelector('[data-logo-dialog-preview] img')?.getAttribute('src')?.startsWith('blob:') === true`, 5000);
+      await ev(`document.querySelector('[data-logo-confirm]')?.click(); 1`);
+      const closed = await waitFor(`!document.querySelector('[data-logo-dialog]')`, 10000);
+      let saved = '';
+      for (let i = 0; i < 40; i++) {
+        saved = (await logoOfResume()) ?? '';
+        if (saved.includes('/api/uploads/')) break;
+        await sleep(200);
+      }
+      return bigErr && previewBlob && closed && saved.includes('/api/uploads/');
+    })(), true);
+    check('校徽弹窗：从本地上传切回校徽库东北大学（后续版式检查使用数据库校徽）', await (async () => {
+      if (!(await openLogoDialog())) return false;
+      if (!(await waitFor(`!!document.querySelector('[data-logo-option="neu"]')`, 5000))) return false;
+      await ev(`document.querySelector('[data-logo-option="neu"]')?.click(); 1`);
+      await ev(`document.querySelector('[data-logo-confirm]')?.click(); 1`);
+      const closed = await waitFor(`!document.querySelector('[data-logo-dialog]')`, 5000);
+      let saved = '';
+      for (let i = 0; i < 30; i++) {
+        saved = (await logoOfResume()) ?? '';
+        if (saved.includes('/api/school-logos/neu/image')) break;
+        await sleep(200);
+      }
+      return closed && saved.includes('/api/school-logos/neu/image');
+    })(), true);
     // 低频动作收在顶栏「更多」菜单里：下载 PDF、退出登录、删除简历；打印 / 导出 JSON 已删除
     const openMore = async () => { await ev(`document.querySelector('header button[aria-label="更多操作"]')?.click(); 1`); return waitFor(`!!document.querySelector('header [role="menu"]')`, 5000); };
     const closeMore = async () => { await ev(`document.querySelector('header button[aria-label="更多操作"]')?.click(); 1`); return waitFor(`!document.querySelector('header [role="menu"]')`, 5000); };
@@ -414,7 +539,7 @@ async function browser(resume) {
       const img = avatar?.querySelector('img');
       const cs = avatar ? getComputedStyle(avatar) : null;
       return sheet?.dataset.layout === 'twoColumn'
-        && !!hlogo && hlogo.complete && hlogo.naturalWidth > 0 && (hlogo.getAttribute('src') ?? '').includes('/school-logos/neu.png')
+        && !!hlogo && hlogo.complete && hlogo.naturalWidth > 0 && (hlogo.getAttribute('src') ?? '').includes('/api/school-logos/neu/image')
         && !inlineLogo
         && !!img && img.complete && img.naturalWidth > 0 && cs?.borderRadius === '0px'
         && !!header && getComputedStyle(header).borderBottomWidth === '0px'
@@ -441,7 +566,7 @@ async function browser(resume) {
       const cs = getComputedStyle(avatar);
       return sheet.dataset.layout === 'academic' && cs.borderRadius === '0px'
         && img.complete && img.naturalWidth > 0
-        && !!hlogo && hlogo.complete && hlogo.naturalWidth > 0 && (hlogo.getAttribute('src') ?? '').includes('/school-logos/neu.png')
+        && !!hlogo && hlogo.complete && hlogo.naturalWidth > 0 && (hlogo.getAttribute('src') ?? '').includes('/api/school-logos/neu/image')
         && !!lr && lr.right <= hr.right + 1 && lr.top - hr.top < 4
         && getComputedStyle(header).borderBottomWidth === '0px'
         && !sheet.querySelector('img[class*="entryLogo"], img[class*="campusEntryLogo"]')

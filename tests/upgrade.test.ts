@@ -81,4 +81,24 @@ test('旧库升级：删除发布两列，保留当前 content，已发布与未
   // 3) 迁移幂等：再跑一遍不会动任何东西
   runMigrations();
   assert.equal(nameOf((await repo.getResumeBySlug('old-draft'))!.content), '未发布的新内容');
+
+  // 4) 0006 校徽库：建表并写入东北大学种子行（BLOB 309×83 PNG），搜索可按名称 / 别名命中
+  const library = await import('../lib/resume/school-logo-library');
+  const all = await library.searchSchoolLogos('');
+  assert.equal(all.length, 1);
+  assert.deepEqual(
+    all.map((x) => [x.id, x.name, x.width, x.height, x.url]),
+    [['neu', '东北大学', 309, 83, '/api/school-logos/neu/image']],
+  );
+  assert.deepEqual((await library.searchSchoolLogos('东北')).map((x) => x.id), ['neu']);
+  assert.deepEqual((await library.searchSchoolLogos('neu')).map((x) => x.id), ['neu']);
+  assert.deepEqual((await library.searchSchoolLogos('東北大學')).map((x) => x.id), ['neu']);
+  assert.deepEqual(await library.searchSchoolLogos('不存在的学校'), []);
+  assert.deepEqual(await library.searchSchoolLogos('东北', 0).then((r) => r.map((x) => x.id)), ['neu'], 'limit 过小回落到 1 条');
+  const logo = await library.getSchoolLogoImage('neu');
+  assert.ok(logo);
+  assert.equal(logo.mime, 'image/png');
+  assert.equal(logo.image.length, 11036);
+  assert.equal(logo.image.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', '种子图片是 PNG');
+  assert.equal(await library.getSchoolLogoImage('missing'), null);
 });

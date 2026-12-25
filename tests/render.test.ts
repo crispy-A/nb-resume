@@ -39,18 +39,25 @@ test('只输出可见且完整的条目；隐藏模块整体不出现', () => {
   assert.deepEqual(entriesOf(content, 'custom').map((e) => e.primary), ['ant-design · Contributor']);
 });
 
-test('教育经历校徽：默认预设东北大学校徽，渲染时映射到站内静态文件；清空不显示；自定义地址保留', () => {
+test('教育经历校徽：默认预设东北大学校徽，渲染时映射到校徽库接口；清空不显示；上传地址保留', () => {
   const content = buildDefaultContent();
   const education = content.modules.find((m) => m.type === 'education')!;
   // 默认模板与新建条目都带预设外链
   const first = education.items[0] as { logoUrl?: string };
   assert.equal(first.logoUrl, 'https://www.neu.edu.cn/images/libpic/logo.png');
-  // 渲染 IR 换成站内静态文件（不访问外网，PDF 也能加载）
-  assert.equal(entriesOf(content, 'education')[0].logoUrl, '/school-logos/neu.png');
+  // 渲染 IR 换成校徽库图片接口（数据库读取，不访问外网，PDF 也能加载）
+  assert.equal(entriesOf(content, 'education')[0].logoUrl, '/api/school-logos/neu/image');
+  // 旧静态路径 / 已保存的校徽库接口地址都归一化到同一个接口（不重复加 basePath）
+  first.logoUrl = '/school-logos/neu.png';
+  assert.equal(entriesOf(content, 'education')[0].logoUrl, '/api/school-logos/neu/image');
+  first.logoUrl = '/api/school-logos/neu/image';
+  assert.equal(entriesOf(content, 'education')[0].logoUrl, '/api/school-logos/neu/image');
+  first.logoUrl = '/api/school-logos/custom-school/image';
+  assert.equal(entriesOf(content, 'education')[0].logoUrl, '/api/school-logos/custom-school/image');
   // 清空 → 不渲染校徽
   first.logoUrl = '';
   assert.equal(entriesOf(content, 'education')[0].logoUrl, '');
-  // 上传的站内地址 / 自定义外链原样保留
+  // 本地上传的站内地址 / 旧自定义外链原样保留
   first.logoUrl = '/api/uploads/0123456789abcdef.png';
   assert.equal(entriesOf(content, 'education')[0].logoUrl, '/api/uploads/0123456789abcdef.png');
   first.logoUrl = 'https://example.com/logo.png';
