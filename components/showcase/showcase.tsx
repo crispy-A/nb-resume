@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import s from './showcase.module.css';
 import { Icon } from '@/components/ui/icon';
-import { toBlocks, THEMES, type Block, type Entry } from '@/lib/resume/render';
+import { blockHasContent, toBlocks, THEMES, type Block, type Entry } from '@/lib/resume/render';
 import type { ModuleType, Resume, ThemeId } from '@/lib/resume/schema';
 import { typographyCssVars } from '@/lib/resume/typography';
 import { richTextToPlainText } from '@/lib/resume/rich-text';
@@ -31,11 +31,9 @@ const RAIL_TYPES = new Set<string>(['skills', 'credentials', 'languages']);
 
 const isSectionBlock = (b: Block): b is SectionBlock => b.kind !== 'basics';
 
-/** 条目被必填过滤掉后可能为空，空区块不渲染、不进 TOC */
+/** 条目被必填过滤掉后可能为空，空区块不渲染、不进 TOC（与纸面 Sheet 共用同一套规则） */
 function hasContent(b: SectionBlock): boolean {
-  if (b.kind === 'about') return !!(b.body || b.traits.length > 0);
-  if (b.kind === 'skills') return b.groups.length > 0;
-  return b.entries.length > 0;
+  return blockHasContent(b);
 }
 
 /** 「展示页精选」的条目排在前面（项目与经历共用同一语义） */

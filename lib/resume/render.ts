@@ -266,6 +266,14 @@ export function toBlocks(content: ResumeContent): Block[] {
   return out;
 }
 
+/** 该区块是否有可展示内容（条目被必填过滤后可能为空；空区块在纸面预览 / PDF / 展示页都不渲染） */
+export function blockHasContent(block: Block): boolean {
+  if (block.kind === 'basics') return true;
+  if (block.kind === 'about') return Boolean(block.body.trim() || block.traits.length > 0);
+  if (block.kind === 'skills') return block.groups.length > 0;
+  return block.entries.length > 0;
+}
+
 export interface ThemeMeta {
   id: ThemeId;
   name: string;

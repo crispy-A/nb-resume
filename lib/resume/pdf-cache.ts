@@ -17,7 +17,8 @@ import { join } from 'node:path';
  * 若以后 PDF 开始依赖其它字段（例如 theme），要同步加进 pdfFingerprint 的输入。
  */
 
-export const PDF_RENDERER_VERSION = 1;
+/** 改 Sheet 结构 / 纸面 CSS / PDF 内部模板 / 字体时 +1，旧缓存统一失效（v2：双栏打印分页与背景修复） */
+export const PDF_RENDERER_VERSION = 2;
 
 export interface PdfFingerprintInput {
   layout?: string | null;

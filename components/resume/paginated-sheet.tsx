@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { LayoutId, ResumeContent, ResumeTypography } from '@/lib/resume/schema';
+import { computeVerticalBands, type PageBand, type VerticalInterval } from '@/lib/resume/pagination';
 import { SheetFlow } from './sheet';
 import p from './paginated-sheet.module.css';
 
@@ -17,8 +18,9 @@ import p from './paginated-sheet.module.css';
  * 尺寸与 sheet.module.css 的 [data-paged] 规则保持一致：版心 360×530，页面 420×594（A4 比例）。
  *
  * 双栏经典是例外：它的 .columns 是 grid，放进多栏会被拆成上下堆叠的 main / side（丢掉了并排关系）。
- * 因此双栏在分页预览里按连续纸面的方式纵向切片：整张两栏纸渲染一次，每页显示高度 530px 的一段；
- * 侧栏跟随内容自然结束，后续页只剩主栏。其它三套版式都用真正的多栏分页。
+ * 因此双栏在分页预览里按连续纸面的方式纵向切片：整张两栏纸渲染一次，按高度分成若干段（每段最多 530px）。
+ * 切片边界会按文本行 / 图片的纵向区间做吸附（lib/resume/pagination.ts）：切线若落在某一行中间，
+ * 就把这一行整体推到下一页，避免上一页最后一行被裁掉一半。
  */
 
 const PAGE_WIDTH = 420;
@@ -36,9 +38,46 @@ interface PaginatedSheetProps {
   onPageCountChange?: (count: number) => void;
 }
 
+function sameBands(a: PageBand[], b: PageBand[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (Math.abs(a[i].start - b[i].start) > 0.01 || Math.abs(a[i].height - b[i].height) > 0.01) return false;
+  }
+  return true;
+}
+
+/** 收集连续纸面里所有文本行 / 图片 / SVG 的纵向区间（坐标相对 flow 顶部，换算回未缩放布局 px），作为不可切分的障碍物 */
+function collectObstacles(flow: HTMLElement): VerticalInterval[] {
+  const flowRect = flow.getBoundingClientRect();
+  // 预览区支持 CSS zoom（缩放 70%~140%）：getBoundingClientRect 返回的是缩放后的屏幕像素，
+  // 而 scrollHeight / 样式里的 px 是未缩放布局像素，统一除以 zoom 比例避免缩放后量错分页位置
+  const zoom = flowRect.width > 0 ? flowRect.width / FLOW_WIDTH : 1;
+  const flowTop = flowRect.top;
+  const obstacles: VerticalInterval[] = [];
+  const range = document.createRange();
+  const walker = document.createTreeWalker(flow, NodeFilter.SHOW_TEXT);
+  let node: Node | null;
+  while ((node = walker.nextNode())) {
+    if (!node.textContent || !node.textContent.trim()) continue;
+    range.selectNodeContents(node);
+    for (const rect of Array.from(range.getClientRects())) {
+      if (rect.width < 1 || rect.height < 1) continue;
+      // 顶部多留 0.5px 安全余量，抵消浏览器亚像素 / zoom 换算的取整误差
+      obstacles.push([(rect.top - flowTop) / zoom - 0.5, (rect.bottom - flowTop) / zoom]);
+    }
+  }
+  for (const el of Array.from(flow.querySelectorAll('img, svg'))) {
+    const rect = el.getBoundingClientRect();
+    if (rect.width < 1 || rect.height < 1) continue;
+    obstacles.push([(rect.top - flowTop) / zoom, (rect.bottom - flowTop) / zoom]);
+  }
+  return obstacles;
+}
+
 export function PaginatedSheet({ content, layout = 'classic', typography, focusModuleId = null, onPageCountChange }: PaginatedSheetProps) {
-  const [pages, setPages] = useState(1);
+  const [bands, setBands] = useState<PageBand[]>([{ start: 0, height: FLOW_HEIGHT }]);
   const measureRef = useRef<HTMLDivElement>(null);
+  const pages = bands.length;
 
   useEffect(() => {
     const flow = measureRef.current?.querySelector<HTMLElement>('[data-sheet-flow]');
@@ -47,12 +86,19 @@ export function PaginatedSheet({ content, layout = 'classic', typography, focusM
     let raf = 0;
     const measure = () => {
       if (cancelled) return;
-      // 多栏：scrollWidth 包含所有溢出的栏（最后一栏右缘 = (栏数 - 1) * 400 + 360）；
-      // 双栏：grid 不参与多栏，按连续纸面的真实高度纵向切片。
-      const count = layout === 'twoColumn'
-        ? Math.max(1, Math.ceil(flow.scrollHeight / FLOW_HEIGHT))
-        : Math.max(1, Math.ceil(flow.scrollWidth / STRIDE));
-      setPages((prev) => (prev === count ? prev : count));
+      let next: PageBand[];
+      if (layout === 'twoColumn') {
+        // 双栏：连续纸面纵向切段，切线吸附到文本行边界，避免把一行切成两半
+        const flowRect = flow.getBoundingClientRect();
+        const zoom = flowRect.width > 0 ? flowRect.width / FLOW_WIDTH : 1;
+        const total = Math.max(flow.scrollHeight, Math.round(flowRect.height / zoom));
+        next = computeVerticalBands(total, collectObstacles(flow), FLOW_HEIGHT);
+      } else {
+        // 多栏：scrollWidth 包含所有溢出的栏（最后一栏右缘 = (栏数 - 1) * 400 + 360）
+        const count = Math.max(1, Math.ceil(flow.scrollWidth / STRIDE));
+        next = Array.from({ length: count }, () => ({ start: 0, height: FLOW_HEIGHT }));
+      }
+      setBands((prev) => (sameBands(prev, next) ? prev : next));
     };
     measure();
     raf = requestAnimationFrame(measure);
@@ -86,7 +132,7 @@ export function PaginatedSheet({ content, layout = 'classic', typography, focusM
         <SheetFlow content={content} layout={layout} typography={typography} focusModuleId={focusModuleId} continuous={layout === 'twoColumn'} />
       </div>
 
-      {Array.from({ length: pages }, (_, i) => (
+      {bands.map((band, i) => (
         <div className={p.pageWrap} key={i}>
           <div
             className={p.page}
@@ -94,10 +140,15 @@ export function PaginatedSheet({ content, layout = 'classic', typography, focusM
             data-page-number={i + 1}
             style={{ width: PAGE_WIDTH, height: PAGE_HEIGHT, padding: `${(PAGE_HEIGHT - FLOW_HEIGHT) / 2}px ${(PAGE_WIDTH - FLOW_WIDTH) / 2}px` }}
           >
-            <div className={p.window} aria-hidden="true" inert style={{ width: FLOW_WIDTH, height: FLOW_HEIGHT }}>
+            <div
+              className={p.window}
+              aria-hidden="true"
+              inert
+              style={{ width: FLOW_WIDTH, height: layout === 'twoColumn' ? band.height : FLOW_HEIGHT }}
+            >
               <div
                 className={p.shift}
-                style={{ transform: layout === 'twoColumn' ? `translate3d(0, -${i * FLOW_HEIGHT}px, 0)` : `translate3d(-${i * STRIDE}px, 0, 0)` }}
+                style={{ transform: layout === 'twoColumn' ? `translate3d(0, -${band.start}px, 0)` : `translate3d(-${i * STRIDE}px, 0, 0)` }}
               >
                 <SheetFlow content={content} layout={layout} typography={typography} focusModuleId={focusModuleId} continuous={layout === 'twoColumn'} />
               </div>

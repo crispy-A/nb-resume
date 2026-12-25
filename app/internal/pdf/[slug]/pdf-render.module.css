@@ -19,12 +19,18 @@
   }
   .page {
     padding: 0;
-    background: white;
+    background: transparent;
+  }
+  /* 打印时整页白纸：body 铺白、纸面自身背景透明。否则页面的暖色底 + .sheetWrap 的分片背景
+     会在跨页时只盖住部分内容（第 2 页出现上白下米色的色块分界） */
+  :global(html),
+  :global(body) {
+    background: #fff !important;
   }
   .paper {
     max-width: none;
   }
-  /* 覆盖 Sheet 的阴影和宽度限制；--s: 1.7 让纸面字号 / 间距达到 A4 正文约 11pt */
+  /* 覆盖 Sheet 的阴影、宽度限制与背景；--s: 1.7 让纸面字号 / 间距达到 A4 正文约 11pt */
   .paper > :global(*) {
     --s: 1.7 !important;
     max-width: none !important;
@@ -32,6 +38,7 @@
     aspect-ratio: auto !important;
     box-shadow: none !important;
     padding: 0 !important;
+    background: transparent !important;
   }
   :global(a) {
     color: inherit !important;

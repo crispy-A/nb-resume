@@ -1,5 +1,5 @@
 import s from './sheet.module.css';
-import { toBlocks, type BasicsBlock, type Block, type Entry } from '@/lib/resume/render';
+import { blockHasContent, toBlocks, type BasicsBlock, type Block, type Entry } from '@/lib/resume/render';
 import type { LayoutId, ModuleType, ResumeContent, ResumeTypography } from '@/lib/resume/schema';
 import { typographyCssVars } from '@/lib/resume/typography';
 import { Icon, type IconName } from '@/components/ui/icon';
@@ -23,7 +23,8 @@ const SIDE_TYPES = new Set<string>(['skills', 'credentials', 'languages']);
  * 编辑器的「A4 分页预览」用下面的 SheetFlow + PaginatedSheet 按列切页；SheetFlow 本身仍是纯展示。
  */
 export function Sheet({ content, layout = 'classic', typography, focusModuleId, className }: SheetProps) {
-  const blocks = toBlocks(content);
+  // 空区块（条目全被必填过滤掉）不渲染，避免只留一个空标题
+  const blocks = toBlocks(content).filter(blockHasContent);
   return (
     <div className={`${s.sheetWrap} ${className ?? ''}`} data-sheet data-layout={layout} style={typographyCssVars(typography)}>
       {blocks.length === 0 && <div className={s.emptyHint}>从左侧添加模块开始</div>}
@@ -39,7 +40,7 @@ export function Sheet({ content, layout = 'classic', typography, focusModuleId, 
  * 高度固定为一页 A4 的版心、每个 column = 一页；PaginatedSheet 再把每个 column 平移裁切出来。
  */
 export function SheetFlow({ content, layout = 'classic', typography, focusModuleId, continuous = false }: Omit<SheetProps, 'className'> & { continuous?: boolean }) {
-  const blocks = toBlocks(content);
+  const blocks = toBlocks(content).filter(blockHasContent);
   return (
     <div
       className={`${s.sheet} ${s.flowSheet}`}

@@ -514,6 +514,4 @@
   .header, .entry, .subproject { break-inside: avoid; }
   .sectionTitle { break-after: avoid; }
   .sheetWrap { break-inside: auto; }
-  /* 双栏版式的侧栏在分页时整体保持在第一页内 */
-  .columns { break-inside: avoid; }
 }

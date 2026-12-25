@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { toBlocks, type Block } from '../lib/resume/render';
+import { blockHasContent, toBlocks, type Block } from '../lib/resume/render';
 import { buildDefaultContent } from '../lib/resume/default-content';
 import type { ResumeContent } from '../lib/resume/schema';
 
@@ -10,6 +10,24 @@ const entriesOf = (content: ResumeContent, type: string): Entries['entries'] => 
   assert.ok(block && block.kind === 'entries', `没有 ${type} 的 entries 区块`);
   return block.entries;
 };
+
+test('空区块判定：条目为空 / 技能组为空 / 简介为空的区块不展示', () => {
+  const content = buildDefaultContent();
+  const languages = content.modules.find((m) => m.type === 'languages')!;
+  languages.visible = true;
+  languages.items = [];
+  const langBlock = toBlocks(content).find((b) => b.moduleType === 'languages');
+  assert.ok(langBlock);
+  assert.equal(blockHasContent(langBlock!), false, '语言条目为空时标题不应展示');
+
+  const education = content.modules.find((m) => m.type === 'education')!;
+  const eduBlock = toBlocks({ ...content, modules: [{ ...education, items: [] }] })[0];
+  assert.equal(blockHasContent(eduBlock), false, '必填条目被过滤后区块为空');
+  assert.equal(blockHasContent({ kind: 'about', moduleId: 'x', moduleType: 'about', title: '简介', body: '  ', traits: [] }), false);
+  assert.equal(blockHasContent({ kind: 'about', moduleId: 'x', moduleType: 'about', title: '简介', body: '有内容', traits: [] }), true);
+  assert.equal(blockHasContent({ kind: 'skills', moduleId: 'x', moduleType: 'skills', title: '技能', groups: [], showLevels: false }), false);
+  assert.equal(blockHasContent(toBlocks(content).find((b) => b.kind === 'basics')!), true, 'basics 始终展示');
+});
 
 test('只输出可见且完整的条目；隐藏模块整体不出现', () => {
   const content = buildDefaultContent();
