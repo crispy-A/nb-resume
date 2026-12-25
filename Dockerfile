@@ -43,6 +43,7 @@ ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium \
 
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+COPY --from=builder --chown=nextjs:nodejs /app/public ./public
 # 启动时自动迁移需要迁移文件；数据目录挂在卷上
 COPY --from=builder /app/db/migrations ./db/migrations
 RUN mkdir -p /app/data && chown nextjs:nodejs /app/data

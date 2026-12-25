@@ -101,27 +101,35 @@ function CampusSections({ blocks, focusModuleId }: { blocks: Block[]; focusModul
   const basics = blocks.find((b): b is BasicsBlock => b.kind === 'basics');
   const rest = blocks.filter((b): b is NonBasicsBlock => b.kind !== 'basics');
   const education = rest.find((b) => b.kind === 'entries' && b.moduleType === 'education');
-  const schoolName = education?.kind === 'entries' ? education.entries[0]?.primary ?? '' : '';
+  const firstEdu = education?.kind === 'entries' ? education.entries[0] : undefined;
+  const schoolName = firstEdu?.primary ?? '';
+  const schoolLogo = firstEdu?.logoUrl ?? '';
   return (
     <>
-      {basics && <CampusHeader block={basics} schoolName={schoolName} focused={basics.moduleId === focusModuleId} />}
+      {basics && <CampusHeader block={basics} schoolName={schoolName} schoolLogo={schoolLogo} focused={basics.moduleId === focusModuleId} />}
       {rest.map((block) => (
-        <CampusBlock key={block.moduleId} block={block} focused={block.moduleId === focusModuleId} />
+        <CampusBlock
+          key={block.moduleId}
+          block={block}
+          focused={block.moduleId === focusModuleId}
+          logoUsedEntryId={block.moduleType === 'education' ? firstEdu?.id : undefined}
+        />
       ))}
     </>
   );
 }
 
-function CampusHeader({ block, schoolName, focused }: { block: BasicsBlock; schoolName: string; focused: boolean }) {
+function CampusHeader({ block, schoolName, schoolLogo, focused }: { block: BasicsBlock; schoolName: string; schoolLogo: string; focused: boolean }) {
   const links = block.links.filter((l) => l.url);
   const hasContacts = Boolean(block.phone || block.email || block.location || links.length > 0);
-  const initial = Array.from(block.name.trim())[0] ?? '简';
   return (
     <section className={`${s.section} ${s.campusHeaderSection} ${focused ? s.sectionFocus : ''}`}>
-      <div className={s.campusHeader} data-resume-header="campus">
-        <div className={s.campusAvatar}>
-          {block.avatarUrl ? <img src={block.avatarUrl} alt="" /> : <span aria-hidden="true">{initial}</span>}
-        </div>
+      <div className={s.campusHeader} data-resume-header="campus" data-has-photo={block.avatarUrl ? 'true' : 'false'}>
+        {block.avatarUrl && (
+          <div className={s.campusAvatar}>
+            <img src={block.avatarUrl} alt="" />
+          </div>
+        )}
         <div className={s.campusIdentity}>
           <div className={s.campusName}>{block.name}</div>
           {hasContacts && (
@@ -142,12 +150,11 @@ function CampusHeader({ block, schoolName, focused }: { block: BasicsBlock; scho
               <span>{block.headline}</span>
             </div>
           )}
-          {block.summary && <p className={s.campusIntro}>{block.summary}</p>}
+          {/* 一句话简介（block.summary）只在展示页显示，不上纸面 / PDF */}
         </div>
-        {schoolName && (
+        {(schoolLogo || schoolName) && (
           <div className={s.campusSchool} aria-hidden="true">
-            <span className={s.campusCrest}>{Array.from(schoolName)[0]}</span>
-            <span className={s.campusSchoolName}>{schoolName}</span>
+            {schoolLogo ? <img className={s.campusSchoolLogo} src={schoolLogo} alt={schoolName ? `${schoolName}校徽` : '校徽'} /> : <span className={s.campusSchoolName}>{schoolName}</span>}
           </div>
         )}
       </div>
@@ -155,7 +162,7 @@ function CampusHeader({ block, schoolName, focused }: { block: BasicsBlock; scho
   );
 }
 
-function CampusBlock({ block, focused }: { block: NonBasicsBlock; focused: boolean }) {
+function CampusBlock({ block, focused, logoUsedEntryId }: { block: NonBasicsBlock; focused: boolean; logoUsedEntryId?: string }) {
   const cls = `${s.section} ${s.campusSection} ${focused ? s.sectionFocus : ''}`;
 
   if (block.kind === 'about') {
@@ -215,13 +222,13 @@ function CampusBlock({ block, focused }: { block: NonBasicsBlock; focused: boole
     <section className={cls}>
       <h3 className={s.sectionTitle}>{block.title}</h3>
       {block.entries.map((e) => (
-        <CampusEntry key={e.id} entry={e} moduleType={block.moduleType} />
+        <CampusEntry key={e.id} entry={e} moduleType={block.moduleType} hideLogo={e.id === logoUsedEntryId} />
       ))}
     </section>
   );
 }
 
-function CampusEntry({ entry: e, moduleType }: { entry: Entry; moduleType: ModuleType }) {
+function CampusEntry({ entry: e, moduleType, hideLogo }: { entry: Entry; moduleType: ModuleType; hideLogo?: boolean }) {
   const isEdu = moduleType === 'education';
   const isRich = moduleType === 'experience' || moduleType === 'projects';
   const hasDetail = isRich && Boolean(e.detail && e.detail.trim());
@@ -232,6 +239,7 @@ function CampusEntry({ entry: e, moduleType }: { entry: Entry; moduleType: Modul
     <article className={s.campusEntry}>
       <div className={s.campusEntryHead}>
         <div className={s.campusEntryTitle}>
+          {isEdu && !hideLogo && e.logoUrl && <img className={s.campusEntryLogo} src={e.logoUrl} alt="" />}
           {e.url ? <a href={e.url} target="_blank" rel="noopener noreferrer">{e.primary}</a> : e.primary}
         </div>
         {e.period && <time className={s.campusPeriod}>{e.period}</time>}
@@ -316,8 +324,12 @@ function BlockView({ block, focused, hideContact = false }: { block: Block; focu
     const hasContact = Boolean(block.location || block.email || block.phone || block.links.some((l) => l.url));
     return (
       <section className={cls}>
-        <div className={s.header}>
-          <div className={s.avatar}>{block.avatarUrl ? <img src={block.avatarUrl} alt="" /> : block.name.slice(0, 1)}</div>
+        <div className={s.header} data-has-photo={block.avatarUrl ? 'true' : 'false'}>
+          {block.avatarUrl && (
+            <div className={s.avatar}>
+              <img src={block.avatarUrl} alt="" />
+            </div>
+          )}
           <div>
             <div className={s.name}>{block.name}</div>
             {block.headline && <div className={s.headline}>{block.headline}</div>}
@@ -331,7 +343,7 @@ function BlockView({ block, focused, hideContact = false }: { block: Block; focu
                 ))}
               </div>
             )}
-            {block.summary && <p className={s.summary}>{block.summary}</p>}
+            {/* 一句话简介（block.summary）只在展示页显示，不上纸面 / PDF */}
           </div>
         </div>
       </section>
@@ -388,9 +400,12 @@ function BlockView({ block, focused, hideContact = false }: { block: Block; focu
         return (
           <div key={e.id} className={s.entry}>
             <div className={s.line1}>
-              <span>
-                {e.url ? <a href={e.url} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit' }}>{e.primary}</a> : e.primary}
-                {!isRichModule && e.secondary && <span style={{ fontWeight: 400, color: 'color-mix(in oklch, var(--sheet-fg) 70%, transparent)' }}> · {e.secondary}</span>}
+              <span className={s.entryTitle}>
+                <span className={s.entryPrimary}>
+                  {block.moduleType === 'education' && e.logoUrl && <img className={s.entryLogo} src={e.logoUrl} alt="" />}
+                  {e.url ? <a href={e.url} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit' }}>{e.primary}</a> : e.primary}
+                </span>
+                {!isRichModule && e.secondary && <span className={s.entrySecondary}> · {e.secondary}</span>}
               </span>
               {e.period && <time>{e.period}</time>}
             </div>

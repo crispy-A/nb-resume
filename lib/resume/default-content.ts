@@ -1,4 +1,4 @@
-import { createModule, type ResumeContent } from './schema';
+import { createModule, DEFAULT_SCHOOL_LOGO_URL, type ResumeContent } from './schema';
 
 /**
  * 空白起点：最常用的几个模块都在、字段留空，第一次用的人照着填即可。
@@ -44,6 +44,7 @@ export function buildDefaultContent(): ResumeContent {
         gpa: '3.7 / 4.0',
         courses: ['数据结构', '操作系统', '分布式系统', '人机交互'],
         honors: '',
+        logoUrl: DEFAULT_SCHOOL_LOGO_URL,
       },
     ],
   };

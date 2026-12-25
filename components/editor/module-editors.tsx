@@ -9,7 +9,8 @@ import { Icon } from '@/components/ui/icon';
 import { LinksEditor, SubProjectsEditor } from './shared';
 import { RichTextEditor } from './rich-text-editor';
 import { ImageUrlField } from './image-field';
-import { MODULE_ORDER, MODULE_META, formatDate, formatPeriod, type DateRange, type Module } from '@/lib/resume/schema';
+import { PhotoField, SchoolLogoField } from './photo-field';
+import { MODULE_ORDER, MODULE_META, DEFAULT_SCHOOL_LOGO_URL, formatDate, formatPeriod, type DateRange, type Module } from '@/lib/resume/schema';
 import type { Editor } from '@/lib/resume/editor';
 
 /** 日期精度由值推断：'YYYY-MM' → 月，其余（含空）→ 天 */
@@ -74,9 +75,9 @@ function BasicsEditor({ module, editor }: EditorProps & { module: Extract<Module
           <Field label="所在城市">
             <input className={s.input} value={b.location} maxLength={40} onChange={(e) => set({ location: e.target.value })} />
           </Field>
-          <Field label="头像 URL" help="留空则显示姓名首字">
+          <Field label="个人照片" className={s.spanFull} help="纸面预览与 PDF 按纯矩形展示，不做圆形或装饰">
             <div data-basics-field="avatar">
-              <ImageUrlField value={b.avatarUrl} onChange={(v) => set({ avatarUrl: v })} placeholder="https://…" />
+              <PhotoField value={b.avatarUrl} onChange={(v) => set({ avatarUrl: v })} />
             </div>
           </Field>
         </div>
@@ -85,7 +86,7 @@ function BasicsEditor({ module, editor }: EditorProps & { module: Extract<Module
       <section className={f.fieldGroup}>
         <h3 className={f.fieldGroupTitle}>展示信息</h3>
         <div className={s.formGrid}>
-          <Field label="一句话简介" className={s.spanFull} help={`${b.summary.length} / 300 字`}>
+          <Field label="一句话简介" className={s.spanFull} help={`${b.summary.length} / 300 字 · 仅用于展示页，不进入 A4 预览与 PDF`}>
             <textarea className={s.textarea} rows={3} maxLength={300} value={b.summary} onChange={(e) => set({ summary: e.target.value })} />
           </Field>
           <Field label="Hero 轮播头衔" className={s.spanFull} help="每行一个，最多 6 个，展示页打字轮播">
@@ -209,7 +210,7 @@ function buildEmptyItem(variant: ListVariant, id: string): unknown {
   const ymd = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   switch (variant) {
-    case 'education': return { id, school: '', degree: '本科', major: '', period: { start: ymd, end: ymd }, gpa: '', courses: [], honors: '' };
+    case 'education': return { id, school: '', degree: '本科', major: '', period: { start: ymd, end: ymd }, gpa: '', courses: [], honors: '', logoUrl: DEFAULT_SCHOOL_LOGO_URL };
     case 'experience': return { id, org: '', role: '', department: '', location: '', period: { start: ym, end: ym }, detail: '', submoduleMode: false, url: '', tags: [], subprojects: [], featured: false };
     case 'projects': return { id, name: '', role: '', department: '', location: '', period: { start: ym, end: ym }, detail: '', submoduleMode: false, summary: '', tags: [], subprojects: [], links: [], coverUrl: '', featured: true };
     case 'credentials': return { id, title: '', issuer: '', date: undefined, url: '', description: '' };
@@ -265,6 +266,11 @@ function ItemFields({ variant, item, onChange, editor }: { variant: ListVariant;
           <Field label="专业"><input className={s.input} value={e.major} maxLength={60} onChange={(ev) => set({ major: ev.target.value })} /></Field>
           <Field label="开始"><DatePicker value={e.period.start} onChange={(v) => set({ period: { ...e.period, start: v ?? '' } })} precision={precisionOf(e.period.start)} /></Field>
           <Field label="结束"><DatePicker value={e.period.end} onChange={(v) => set({ period: { ...e.period, end: v } })} allowNow precision={precisionOf(e.period.end)} /></Field>
+          <Field label="校徽" className={s.spanFull} help="显示在纸面 / PDF 的学校名旁；默认东北大学校徽，可上传自定义校徽或粘贴图片地址，留空不显示">
+            <div data-education-field="logo">
+              <SchoolLogoField value={e.logoUrl ?? DEFAULT_SCHOOL_LOGO_URL} onChange={(logoUrl) => set({ logoUrl })} />
+            </div>
+          </Field>
           <Field label="GPA"><input className={s.input} value={e.gpa} maxLength={20} placeholder="可选" onChange={(ev) => set({ gpa: ev.target.value })} /></Field>
           <Field label="主修课程" className={s.span2}><TagsInput value={e.courses} onChange={(courses) => set({ courses })} /></Field>
           <Field label="荣誉" className={s.spanFull}><input className={s.input} value={e.honors} maxLength={200} onChange={(ev) => set({ honors: ev.target.value })} /></Field>

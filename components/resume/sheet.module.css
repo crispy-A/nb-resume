@@ -73,36 +73,34 @@
 
 .header {
   display: grid;
-  grid-template-columns: calc(46px * var(--s)) minmax(0, 1fr);
+  grid-template-columns: calc(44px * var(--s)) minmax(0, 1fr);
   gap: calc(10px * var(--s));
   align-items: start;
   padding-bottom: calc(10px * var(--s));
   border-bottom: 2px solid var(--sheet-fg);
 }
+.header[data-has-photo='false'] { grid-template-columns: minmax(0, 1fr); }
+/* 纸面 / PDF 上的个人照片：纯矩形 5:7，不做圆角、底色、边框或首字占位 */
 .avatar {
-  width: calc(46px * var(--s));
-  height: calc(46px * var(--s));
-  border-radius: 50%;
-  background: var(--accent-soft);
-  display: grid;
-  place-items: center;
-  font-family: var(--display);
-  font-weight: 700;
-  color: var(--accent);
-  font-size: calc(15px * var(--s) * var(--font-scale, 1));
+  width: calc(44px * var(--s));
+  height: calc(62px * var(--s));
   overflow: hidden;
 }
-.avatar img { width: 100%; height: 100%; object-fit: cover; }
+.avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .name { font-family: var(--display); font-size: calc(16px * var(--s) * var(--font-scale, 1)); font-weight: 700; line-height: 1.2; }
 .headline { font-size: calc(10px * var(--s) * var(--font-scale, 1)); color: color-mix(in oklch, var(--sheet-fg) 70%, transparent); margin-top: calc(1px * var(--s)); }
 .contact { display: flex; flex-wrap: wrap; gap: calc(3px * var(--s)) calc(10px * var(--s)); margin-top: calc(4px * var(--s)); font-size: calc(8.5px * var(--s) * var(--font-scale, 1)); color: color-mix(in oklch, var(--sheet-fg) 70%, transparent); }
 .contact a { color: inherit; text-decoration: none; }
-.summary { font-size: calc(9px * var(--s) * var(--font-scale, 1)); color: color-mix(in oklch, var(--sheet-fg) 70%, transparent); margin-top: calc(6px * var(--s)); line-height: var(--line-height, 1.5); font-weight: var(--body-weight, 400); }
 
 .entry { margin-bottom: calc(6px * var(--s)); }
 .entry:last-child { margin-bottom: 0; }
 .line1 { display: flex; justify-content: space-between; gap: calc(8px * var(--s)); font-weight: 600; font-size: calc(9.5px * var(--s) * var(--font-scale, 1)); }
-.line1 time { font-weight: 400; color: color-mix(in oklch, var(--sheet-fg) 55%, transparent); font-family: var(--font-mono); font-size: calc(8px * var(--s) * var(--font-scale, 1)); white-space: nowrap; }
+.entryTitle { display: inline-flex; flex-wrap: wrap; align-items: center; gap: calc(2px * var(--s)) calc(5px * var(--s)); flex: 1 1 auto; min-width: 0; }
+.entryPrimary { display: inline-flex; align-items: center; gap: calc(5px * var(--s)); min-width: 0; }
+.entrySecondary { min-width: 0; font-weight: 400; color: color-mix(in oklch, var(--sheet-fg) 70%, transparent); }
+/* 教育经历校徽：与学校名同一行、按原比例 contain，不改动行高节奏 */
+.entryLogo { flex-shrink: 0; height: calc(13px * var(--s) * var(--font-scale, 1)); width: auto; max-width: calc(76px * var(--s)); object-fit: contain; }
+.line1 time { flex-shrink: 0; font-weight: 400; color: color-mix(in oklch, var(--sheet-fg) 55%, transparent); font-family: var(--font-mono); font-size: calc(8px * var(--s) * var(--font-scale, 1)); white-space: nowrap; }
 .line2 { display: flex; justify-content: space-between; gap: calc(8px * var(--s)); color: color-mix(in oklch, var(--sheet-fg) 70%, transparent); font-size: calc(8.8px * var(--s) * var(--font-scale, 1)); font-weight: var(--body-weight, 400); }
 .tags { display: flex; flex-wrap: wrap; gap: calc(3px * var(--s)); margin-top: calc(2px * var(--s)); }
 .tags i { font-style: normal; font-size: calc(7.5px * var(--s) * var(--font-scale, 1)); color: var(--accent); background: var(--accent-soft); padding: calc(1px * var(--s)) calc(5px * var(--s)); border-radius: 2px; }
@@ -151,29 +149,13 @@
 .contactList { display: flex; flex-direction: column; gap: calc(2px * var(--s)); font-size: calc(8px * var(--s) * var(--font-scale, 1)); color: color-mix(in oklch, var(--sheet-fg) 70%, transparent); word-break: break-all; }
 .contactList a { color: inherit; text-decoration: none; }
 
-/* ================= 版式：极简单栏 ================= */
-.sheet[data-layout='minimal'] .section { border-bottom: 0; padding: calc(6px * var(--s)) 0 0; }
-.sheet[data-layout='minimal'] .sectionTitle {
-  font-family: var(--font-sans); font-weight: 500; font-size: calc(7.5px * var(--s) * var(--font-scale, 1));
-  letter-spacing: 0.16em; text-transform: uppercase;
-  color: color-mix(in oklch, var(--sheet-fg) 55%, transparent);
-  border-top: 1px solid color-mix(in oklch, var(--sheet-fg) 16%, transparent);
-  padding-top: calc(5px * var(--s)); margin-bottom: calc(3px * var(--s));
-}
-.sheet[data-layout='minimal'] .avatar { display: none; }
-.sheet[data-layout='minimal'] .name { font-size: calc(15px * var(--s) * var(--font-scale, 1)); letter-spacing: 0.01em; }
-.sheet[data-layout='minimal'] .tags i { background: transparent; color: inherit; padding: 0; font-size: calc(8px * var(--s) * var(--font-scale, 1)); }
-.sheet[data-layout='minimal'] .tags i + i::before { content: ' · '; color: color-mix(in oklch, var(--sheet-fg) 40%, transparent); }
-.sheet[data-layout='minimal'] .bullets li::before { width: calc(2px * var(--s)); height: calc(2px * var(--s)); background: currentColor; opacity: 0.55; }
-
 /* ================= 版式：学术 CV ================= */
 .sheet[data-layout='academic'] { counter-reset: sec; }
-/* 页眉居中：.header 原本是「头像列 + 文字列」的网格，学术版式直接改成居中的整块文本 */
+/* 页眉居中：.header 原本是「头像列 + 文字列」的网格，学术版式改成居中的整块文本；个人照片放顶部正中间 */
 .sheet[data-layout='academic'] .header { display: block; text-align: center; }
-.sheet[data-layout='academic'] .avatar { display: none; }
+.sheet[data-layout='academic'] .avatar { margin: 0 auto calc(7px * var(--s)); }
 .sheet[data-layout='academic'] .name { font-family: var(--font-serif); font-size: calc(18px * var(--s) * var(--font-scale, 1)); letter-spacing: 0.08em; }
 .sheet[data-layout='academic'] .contact { justify-content: center; }
-.sheet[data-layout='academic'] .summary { text-align: center; }
 .sheet[data-layout='academic'] .section { border-bottom: 0; }
 .sheet[data-layout='academic'] .sectionTitle {
   counter-increment: sec;
@@ -231,19 +213,11 @@
   align-items: start;
   gap: calc(10px * var(--s));
 }
+.sheet[data-layout='classic'] .campusHeader[data-has-photo='false'] { grid-template-columns: minmax(0, 1fr) auto; }
 .sheet[data-layout='classic'] .campusAvatar {
-  display: grid;
-  place-items: center;
   width: calc(36px * var(--s));
-  height: calc(47px * var(--s));
+  height: calc(50px * var(--s));
   overflow: hidden;
-  border-radius: calc(1px * var(--s));
-  background: var(--campus-blue-soft);
-  color: var(--campus-blue-deep);
-  font-family: var(--font-serif);
-  font-size: calc(15px * var(--s) * var(--font-scale, 1));
-  font-weight: 700;
-  line-height: 1;
 }
 .sheet[data-layout='classic'] .campusAvatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .sheet[data-layout='classic'] .campusIdentity { min-width: 0; }
@@ -292,14 +266,6 @@
   font-size: calc(9px * var(--s) * var(--font-scale, 1));
   line-height: 1.55;
 }
-.sheet[data-layout='classic'] .campusIntro {
-  margin: calc(4px * var(--s)) 0 0;
-  color: #333740;
-  font-family: var(--font-serif);
-  font-size: calc(8.5px * var(--s) * var(--font-scale, 1));
-  font-weight: var(--body-weight, 400);
-  line-height: var(--line-height, 1.5);
-}
 .sheet[data-layout='classic'] .campusSchool {
   display: flex;
   align-items: center;
@@ -308,19 +274,13 @@
   padding-top: calc(1px * var(--s));
   color: var(--campus-blue-deep);
 }
-.sheet[data-layout='classic'] .campusCrest {
-  display: grid;
-  place-items: center;
-  width: calc(23px * var(--s));
-  height: calc(23px * var(--s));
-  flex-shrink: 0;
-  border: calc(1.3px * var(--s)) solid var(--campus-blue-deep);
-  border-radius: 50%;
-  background: var(--campus-blue-soft);
-  font-family: var(--font-serif);
-  font-size: calc(11px * var(--s) * var(--font-scale, 1));
-  font-weight: 700;
-  line-height: 1;
+/* 横版校徽（默认东北大学）：替换原来的文字圆章，按原比例 contain */
+.sheet[data-layout='classic'] .campusSchoolLogo {
+  display: block;
+  height: calc(22px * var(--s));
+  width: auto;
+  max-width: calc(118px * var(--s));
+  object-fit: contain;
 }
 .sheet[data-layout='classic'] .campusSchoolName {
   max-width: calc(92px * var(--s));
@@ -379,6 +339,9 @@
   break-after: avoid;
 }
 .sheet[data-layout='classic'] .campusEntryTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(5px * var(--s));
   min-width: 0;
   color: var(--campus-ink);
   font-family: var(--font-serif);
@@ -387,6 +350,13 @@
   line-height: 1.45;
 }
 .sheet[data-layout='classic'] .campusEntryTitle a { color: inherit; text-decoration: none; }
+.sheet[data-layout='classic'] .campusEntryLogo {
+  flex-shrink: 0;
+  height: calc(13px * var(--s) * var(--font-scale, 1));
+  width: auto;
+  max-width: calc(76px * var(--s));
+  object-fit: contain;
+}
 .sheet[data-layout='classic'] .campusPeriod {
   flex-shrink: 0;
   color: #2d3037;

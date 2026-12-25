@@ -222,6 +222,9 @@ export const ProjectItemSchema = z.preprocess(
 );
 export type ProjectItem = z.infer<typeof ProjectItemSchema>;
 
+/** 预设校徽图片地址（东北大学横版校徽）；渲染时会映射到随仓库自托管的镜像文件，见 lib/resume/school-logo.ts */
+export const DEFAULT_SCHOOL_LOGO_URL = 'https://www.neu.edu.cn/images/libpic/logo.png';
+
 export const EducationItemSchema = z.object({
   id: z.string().min(1),
   school: z.string().max(80),
@@ -231,6 +234,8 @@ export const EducationItemSchema = z.object({
   gpa: z.string().max(20).default(''),
   courses: TagListSchema,
   honors: z.string().max(200).default(''),
+  /** 校徽图片地址；默认东北大学校徽，空串表示不显示 */
+  logoUrl: z.string().max(500).default(DEFAULT_SCHOOL_LOGO_URL),
 });
 export type EducationItem = z.infer<typeof EducationItemSchema>;
 
@@ -384,13 +389,12 @@ export type ThemeId = (typeof THEME_IDS)[number];
  * 纸面版式：决定文档的结构与排版风格（与主题解耦，主题只管配色与字体）。
  * 编辑器的 A4 分页预览、服务端生成的 PDF 共用同一套；展示页按版式做对应呈现。
  */
-export const LAYOUT_IDS = ['classic', 'twoColumn', 'minimal', 'academic'] as const;
+export const LAYOUT_IDS = ['classic', 'twoColumn', 'academic'] as const;
 export type LayoutId = (typeof LAYOUT_IDS)[number];
 
 export const LAYOUT_META: Record<LayoutId, { name: string; tagline: string }> = {
   classic: { name: '校招蓝', tagline: '蓝线分区 · 宋体正文 · 校招常用单栏' },
   twoColumn: { name: '双栏经典', tagline: '主栏写经历，侧栏放联系方式与技能' },
-  minimal: { name: '极简单栏', tagline: '去掉装饰，只留文字与细线' },
   academic: { name: '学术 CV', tagline: '衬线字体、小节编号，适合科研与教职' },
 };
 

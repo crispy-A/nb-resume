@@ -20,11 +20,11 @@ status: implemented
 
 ## 本项目的落地方式
 
-保留原有 4 个版式 id，其中默认的 `classic` 被重塑为 **校招蓝**（原名「经典单栏」不再使用；id 不变，因此旧数据无需迁移就会变成新版式）。其它三套版式保持不变。
+保留 3 个版式 id（原 `minimal` 极简单栏已删除，迁移 `0005_drop_minimal_layout` 把旧数据回退为 `classic`），其中默认的 `classic` 被重塑为 **校招蓝**（原名「经典单栏」不再使用；id 不变，因此旧数据无需迁移就会变成新版式）。
 
 纸面结构写在 `components/resume/sheet.tsx` 的 `CampusSections` / `CampusBlock` / `CampusEntry`，样式在 `sheet.module.css` 的 `.sheet[data-layout='classic']` 段：
 
-1. **页眉**（`CampusHeader`）：照片（无头像时显示姓氏占位）、姓名、联系方式行（手机 / 邮箱 / 城市 / 社交链接，带图标）、求职方向、原「一句话简介」；右侧学校标记取**第一段教育经历的学校名**，用「首字圆章 + 校名」绘制，不抓取或内置任何校徽图片。
+1. **页眉**（`CampusHeader`）：左侧纯矩形照片（5:7，无圆角 / 底色 / 首字占位；无照片时不渲染、文字靠左）、姓名、联系方式行（手机 / 邮箱 / 城市 / 社交链接，带图标）、求职方向；右侧校徽取**第一段教育经历的 `logoUrl`**（默认东北大学横版校徽，预设外链在渲染时映射到 `public/school-logos/neu.png`；无校徽时回落学校名文字），不再使用首字圆章；原「一句话简介」只保留在展示页，不进纸面 / PDF。
 2. **小节标题**：`block.title` 继续来自模块标题（可改名）；样式为宋体粗体、`#4183ff`、底部全宽蓝色分隔线。去掉原来的灰色节底线，统一由标题线分区。
 3. **教育**：学校 / 日期一行；专业 · 学位 · GPA 一行；主修课程一行；荣誉作为圆点要点。
 4. **实习 / 工作**：单位 / 日期一行；职位 · 部门 · 城市一行；下方是通用富文本「内容」（段落 / 加粗 / 斜体 / 对齐 / 有序或无序列表 / 引用缩进 / 链接），不再单独显示技术栈或旧要点；仅当 `submoduleMode` 开启时展示子模块，子模块为「名称 + 角色」小标题 + 自己的富文本。
@@ -40,6 +40,6 @@ status: implemented
 ### 范围说明
 
 - 校招蓝是**纸面版式**：只影响编辑器的 A4 分页预览与服务端 PDF（`Sheet` / `PaginatedSheet`），不影响 `/r/[slug]` 展示页。
-- `/r/[slug]` 展示页统一使用主题化网页 `Showcase`（四套版式通用，含校招蓝）：Hero、TOC、时间轴、项目轮播，按该简历保存的 `theme` 换肤；原 `CampusShowcase` 已删除。校招蓝的蓝白宋体只保留在纸面上。
-- 不复制参考 PDF 的学校校徽；右上角是文字标记。需要真实校徽时可后续增加「学校标记图片」字段。
+- `/r/[slug]` 展示页统一使用主题化网页 `Showcase`（三套纸面版式通用，含校招蓝）：Hero、TOC、时间轴、项目轮播，按该简历保存的 `theme` 换肤；原 `CampusShowcase` 已删除。校招蓝的蓝白宋体只保留在纸面上；展示页 Hero 保留原来的装饰肖像框与一句话简介。
+- 校徽已实现：每条教育经历有 `logoUrl`（默认 `https://www.neu.edu.cn/images/libpic/logo.png`，本地镜像 `public/school-logos/neu.png`）；`classic` 用在页眉右上角与其余教育经历条目前，`twoColumn` / `academic` 用在每条教育经历的学校名前。
 - 参考稿的「985」小标签、全日制等文案不在现有 schema 中；经历 / 项目简化后新增 `department`、`detail`、`submoduleMode`（项目补 `location`），全部使用同一份 `ResumeContent` 与自动保存；旧数据由 schema `preprocess` 自动迁移（详见 [富文本编辑框说明](rich-text-editor.md)）。

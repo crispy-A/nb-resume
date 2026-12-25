@@ -406,9 +406,6 @@
 .layoutMini[data-layout='twoColumn'] .layoutMiniCols b { display: block; border-radius: 2px; }
 .layoutMini[data-layout='twoColumn'] .layoutMiniCols b:first-child { flex: 2; background: var(--line-strong); }
 .layoutMini[data-layout='twoColumn'] .layoutMiniCols b:last-child { flex: 1; background: var(--accent-soft); border-left: 1px solid var(--accent); }
-.layoutMini[data-layout='minimal'] { gap: 7px; }
-.layoutMini[data-layout='minimal'] .layoutMiniName { height: 5px; width: 38%; background: var(--fg-2) !important; }
-.layoutMini[data-layout='minimal'] .layoutMiniLine { height: 2px; opacity: 0.45; }
 .layoutMini[data-layout='academic'] .layoutMiniName { width: 42%; margin: 0 auto; }
 .layoutMini[data-layout='academic'] .layoutMiniHead { width: 28%; margin: 0 auto; }
 .layoutMini[data-layout='academic'] .layoutMiniLine { height: 1px; background: var(--fg-3); }

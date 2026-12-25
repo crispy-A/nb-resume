@@ -1,5 +1,6 @@
 import type { Module, ThemeId, ResumeContent } from './schema';
 import { formatDate, formatPeriod, isComplete, normalizeUrl } from './schema';
+import { resolveSchoolLogo } from './school-logo';
 
 /**
  * 纯函数渲染器：把 ResumeContent 渲染成结构化中间表示（IR），
@@ -52,6 +53,8 @@ export interface Entry {
   links?: { label: string; url: string }[];
   featured?: boolean;
   coverUrl?: string;
+  /** 教育经历校徽图片地址（已按预设 URL 映射为站内静态文件） */
+  logoUrl?: string;
   /** 二级子项目：实习 / 项目经历下按项目组织的要点 */
   subprojects?: SubEntry[];
 }
@@ -134,6 +137,7 @@ export function toBlocks(content: ResumeContent): Block[] {
             bullets: [],
             extra: e.gpa ? [{ label: 'GPA', value: e.gpa }] : [],
             ...(e.honors ? { bullets: [e.honors] } : {}),
+            logoUrl: resolveSchoolLogo(e.logoUrl),
           })),
         });
         break;

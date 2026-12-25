@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatPeriod, isComplete, normalizeUrl, ResumeContentSchema } from '../lib/resume/schema';
+import { formatPeriod, isComplete, normalizeUrl, LAYOUT_IDS, ResumeContentSchema } from '../lib/resume/schema';
 import { buildDefaultContent } from '../lib/resume/default-content';
 
 test('normalizeUrl：补协议头、放行安全协议、丢弃其余', () => {
@@ -36,4 +36,23 @@ test('必填规则：custom 以标题为必填，空白标题不算完整', () =
 
 test('默认模板通过 schema', () => {
   assert.equal(ResumeContentSchema.safeParse(buildDefaultContent()).success, true);
+});
+
+test('版面模板：极简单栏已删除，仅保留三套', () => {
+  assert.deepEqual([...LAYOUT_IDS], ['classic', 'twoColumn', 'academic']);
+});
+
+test('老简历没有校徽字段时自动补预设东北大学校徽；清空保持为空', () => {
+  const raw = JSON.parse(JSON.stringify(buildDefaultContent()));
+  const education = raw.modules.find((m: { type: string }) => m.type === 'education');
+  delete education.items[0].logoUrl;
+  const parsed = ResumeContentSchema.parse(raw);
+  const parsedEdu = parsed.modules.find((m) => m.type === 'education');
+  assert.ok(parsedEdu && parsedEdu.type === 'education');
+  assert.equal(parsedEdu.items[0].logoUrl, 'https://www.neu.edu.cn/images/libpic/logo.png');
+
+  education.items[0].logoUrl = '';
+  const cleared = ResumeContentSchema.parse(raw).modules.find((m) => m.type === 'education');
+  assert.ok(cleared && cleared.type === 'education');
+  assert.equal(cleared.items[0].logoUrl, '');
 });

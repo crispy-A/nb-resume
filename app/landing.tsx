@@ -10,7 +10,6 @@ import g from '@/components/glass/glass.module.css';
 import s from './landing.module.css';
 import showcaseCampus from './home-shots/showcase-campus.webp';
 import showcaseTwoColumn from './home-shots/showcase-two-column.webp';
-import showcaseMinimal from './home-shots/showcase-minimal.webp';
 import showcaseAcademic from './home-shots/showcase-academic.webp';
 import editorShot from './home-shots/editor.webp';
 import adminShot from './home-shots/admin.webp';
@@ -39,13 +38,6 @@ const layoutPreviews: {
     alt: '双栏经典版式的只读展示页：左侧经历与右侧联系方式、技能栏',
   },
   {
-    id: 'minimal',
-    name: '极简单栏',
-    en: 'Minimal',
-    image: showcaseMinimal,
-    alt: '极简单栏版式的只读展示页：留白、细线与简洁的小节标题',
-  },
-  {
     id: 'academic',
     name: '学术 CV',
     en: 'Academic',
@@ -65,7 +57,7 @@ const editorPoints: { icon: IconName; title: string; desc: string }[] = [
   { icon: 'lines', title: '模块自由编排', desc: '拖拽排序 · 随时显隐 · 重命名' },
   { icon: 'file', title: 'A4 分页预览', desc: '自动续页，与 PDF 同源' },
   { icon: 'edit', title: '通用富文本', desc: '加粗 · 列表 · 对齐 · 链接' },
-  { icon: 'palette', title: '外观主题', desc: '四套纸面版式 · 四套展示页主题' },
+  { icon: 'palette', title: '外观主题', desc: '三套纸面版式 · 四套展示页主题' },
 ];
 
 const shipPoints: { icon: IconName; title: string; desc: string }[] = [
@@ -397,7 +389,7 @@ export function LandingPage() {
               同一份内容，<span className={s.accent}>不同的气质。</span>
             </h2>
             <p className={`${s.lede} ${s.reveal}`} style={enter(2)}>
-              校招蓝、双栏经典、极简单栏、学术 CV 四套纸面版式，按场景切换；展示页统一为主题化网页，可搭配编辑部、午夜、薄荷、樱花四套主题。
+              校招蓝、双栏经典、学术 CV 三套纸面版式，按场景切换；展示页统一为主题化网页，可搭配编辑部、午夜、薄荷、樱花四套主题。
             </p>
             <p className={`${s.layoutLine} ${s.reveal}`} style={enter(3)}>
               <span className={s.layoutLabel}>四套主题</span>

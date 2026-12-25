@@ -51,9 +51,11 @@ git add -A && git commit -m "..." && git push origin master
 # 若本机 3000 端口的 dev / 预览还在跑，先停掉，或改用临时副本构建
 NEXT_PUBLIC_BASE_PATH=/nbResume npm run build
 
-# 组装 standalone（next build 不会自动带 static 与 migrations）
+# 组装 standalone（next build 不会自动带 static、migrations 与 public）
 cp -r .next/static .next/standalone/.next/static
 mkdir -p .next/standalone/db && cp -r db/migrations .next/standalone/db/migrations
+# 静态资源（预置校徽 public/school-logos/neu.png）：standalone 不会自动带 public/
+cp -r public .next/standalone/public
 
 cd .next/standalone
 # better-sqlite3 自带全平台预编译，只保留 linux（减小体积）

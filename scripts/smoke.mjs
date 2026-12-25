@@ -223,13 +223,14 @@ async function browser(resume) {
     const closeAppearance = async () => { await ev(`document.querySelector('header [data-appearance-trigger]')?.click(); 1`); return waitFor(`!document.querySelector('[data-appearance-panel]')`, 5000); };
     check('编辑页顶栏提供外观入口，路径展示与底部外观区已移除', await ev(`(() => { const h = document.querySelector('header'); return !!h?.querySelector('[data-appearance-trigger]') && !h.innerText.includes('/r/') && !document.body.innerText.includes('外观与内容都会在自动保存后立即生效'); })()`), true);
     check('顶栏直接内联文字样式：字号 / 行距 / 加粗 / 恢复默认（不在下拉框内）', await ev(`(() => { const t = document.querySelector('header [data-typography-picker]'); if (!t || t.closest('[data-appearance-panel]')) return false; const r = t.getBoundingClientRect(); return r.width > 0 && r.height > 0 && !!t.querySelector('[data-typo-font-scale]') && !!t.querySelector('[data-typo-line-height]') && !!t.querySelector('[data-typo-body-bold]') && !!t.querySelector('[data-typo-reset]'); })()`), true);
-    check('点击顶栏「外观」：下拉框横向展示 4 个纸面版式预览，桌面端不含文字排版', await (async () => {
+    check('点击顶栏「外观」：下拉框横向展示 3 个纸面版式预览（极简单栏已删除），桌面端不含文字排版', await (async () => {
       if (!(await openAppearance())) return false;
       return waitFor(`(() => {
         const p = document.querySelector('[data-appearance-panel]');
         if (!p) return false;
-        const cards = [...p.querySelectorAll('button[aria-label]')].filter((b) => ['校招蓝', '双栏经典', '极简单栏', '学术 CV'].includes(b.getAttribute('aria-label')));
-        if (cards.length !== 4 || p.querySelector('[data-typography-picker]')) return false;
+        const names = ['校招蓝', '双栏经典', '学术 CV'];
+        const cards = [...p.querySelectorAll('button[aria-label]')].filter((b) => names.includes(b.getAttribute('aria-label')));
+        if (cards.length !== 3 || p.querySelector('button[aria-label="极简单栏"]') || p.querySelector('[data-typography-picker]')) return false;
         const tops = cards.map((c) => Math.round(c.getBoundingClientRect().top));
         const pr = p.getBoundingClientRect();
         return tops.every((t) => Math.abs(t - tops[0]) < 2) && pr.left >= 0 && pr.right <= innerWidth;
@@ -237,12 +238,21 @@ async function browser(resume) {
     })(), true);
     check('版式选择器可用，默认校招蓝（classic id）', [await ev(`!!document.querySelector('[data-appearance-panel] button[aria-label="校招蓝"]')`), await ev(`document.querySelector('[data-sheet]')?.dataset.layout`)], [true, 'classic']);
     check('外观下拉框可收起', await closeAppearance(), true);
-    check('默认纸面为校招蓝：照片 + 姓名联系方式页眉 + 蓝色小节线 + 宋体', await waitFor(`(() => {
+    check('教育经历校徽默认预设为东北大学校徽 URL', (await call(`/api/resumes/${resume.id}`)).json?.resume?.content?.modules?.find((m) => m.type === 'education')?.items?.[0]?.logoUrl, 'https://www.neu.edu.cn/images/libpic/logo.png');
+    check('默认纸面为校招蓝：照片（纯矩形）+ 姓名联系方式页眉 + 校徽 + 蓝色小节线 + 宋体，一句话简介不进纸面', await waitFor(`(() => {
       const sheet = document.querySelector('[data-sheet]');
       const header = sheet?.querySelector('[data-resume-header="campus"]');
       const title = sheet?.querySelector('h3[class*="sectionTitle"]');
       const cs = title ? getComputedStyle(title) : null;
-      return !!header && header.textContent.includes('陈可欣') && !!header.querySelector('[class*="campusCrest"]')
+      const logo = header?.querySelector('img[class*="campusSchoolLogo"]');
+      const avatar = header?.querySelector('[class*="campusAvatar"]');
+      const avatarImg = avatar?.querySelector('img');
+      const avatarCs = avatar ? getComputedStyle(avatar) : null;
+      return !!header && header.textContent.includes('陈可欣')
+        && !!logo && logo.complete && logo.naturalWidth > 0 && (logo.getAttribute('src') ?? '').includes('/school-logos/neu.png')
+        && !!avatarImg && avatarImg.complete && avatarImg.naturalWidth > 0 && avatarCs && avatarCs.borderRadius === '0px' && avatarCs.backgroundColor === 'rgba(0, 0, 0, 0)'
+        && !!(avatar.getBoundingClientRect().height > avatar.getBoundingClientRect().width)
+        && !sheet.textContent.includes('三年前端经验')
         && cs?.color === 'rgb(65, 131, 255)' && parseFloat(cs.borderBottomWidth) > 0
         && getComputedStyle(sheet).fontFamily.toLowerCase().includes('serif');
     })()`, 20000), true);
@@ -297,6 +307,19 @@ async function browser(resume) {
     check('统一状态区：只显示保存状态「已保存」', await waitFor(`document.querySelector('[data-status]')?.textContent.includes('已保存')`), true);
     check('发布 UI 已全部移除：无发布按钮、无首次发布任务条', await ev(`!document.querySelector('button[aria-label="发布"]') && !document.querySelector('[data-first-publish]') && !document.body.textContent.includes('发布修改')`), true);
     check('编辑器有图片上传入口', await ev(`document.querySelectorAll('input[type="file"][accept*="image/png"]').length >= 1`), true);
+    check('编辑器：个人信息有个人照片上传预览，教育经历有校徽字段（默认东北大学 URL + 本地预览）', await ev(`(() => {
+      const pf = document.querySelector('[data-basics-field="avatar"] [data-photo-field]');
+      const pimg = pf?.querySelector('[data-photo-preview] img');
+      const lf = document.querySelector('[data-education-field="logo"] [data-logo-field]');
+      const limg = lf?.querySelector('[data-logo-preview] img');
+      const linp = lf?.querySelector('input[aria-label="校徽图片地址"]');
+      const labels = [...document.querySelectorAll('label')].map((l) => l.textContent.trim());
+      return !!pf && !!pimg && pimg.complete && pimg.naturalWidth > 0
+        && !!lf && !!limg && limg.complete && limg.naturalWidth > 0
+        && (limg.getAttribute('src') ?? '').includes('/school-logos/neu.png')
+        && linp?.value === 'https://www.neu.edu.cn/images/libpic/logo.png'
+        && labels.includes('个人照片') && labels.includes('校徽');
+    })()`), true);
     // 低频动作收在顶栏「更多」菜单里：下载 PDF、退出登录、删除简历；打印 / 导出 JSON 已删除
     const openMore = async () => { await ev(`document.querySelector('header button[aria-label="更多操作"]')?.click(); 1`); return waitFor(`!!document.querySelector('header [role="menu"]')`, 5000); };
     const closeMore = async () => { await ev(`document.querySelector('header button[aria-label="更多操作"]')?.click(); 1`); return waitFor(`!document.querySelector('header [role="menu"]')`, 5000); };
@@ -364,6 +387,7 @@ async function browser(resume) {
     check('「更多」菜单：保存后即可下载 PDF', (await openMore()) && (await ev(`!!document.querySelector('header a[aria-label="下载 PDF"]')`)), true);
     await closeMore();
     check('展示页引用了上传的图片地址', showcaseAfterSave.text.includes('/api/uploads/'), true);
+    check('一句话简介仅展示页显示（展示页保留），A4 纸面与 PDF 不展示', [showcaseAfterSave.text.includes('三年前端经验'), await ev(`document.querySelector('[data-sheet]')?.textContent.includes('三年前端经验')`)], [true, false]);
     check('默认校招蓝展示页：主题化网页 Hero（不再走 A4 纸面分页）', [showcaseAfterSave.text.includes('data-showcase="web"'), showcaseAfterSave.text.includes('data-layout="classic"'), showcaseAfterSave.text.includes('data-theme="editorial"'), showcaseAfterSave.text.includes('--font-scale:1'), !showcaseAfterSave.text.includes('data-campus-showcase')], [true, true, true, true, true]);
 
     // 版式：从顶栏「外观」下拉框切换，改动即时生效、不经过发布；纸面预览 / 展示页 / PDF 共用同一套
@@ -376,17 +400,39 @@ async function browser(resume) {
     check('主题切回编辑部（后续沿用默认主题）', await waitForTheme('editorial'), true);
     await ev(`document.querySelector('button[aria-label="双栏经典"]').click(); 1`);
     check('切到双栏后纸面预览按新结构重排', await waitFor(`document.querySelector('[data-sheet]')?.dataset.layout === 'twoColumn' && document.querySelector('[data-sheet]')?.textContent.includes('联系方式')`), true);
+    check('双栏纸面：教育经历学校名旁显示校徽，照片仍为纯矩形，简介仍不展示', await waitFor(`(() => {
+      const sheet = document.querySelector('[data-sheet]');
+      const eduLogo = sheet?.querySelector('img[class*="entryLogo"]');
+      const avatar = sheet?.querySelector('[class*="avatar"]');
+      const img = avatar?.querySelector('img');
+      const cs = avatar ? getComputedStyle(avatar) : null;
+      return sheet?.dataset.layout === 'twoColumn'
+        && !!eduLogo && eduLogo.complete && eduLogo.naturalWidth > 0 && (eduLogo.getAttribute('src') ?? '').includes('/school-logos/neu.png')
+        && !!img && img.complete && img.naturalWidth > 0 && cs?.borderRadius === '0px'
+        && !sheet.textContent.includes('三年前端经验');
+    })()`, 10000), true);
     check('版式改动自动落库（不需要发布）', await waitForLayout('twoColumn'), true);
     const withLayout = await call(`/r/${resume.slug}`);
     check('展示页按版式渲染：双栏 + 侧栏联系方式', [withLayout.text.includes('data-layout="twoColumn"'), withLayout.text.includes('联系方式')], [true, true]);
     check('打印页已删除：/print 返回 404', (await call(`/r/${resume.slug}/print`)).status, 404);
 
     // 版式的 CSS 真的挂在纸面上（属性对了不等于样式生效：选择器写错时属性照样在）
-    await ev(`document.querySelector('button[aria-label="极简单栏"]').click(); 1`);
-    check('极简纸面：头像被隐藏', await waitFor(`(() => { const a = document.querySelector('[data-sheet] [class*="avatar"]'); return !!a && getComputedStyle(a).display === 'none'; })()`), true);
-    check('极简纸面版式落库', await waitForLayout('minimal'), true);
     await ev(`document.querySelector('button[aria-label="学术 CV"]').click(); 1`);
     check('学术 CV 纸面：小节标题用衬线字体', await waitFor(`(() => { const t = document.querySelector('[data-sheet] h3[class*="sectionTitle"]'); return !!t && getComputedStyle(t).fontFamily.toLowerCase().includes('serif'); })()`), true);
+    check('学术 CV 纸面：个人照片顶部正中间（纯矩形居中对齐）', await waitFor(`(() => {
+      const sheet = document.querySelector('[data-sheet]');
+      const header = sheet?.querySelector('[data-sheet] section > div:first-child') ?? sheet?.querySelector('section > div:first-child');
+      const avatar = header?.querySelector('[class*="avatar"]');
+      const img = avatar?.querySelector('img');
+      const name = header?.querySelector('[class*="name"]');
+      if (!header || !avatar || !img || !name) return false;
+      const ar = avatar.getBoundingClientRect(); const hr = header.getBoundingClientRect(); const nr = name.getBoundingClientRect();
+      const cs = getComputedStyle(avatar);
+      return sheet.dataset.layout === 'academic' && cs.borderRadius === '0px'
+        && img.complete && img.naturalWidth > 0
+        && Math.abs((ar.left + ar.width / 2) - (hr.left + hr.width / 2)) < 2
+        && ar.bottom <= nr.top + 1;
+    })()`, 10000), true);
     check('学术 CV 纸面版式落库', await waitForLayout('academic'), true);
     check('编辑页注释性展示已移除：生效 / 预览 / 固定样式说明、排版提示、预览样例与版式标签', await ev(`(() => { const t = document.body.textContent; return !t.includes('外观与内容都会在自动保存后立即生效') && !t.includes('纸面预览：A4 分页视图') && !t.includes('只影响正文与要点') && !t.includes('主导前端性能治理，将首屏加载时间降低 38%') && !t.includes('固定校招蓝样式') && !t.includes('当前纸面、PDF 与展示页都使用固定') && !t.includes('蓝线分区 · 宋体正文') && !document.querySelector('[data-preview-note]') && !document.querySelector('[data-theme-fixed-note]'); })()`), true);
 

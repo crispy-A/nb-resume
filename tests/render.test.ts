@@ -34,9 +34,34 @@ test('只输出可见且完整的条目；隐藏模块整体不出现', () => {
   // 默认模板里的"开源贡献"是隐藏的
   assert.equal(toBlocks(content).some((b) => b.moduleType === 'custom'), false);
   content.modules.find((m) => m.type === 'custom')!.visible = true;
-  content.modules.find((m) => m.type === 'education')!.items.push({ id: 'e2', school: '', degree: '', major: '', period: { start: '', end: null }, gpa: '', courses: [], honors: '' });
+  content.modules.find((m) => m.type === 'education')!.items.push({ id: 'e2', school: '', degree: '', major: '', period: { start: '', end: null }, gpa: '', courses: [], honors: '', logoUrl: '' });
   assert.deepEqual(entriesOf(content, 'education').map((e) => e.primary), ['华东师范大学']);
   assert.deepEqual(entriesOf(content, 'custom').map((e) => e.primary), ['ant-design · Contributor']);
+});
+
+test('教育经历校徽：默认预设东北大学校徽，渲染时映射到站内静态文件；清空不显示；自定义地址保留', () => {
+  const content = buildDefaultContent();
+  const education = content.modules.find((m) => m.type === 'education')!;
+  // 默认模板与新建条目都带预设外链
+  const first = education.items[0] as { logoUrl?: string };
+  assert.equal(first.logoUrl, 'https://www.neu.edu.cn/images/libpic/logo.png');
+  // 渲染 IR 换成站内静态文件（不访问外网，PDF 也能加载）
+  assert.equal(entriesOf(content, 'education')[0].logoUrl, '/school-logos/neu.png');
+  // 清空 → 不渲染校徽
+  first.logoUrl = '';
+  assert.equal(entriesOf(content, 'education')[0].logoUrl, '');
+  // 上传的站内地址 / 自定义外链原样保留
+  first.logoUrl = '/api/uploads/0123456789abcdef.png';
+  assert.equal(entriesOf(content, 'education')[0].logoUrl, '/api/uploads/0123456789abcdef.png');
+  first.logoUrl = 'https://example.com/logo.png';
+  assert.equal(entriesOf(content, 'education')[0].logoUrl, 'https://example.com/logo.png');
+});
+
+test('一句话简介：IR 仍保留（展示页使用），但纸面 Sheet 不再渲染（由组件与冒烟覆盖）', () => {
+  const content = buildDefaultContent();
+  const basics = toBlocks(content).find((b) => b.kind === 'basics');
+  assert.ok(basics && basics.kind === 'basics');
+  assert.ok(basics.summary.length > 0, '展示页需要的简介仍保留在 IR 中');
 });
 
 test('自定义模块：空标题条目不进 IR', () => {

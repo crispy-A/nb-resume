@@ -41,7 +41,7 @@ status: inventory
 | 首页分发 | 只有 1 份已发布简历 → 直接跳到 `/r/<slug>`；多份 → 档案卡片索引；0 份 → 空状态 + 后台入口。「巨构档案库」背景、卡片轻微倾斜 | `app/page.tsx`、`app/home-stage.tsx`、`components/megastructure/*` |
 | 公开展示页 | 内容只读 `published_content`（标题、主题、版式读即时生效的当前值）；按编辑器模块顺序渲染；隐藏模块、空模块不渲染；标题用模块自己的标题 | `app/r/[slug]/page.tsx`、`components/showcase/showcase.tsx` |
 | 展示页主题 | 4 套：`editorial` 编辑部 / `midnight` 午夜 / `mint` 薄荷 / `sakura` 樱花；CSS 变量换肤。右上「样式」菜单可切换，但只在当前页面临时生效，刷新回到简历保存的主题 | `app/globals.css`、`lib/resume/render.ts` 的 `THEMES`、`showcase.tsx` 的 `Toolbar` |
-| 展示页版式 | 4 套：`classic` 经典单栏 / `twoColumn` 双栏经典（技能、证书、语言 + 联系方式进右栏）/ `minimal` 极简单栏 / `academic` 学术 CV（纸面侧更明显，展示页主要是 `data-layout` 样式差异） | `lib/resume/schema.ts` 的 `LAYOUT_IDS/META`、`showcase.module.css`、`components/resume/sheet.tsx` |
+| 展示页版式 | 3 套：`classic` 经典单栏 / `twoColumn` 双栏经典（技能、证书、语言 + 联系方式进右栏）/ `academic` 学术 CV（原 `minimal` 极简单栏已删除，迁移 `0005_drop_minimal_layout` 回退为 `classic`；纸面侧更明显，展示页主要是 `data-layout` 样式差异） | `lib/resume/schema.ts` 的 `LAYOUT_IDS/META`、`showcase.module.css`、`components/resume/sheet.tsx` |
 | Hero 首屏 | 姓名逐字、职位打字机轮播（`headlines`，无则回落 `headline`）、一句话简介、城市、开放机会徽章、头像或姓名首字、右侧身份卡；行动按 **简历 PDF > 联系我 > 看项目** 排序 | `showcase.tsx` 的 `Hero`、`Typewriter` |
 | 区块渲染 | 教育 / 证书 / 语言 / 自定义 → 紧凑行；技能 → 分组列表（说明、可选星级）；自我评价 → 正文 + 性格标签；作品集 → 懒加载图片网格；经历 → 时间轴（含子项目）；项目 → 轮播 | `showcase.tsx` 的 `SectionView`、`Timeline`、`Row`、`ProjectCarousel` |
 | 展示页精选 | 经历 / 项目勾了 `featured` 的排在前面（全选或全不选时保持原序） | `showcase.tsx` 的 `featuredFirst` |
@@ -105,7 +105,7 @@ status: inventory
 
 | 模块 | 单例 | 可编辑字段（编辑器） | 展示要点 |
 |---|---|---|---|
-| `basics` 个人信息 | ✓ | 姓名、求职头衔、一句话简介、城市、头像 URL + 上传、邮箱、电话、社交链接 ≤10、Hero 轮播头衔 ≤6、开放机会开关 | Hero + 页脚；姓名 / 头像 / 头衔 / 简介 / 联系方式 |
+| `basics` 个人信息 | ✓ | 姓名、求职头衔、一句话简介（仅展示页）、城市、个人照片（`avatarUrl` 竖版矩形 + 上传）、邮箱、电话、社交链接 ≤10、Hero 轮播头衔 ≤6、开放机会开关 | Hero + 页脚；姓名 / 联系信息进纸面页眉 |
 | `about` 自我评价 | ✓ | 正文 ≤1000、性格标签 ≤8 | 正文 + 标签云 |
 | `education` 教育经历 | ✓ | 学校（必填）、学位下拉、专业、起止日期（可至今）、GPA、主修课程标签、荣誉 | 紧凑行；必填缺失不展示 |
 | `experience` 实习 / 工作经历 | ✓ | 公司（必填）、职位、地点、起止、公司链接、标签、子项目、展示页精选 | 时间轴 + 子项目 |
@@ -142,9 +142,9 @@ status: inventory
 
 ### 3.4 外观与 A4 预览
 
-- 外观区：版式选择器（4 套，带说明）+ 主题选择器（4 套，带色块 / 示例姓名）。
+- 外观区：版式选择器（3 套，带说明；极简单栏已删除）+ 主题选择器（4 套，带色块 / 示例姓名）。
 - 外观改动立即保存并影响公开页与 PDF，不进入发布快照；PDF 的新鲜度用 `max(publishedAt, updatedAt)` 判断，因此换外观会让旧 PDF 过期重生成。
-- 右栏 `Sheet` 与打印页共用组件：`classic` / `twoColumn` / `minimal` / `academic`；缩放 70%–140%（真实 CSS `zoom`）、聚焦当前模块、纸面预览说明。
+- 右栏 `Sheet` 与打印页共用组件：`classic` / `twoColumn` / `academic`；缩放 70%–140%（真实 CSS `zoom`）、聚焦当前模块、纸面预览说明。
 - 纸面样式全部用 `calc(Npx * var(--s))`，预览 `--s: 1`，打印 `--s: 1.7`、`@page A4 / 12mm`。
 
 ---

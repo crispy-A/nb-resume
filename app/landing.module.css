@@ -493,6 +493,8 @@
   gap: clamp(10px, 1.3vw, 16px);
   width: 100%;
 }
+/* 删掉极简单栏后剩三张卡片：最后一张居中收在第二行 */
+.themeCard:last-child:nth-child(odd) { grid-column: 1 / -1; justify-self: center; width: calc(50% - clamp(5px, 0.65vw, 8px)); }
 .themeCard {
   margin: 0;
   padding: 8px 8px 0;
@@ -543,9 +545,6 @@
 }
 .tone_twoColumn .themeSwatch {
   background: #4053c9;
-}
-.tone_minimal .themeSwatch {
-  background: #667085;
 }
 .tone_academic .themeSwatch {
   background: #7b5a35;

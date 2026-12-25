@@ -50,10 +50,12 @@ build() { # 构建 + 把 .next/static 与 db/migrations 组装进 standalone（n
   echo "==> 构建：npm run build（NEXT_PUBLIC_BASE_PATH=${NEXT_PUBLIC_BASE_PATH:-}）"
   NEXT_PUBLIC_BASE_PATH="${NEXT_PUBLIC_BASE_PATH:-}" NEXT_TELEMETRY_DISABLED=1 npm run build
   [ -f .next/standalone/server.js ] || { echo "构建未产出 .next/standalone/server.js" >&2; exit 1; }
-  rm -rf .next/standalone/.next/static .next/standalone/db/migrations
+  rm -rf .next/standalone/.next/static .next/standalone/db/migrations .next/standalone/public
   mkdir -p .next/standalone/.next .next/standalone/db
   cp -R .next/static .next/standalone/.next/static
   cp -R db/migrations .next/standalone/db/migrations
+  # 静态资源（预设校徽等）：standalone 不会自动带上 public/，需要手动拷贝
+  if [ -d public ]; then cp -R public .next/standalone/public; fi
 }
 
 if [ "$SYSTEMD" = 1 ]; then
