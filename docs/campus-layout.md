@@ -41,5 +41,5 @@ status: implemented
 
 - 校招蓝是**纸面版式**：只影响编辑器的 A4 分页预览与服务端 PDF（`Sheet` / `PaginatedSheet`），不影响 `/r/[slug]` 展示页。
 - `/r/[slug]` 展示页统一使用主题化网页 `Showcase`（三套纸面版式通用，含校招蓝）：Hero、TOC、时间轴、项目轮播，按该简历保存的 `theme` 换肤；原 `CampusShowcase` 已删除。校招蓝的蓝白宋体只保留在纸面上；展示页 Hero 保留原来的装饰肖像框与一句话简介。
-- 校徽已实现：每条教育经历有 `logoUrl`（默认 `https://www.neu.edu.cn/images/libpic/logo.png`，本地镜像 `public/school-logos/neu.png`）；`classic` 用在页眉右上角与其余教育经历条目前，`twoColumn` / `academic` 用在每条教育经历的学校名前。
+- 校徽已实现：每条教育经历有 `logoUrl`（默认 `https://www.neu.edu.cn/images/libpic/logo.png`，本地镜像 `public/school-logos/neu.png`）；**只显示在页眉顶部，不再进入教育经历条目**：`classic` 用第一段教育经历的校徽替换页眉右上角文字圆章（无校徽回落学校名），`twoColumn` / `academic` 都在页眉右上角显示校徽（`academic` 个人照片仍顶部正中）。
 - 参考稿的「985」小标签、全日制等文案不在现有 schema 中；经历 / 项目简化后新增 `department`、`detail`、`submoduleMode`（项目补 `location`），全部使用同一份 `ResumeContent` 与自动保存；旧数据由 schema `preprocess` 自动迁移（详见 [富文本编辑框说明](rich-text-editor.md)）。

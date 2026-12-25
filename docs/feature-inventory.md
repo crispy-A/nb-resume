@@ -144,7 +144,7 @@ status: inventory
 
 - 外观区：版式选择器（3 套，带说明；极简单栏已删除）+ 主题选择器（4 套，带色块 / 示例姓名）。
 - 外观改动立即保存并影响公开页与 PDF，不进入发布快照；PDF 的新鲜度用 `max(publishedAt, updatedAt)` 判断，因此换外观会让旧 PDF 过期重生成。
-- 右栏 `Sheet` 与打印页共用组件：`classic` / `twoColumn` / `academic`；缩放 70%–140%（真实 CSS `zoom`）、聚焦当前模块、纸面预览说明。
+- 右栏 `Sheet` 与打印页共用组件：`classic` / `twoColumn` / `academic`；缩放 70%–140%（真实 CSS `zoom`）、纸面预览说明（不绘制当前模块聚焦标记）。
 - 纸面样式全部用 `calc(Npx * var(--s))`，预览 `--s: 1`，打印 `--s: 1.7`、`@page A4 / 12mm`。
 
 ---

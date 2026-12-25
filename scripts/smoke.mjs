@@ -252,10 +252,15 @@ async function browser(resume) {
         && !!logo && logo.complete && logo.naturalWidth > 0 && (logo.getAttribute('src') ?? '').includes('/school-logos/neu.png')
         && !!avatarImg && avatarImg.complete && avatarImg.naturalWidth > 0 && avatarCs && avatarCs.borderRadius === '0px' && avatarCs.backgroundColor === 'rgba(0, 0, 0, 0)'
         && !!(avatar.getBoundingClientRect().height > avatar.getBoundingClientRect().width)
+        && !sheet.querySelector('img[class*="campusEntryLogo"]')
         && !sheet.textContent.includes('三年前端经验')
         && cs?.color === 'rgb(65, 131, 255)' && parseFloat(cs.borderBottomWidth) > 0
         && getComputedStyle(sheet).fontFamily.toLowerCase().includes('serif');
     })()`, 20000), true);
+    check('A4 预览不再绘制模块聚焦短条（原左上角短横线 / 校招蓝竖条已删除）', await ev(`(() => {
+      const els = [...document.querySelectorAll('[data-sheet] [class*="sectionFocus"]')];
+      return els.every((el) => { const cs = getComputedStyle(el, '::before'); return cs.content === 'none' || cs.content === 'normal' || cs.width === '0px'; });
+    })()`), true);
     await sleep(1500);
     check('A4 分页预览：至少 2 页，每页 420×594，页码与标题同步', await waitFor(`(() => {
       const pager = document.querySelector('[data-paginated-preview]');
@@ -400,14 +405,17 @@ async function browser(resume) {
     check('主题切回编辑部（后续沿用默认主题）', await waitForTheme('editorial'), true);
     await ev(`document.querySelector('button[aria-label="双栏经典"]').click(); 1`);
     check('切到双栏后纸面预览按新结构重排', await waitFor(`document.querySelector('[data-sheet]')?.dataset.layout === 'twoColumn' && document.querySelector('[data-sheet]')?.textContent.includes('联系方式')`), true);
-    check('双栏纸面：教育经历学校名旁显示校徽，照片仍为纯矩形，简介仍不展示', await waitFor(`(() => {
+    check('双栏纸面：校徽在页眉顶部右上角（不在教育经历条目前），照片仍为纯矩形，简介仍不展示', await waitFor(`(() => {
       const sheet = document.querySelector('[data-sheet]');
-      const eduLogo = sheet?.querySelector('img[class*="entryLogo"]');
+      const header = sheet?.querySelector('section > div:first-child');
+      const hlogo = header?.querySelector('img[class*="headerLogo"], [class*="headerLogo"] img');
+      const inlineLogo = sheet?.querySelector('img[class*="entryLogo"], img[class*="campusEntryLogo"]');
       const avatar = sheet?.querySelector('[class*="avatar"]');
       const img = avatar?.querySelector('img');
       const cs = avatar ? getComputedStyle(avatar) : null;
       return sheet?.dataset.layout === 'twoColumn'
-        && !!eduLogo && eduLogo.complete && eduLogo.naturalWidth > 0 && (eduLogo.getAttribute('src') ?? '').includes('/school-logos/neu.png')
+        && !!hlogo && hlogo.complete && hlogo.naturalWidth > 0 && (hlogo.getAttribute('src') ?? '').includes('/school-logos/neu.png')
+        && !inlineLogo
         && !!img && img.complete && img.naturalWidth > 0 && cs?.borderRadius === '0px'
         && !sheet.textContent.includes('三年前端经验');
     })()`, 10000), true);
@@ -419,17 +427,22 @@ async function browser(resume) {
     // 版式的 CSS 真的挂在纸面上（属性对了不等于样式生效：选择器写错时属性照样在）
     await ev(`document.querySelector('button[aria-label="学术 CV"]').click(); 1`);
     check('学术 CV 纸面：小节标题用衬线字体', await waitFor(`(() => { const t = document.querySelector('[data-sheet] h3[class*="sectionTitle"]'); return !!t && getComputedStyle(t).fontFamily.toLowerCase().includes('serif'); })()`), true);
-    check('学术 CV 纸面：个人照片顶部正中间（纯矩形居中对齐）', await waitFor(`(() => {
+    check('学术 CV 纸面：个人照片顶部正中间（纯矩形居中对齐），校徽在页眉右上角且不在教育经历条目前', await waitFor(`(() => {
       const sheet = document.querySelector('[data-sheet]');
-      const header = sheet?.querySelector('[data-sheet] section > div:first-child') ?? sheet?.querySelector('section > div:first-child');
+      const header = sheet?.querySelector('section > div:first-child');
       const avatar = header?.querySelector('[class*="avatar"]');
       const img = avatar?.querySelector('img');
       const name = header?.querySelector('[class*="name"]');
+      const hlogo = header?.querySelector('[class*="headerLogo"] img');
       if (!header || !avatar || !img || !name) return false;
       const ar = avatar.getBoundingClientRect(); const hr = header.getBoundingClientRect(); const nr = name.getBoundingClientRect();
+      const lr = hlogo?.getBoundingClientRect();
       const cs = getComputedStyle(avatar);
       return sheet.dataset.layout === 'academic' && cs.borderRadius === '0px'
         && img.complete && img.naturalWidth > 0
+        && !!hlogo && hlogo.complete && hlogo.naturalWidth > 0 && (hlogo.getAttribute('src') ?? '').includes('/school-logos/neu.png')
+        && !!lr && lr.right <= hr.right + 1 && lr.top - hr.top < 4
+        && !sheet.querySelector('img[class*="entryLogo"], img[class*="campusEntryLogo"]')
         && Math.abs((ar.left + ar.width / 2) - (hr.left + hr.width / 2)) < 2
         && ar.bottom <= nr.top + 1;
     })()`, 10000), true);
