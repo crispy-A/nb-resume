@@ -13,9 +13,10 @@
 }
 
 @media print {
+  /* 页边距（上下左右）：原 12mm 偏宽，缩到 8mm 让纸面内容更满 */
   @page {
     size: A4;
-    margin: 12mm;
+    margin: 8mm;
   }
   .page {
     padding: 0;
@@ -40,6 +41,9 @@
     padding: 0 !important;
     background: transparent !important;
   }
+  /* 双栏经典的首个区块（页眉）默认带 7px 顶部内边距，校招蓝与学术 CV 都是 0：
+     PDF 里去掉它，三套版式的页面上边距才一致。注意 Sheet 的 data-sheet 在 .sheetWrap 上，
+     不能在这里用属性选择器定位内层 .sheet，规则写在 sheet.module.css 的 @media print 里。
   :global(a) {
     color: inherit !important;
     text-decoration: none;

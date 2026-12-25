@@ -272,7 +272,7 @@ async function renderPdf(slug: string, fingerprint: string): Promise<string> {
         }
         void req.continue();
       });
-      // 内部纸面模板的 @page A4 / 12mm 与 --s: 1.7 都在 @media print 里，page.pdf() 会按打印媒体渲染
+      // 内部纸面模板的 @page A4 / 8mm 与 --s: 1.7 都在 @media print 里，page.pdf() 会按打印媒体渲染
       await page.goto(`${base}${withBase(`/internal/pdf/${encodeURIComponent(slug)}`)}`, { waitUntil: 'networkidle0', timeout: 60_000 });
       // 字体就绪后再出纸，避免首屏字体未加载就被截断
       await page.evaluate(() => document.fonts.ready.then(() => undefined));

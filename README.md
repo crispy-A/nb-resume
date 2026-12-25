@@ -43,7 +43,7 @@ npm run dev                 # http://localhost:3000
 
 ## PDF 导出
 
-- **真 PDF，不是浏览器对话框**：下载时用无头 Chromium 打开内部纸面模板（`/internal/pdf/[slug]`，没有用户入口、需要项目密钥鉴权），按页面里的 `@page A4 / 12mm` 与 `--s: 1.7` 直接出纸；模板与编辑器预览共用 `Sheet` 结构。打印功能已删除，这个路由只给服务端 PDF 生成器使用。
+- **真 PDF，不是浏览器对话框**：下载时用无头 Chromium 打开内部纸面模板（`/internal/pdf/[slug]`，没有用户入口、需要项目密钥鉴权），按页面里的 `@page A4 / 8mm` 与 `--s: 1.7` 直接出纸；模板与编辑器预览共用 `Sheet` 结构。打印功能已删除，这个路由只给服务端 PDF 生成器使用。
 - 通过项目密钥鉴权后，在展示页点「简历 PDF」或编辑器「更多 → 下载 PDF」拿到 `/r/[slug]/resume.pdf`（`Content-Disposition: attachment`）；未通过鉴权会被 307 重定向到 START 入口。左键点击会立即在右下角显示「正在生成 PDF…」进度提示（带已等待秒数），`fetch` 拿到文件后自动触发保存并收起提示；生成失败会提示并可重试。中键 / 右键仍可直接打开直链（直链本身在生成期间没有任何响应，会空白等待）。
 - **按需生成 + 内容指纹缓存**：缓存文件是 `data/pdf/<slug>.pdf`，旁边配 `data/pdf/<slug>.meta.json`（`fingerprint` = `content + layout + typography` 的稳定哈希、`rendererVersion`、`bytes`、`renderedAt`、`slug`）。命中条件：meta 匹配当前指纹与渲染器版本，PDF 文件存在、大小一致且以 `%PDF-` 开头；否则就地重生成（先写临时文件校验后原子替换，再原子写 meta）。渲染器模板 / 纸面 CSS / 字体变更时把 `lib/resume/pdf-cache.ts` 的 `PDF_RENDERER_VERSION` +1 统一失效旧缓存。同一份简历并发请求只渲染一次；渲染期间内容又保存了，下次请求指纹不匹配会自动重生成（meta 记录渲染开始时的指纹，修掉竞态）。删除简历 / 改 slug 会同时清理旧 PDF 与 meta。PDF 不在保存时预生成；生成失败返回 503 并提示稍后重试。
 - **生成性能**：进程内复用常驻无头浏览器（懒启动，空闲 60s 自动关闭，可用 `PDF_BROWSER_IDLE_MS` 调整；断开自动重建）；PDF 模板不需要客户端 JS 水合，请求拦截里跳过外部 JS chunk（只保留本页 HTML / CSS / 字体与内联脚本）；同时只渲染 1 份（其余排队），避免 2 核小机多个 Chrome 互相拖慢。
@@ -338,7 +338,7 @@ GitHub Actions（`.github/workflows/ci.yml`）在 push / PR 时跑 typecheck →
 ## 纸面尺寸与分页
 
 - 编辑器 A4 分页预览：页面 420×594（A4 比例 210 / 297），版心 360×530。经典 / 学术用 CSS 多栏把同一份 `SheetFlow` 放进固定高度的 360px 栏，溢出栏偏移 400px；`PaginatedSheet` 量出总栏数后逐页裁切、平移展示并标注「第 x / N 页」。`break-inside: avoid` 让条目 / 子项目 / 页眉尽量完整，`break-after: avoid` 避免章节标题孤悬页尾。双栏经典因 grid 不能直接参与多栏，改为连续两栏纸面的纵向切片（每页最多 530px 高的一段），侧栏自然结束后后续页只有主栏；切片边界用 `computeVerticalBands` 按文本行 / 图片的纵向区间吸附——切线落在某一行中间时上移到该行顶部，把整行留到下一页（CSS zoom 缩放时坐标会先换算回未缩放布局 px）。条目全被必填过滤掉的空区块（空标题）在纸面 / PDF / 展示页都不渲染（`blockHasContent`）。
-- 纸面内所有字号写成 `calc(Npx * var(--s) * var(--font-scale, 1))`（倍率来自该简历的文字排版设置），间距写成 `calc(Npx * var(--s))`。分页预览 `--s: 1`；服务端内部 PDF 模板在打印媒体下用 `--s: 1.7`、`@page A4 / 12mm`（相当于 A4 满宽、正文约 11pt）。改纸面样式时不要写死 px，并同时确认分页预览与 PDF 模板没有溢出。
+- 纸面内所有字号写成 `calc(Npx * var(--s) * var(--font-scale, 1))`（倍率来自该简历的文字排版设置），间距写成 `calc(Npx * var(--s))`。分页预览 `--s: 1`；服务端内部 PDF 模板在打印媒体下用 `--s: 1.7`、`@page A4 / 8mm`（相当于 A4 满宽、正文约 11pt）。改纸面样式时不要写死 px，并同时确认分页预览与 PDF 模板没有溢出。
 - 打印功能已删除：`/r/[slug]/print` 不再存在，展示页 / 编辑器 / 后台不再有「打印」入口。PDF 由内部 `/internal/pdf/[slug]` 模板在服务端生成，仍可从展示页 Hero 与编辑器「更多 → 下载 PDF」访问（都需要登录）。
 
 ## 已知限制

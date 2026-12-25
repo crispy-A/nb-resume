@@ -469,4 +469,6 @@
   .header, .entry, .subproject { break-inside: avoid; }
   .sectionTitle { break-after: avoid; }
   .sheetWrap { break-inside: auto; }
+  /* 双栏经典的页眉区块带 7px 顶部内边距（校招蓝 / 学术 CV 都是 0）：PDF 里去掉，三套版式上边距一致 */
+  .sheet[data-layout='twoColumn'] > .section:first-child { padding-top: 0; }
 }
