@@ -417,6 +417,7 @@ async function browser(resume) {
         && !!hlogo && hlogo.complete && hlogo.naturalWidth > 0 && (hlogo.getAttribute('src') ?? '').includes('/school-logos/neu.png')
         && !inlineLogo
         && !!img && img.complete && img.naturalWidth > 0 && cs?.borderRadius === '0px'
+        && !!header && getComputedStyle(header).borderBottomWidth === '0px'
         && !sheet.textContent.includes('三年前端经验');
     })()`, 10000), true);
     check('版式改动自动落库（不需要发布）', await waitForLayout('twoColumn'), true);
@@ -442,6 +443,7 @@ async function browser(resume) {
         && img.complete && img.naturalWidth > 0
         && !!hlogo && hlogo.complete && hlogo.naturalWidth > 0 && (hlogo.getAttribute('src') ?? '').includes('/school-logos/neu.png')
         && !!lr && lr.right <= hr.right + 1 && lr.top - hr.top < 4
+        && getComputedStyle(header).borderBottomWidth === '0px'
         && !sheet.querySelector('img[class*="entryLogo"], img[class*="campusEntryLogo"]')
         && Math.abs((ar.left + ar.width / 2) - (hr.left + hr.width / 2)) < 2
         && ar.bottom <= nr.top + 1;

@@ -58,7 +58,6 @@
   gap: calc(10px * var(--s));
   align-items: start;
   padding-bottom: calc(10px * var(--s));
-  border-bottom: 2px solid var(--sheet-fg);
 }
 .header[data-has-photo='false'] { grid-template-columns: minmax(0, 1fr) auto; }
 .header[data-has-logo='false'] { grid-template-columns: calc(44px * var(--s)) minmax(0, 1fr); }
@@ -138,20 +137,25 @@
 /* ================= 版式：学术 CV ================= */
 .sheet[data-layout='academic'] { counter-reset: sec; }
 /* 页眉居中：.header 原本是「头像列 + 文字列」的网格，学术版式改成居中的整块文本；个人照片放顶部正中间 */
-.sheet[data-layout='academic'] .header { display: block; text-align: center; }
+.sheet[data-layout='academic'] .header { display: block; text-align: center; padding-bottom: calc(5px * var(--s)); }
 .sheet[data-layout='academic'] .headerLogo { position: absolute; top: 0; right: 0; padding-top: 0; }
 .sheet[data-layout='academic'] .headerLogo img { height: calc(22px * var(--s)); max-width: calc(104px * var(--s)); }
-.sheet[data-layout='academic'] .avatar { margin: 0 auto calc(7px * var(--s)); }
-.sheet[data-layout='academic'] .name { font-family: var(--font-serif); font-size: calc(18px * var(--s) * var(--font-scale, 1)); letter-spacing: 0.08em; }
-.sheet[data-layout='academic'] .contact { justify-content: center; }
-.sheet[data-layout='academic'] .section { border-bottom: 0; }
+.sheet[data-layout='academic'] .avatar { margin: 0 auto calc(5px * var(--s)); }
+.sheet[data-layout='academic'] .name { font-family: var(--font-serif); font-size: calc(17px * var(--s) * var(--font-scale, 1)); letter-spacing: 0.06em; }
+.sheet[data-layout='academic'] .headline { margin-top: 0; }
+.sheet[data-layout='academic'] .contact { justify-content: center; margin-top: calc(2px * var(--s)); }
+.sheet[data-layout='academic'] > .section:first-child { padding-top: 0; }
+.sheet[data-layout='academic'] .section { border-bottom: 0; padding: calc(4px * var(--s)) 0; }
 .sheet[data-layout='academic'] .sectionTitle {
   counter-increment: sec;
   font-family: var(--font-serif); font-weight: 700; font-size: calc(9px * var(--s) * var(--font-scale, 1));
-  letter-spacing: 0.1em; text-transform: uppercase;
+  letter-spacing: 0.08em; text-transform: uppercase;
   border-bottom: 1.5px solid color-mix(in oklch, var(--sheet-fg) 80%, transparent);
-  padding-bottom: calc(2px * var(--s));
+  padding-bottom: calc(1.5px * var(--s)); margin-bottom: calc(3px * var(--s));
 }
+.sheet[data-layout='academic'] .entry { margin-bottom: calc(4px * var(--s)); }
+.sheet[data-layout='academic'] .tags { margin-top: calc(1px * var(--s)); }
+.sheet[data-layout='academic'] .bullets { margin-top: calc(2px * var(--s)); }
 .sheet[data-layout='academic'] .sectionTitle::before { content: counter(sec) '. '; }
 .sheet[data-layout='academic'] .tags i { background: none; color: inherit; padding: 0; }
 .sheet[data-layout='academic'] .tags i + i::before { content: ' · '; }
