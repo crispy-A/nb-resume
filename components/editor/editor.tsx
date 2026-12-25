@@ -13,7 +13,11 @@ import {
   LAYOUT_IDS,
   LAYOUT_META,
   DEFAULT_TYPOGRAPHY,
-  TYPOGRAPHY_LIMITS,
+  TYPOGRAPHY_PRESETS,
+  clampFontSizePt,
+  clampLineHeight,
+  clampModuleGap,
+  clampPageMargin,
   type LayoutId,
   type Module,
   type ModuleType,
@@ -21,7 +25,7 @@ import {
   type ResumeTypography,
   type ThemeId,
 } from '@/lib/resume/schema';
-import { clampFontScale, clampLineHeight, isDefaultTypography, stepFontScale, stepLineHeight } from '@/lib/resume/typography';
+import { isDefaultTypography } from '@/lib/resume/typography';
 import { moduleNavStatus } from '@/lib/resume/module-status';
 import { THEMES } from '@/lib/resume/render';
 import { toast } from '@/components/ui/form';
@@ -743,87 +747,86 @@ function ModuleSection({ module, active, editor, onRemove }: { module: Module; a
   );
 }
 
-/* ---------- 顶栏内联文字样式：字号 / 行距 / 加粗 / 恢复默认 ---------- */
+/* ---------- 顶栏内联文字排版：字号 / 行距 / 模块间距 / 页边距（下拉预设）+ 加粗 + 恢复默认 ---------- */
+
+interface TypoOption {
+  value: number;
+  label: string;
+}
+
+const TYPO_FONT_OPTIONS: TypoOption[] = TYPOGRAPHY_PRESETS.fontSizePt.map((pt) => ({ value: pt, label: `${pt}pt` }));
+const TYPO_LINE_OPTIONS: TypoOption[] = TYPOGRAPHY_PRESETS.lineHeight.map((v) => ({ value: v, label: `${v.toFixed(1)}×` }));
+const TYPO_GAP_OPTIONS: TypoOption[] = TYPOGRAPHY_PRESETS.moduleGap.map((mm) => ({ value: mm, label: `${mm}mm` }));
+const TYPO_MARGIN_OPTIONS: TypoOption[] = TYPOGRAPHY_PRESETS.pageMargin.map((mm) => ({ value: mm, label: `${mm}mm` }));
+
+/** 顶栏与外观面板共用的四个下拉：正文字号 pt / 行距倍率 / 模块间距 mm / 页边距 mm */
+function typoSelectFields(value: ResumeTypography, set: (patch: Partial<ResumeTypography>) => void) {
+  return [
+    {
+      key: 'fontSize',
+      name: '字号',
+      ariaLabel: '字体大小',
+      title: `正文字号 ${value.fontSizePt}pt（10–18pt，0.5pt 一档）`,
+      value: value.fontSizePt,
+      options: TYPO_FONT_OPTIONS,
+      onPick: (v: number) => set({ fontSizePt: clampFontSizePt(v) }),
+    },
+    {
+      key: 'lineHeight',
+      name: '行距',
+      ariaLabel: '行间距',
+      title: `行间距 ${value.lineHeight.toFixed(1)} 倍（1.1–2.6）`,
+      value: value.lineHeight,
+      options: TYPO_LINE_OPTIONS,
+      onPick: (v: number) => set({ lineHeight: clampLineHeight(v) }),
+    },
+    {
+      key: 'moduleGap',
+      name: '间距',
+      ariaLabel: '模块间距',
+      title: `模块间距 ${value.moduleGap}mm（2 / 4 / 6 / 8mm）`,
+      value: value.moduleGap,
+      options: TYPO_GAP_OPTIONS,
+      onPick: (v: number) => set({ moduleGap: clampModuleGap(v) }),
+    },
+    {
+      key: 'pageMargin',
+      name: '边距',
+      ariaLabel: '页边距',
+      title: `页边距 ${value.pageMargin}mm（上下左右，4–20mm）`,
+      value: value.pageMargin,
+      options: TYPO_MARGIN_OPTIONS,
+      onPick: (v: number) => set({ pageMargin: clampPageMargin(v) }),
+    },
+  ];
+}
 
 function TypographyToolbar({ value, onChange }: { value: ResumeTypography; onChange: (t: ResumeTypography) => void }) {
   const set = (patch: Partial<ResumeTypography>) => onChange({ ...value, ...patch });
-  const pct = Math.round(value.fontScale * 100);
   const isDefault = isDefaultTypography(value);
+  const fields = typoSelectFields(value, set);
   return (
     <div className={e.topbarTypo} data-typography-picker role="group" aria-label="文字样式">
-      <div className={e.topbarTypoField}>
-        <span className={e.topbarTypoName} aria-hidden="true">字号</span>
-        <button
-          type="button"
-          className={e.topbarStep}
-          onClick={() => set({ fontScale: stepFontScale(value.fontScale, -1) })}
-          disabled={value.fontScale <= TYPOGRAPHY_LIMITS.fontScale.min}
-          aria-label="减小字体大小"
-          title="减小字体大小"
-        >
-          A−
-        </button>
-        <input
-          data-typo-font-scale
-          className={e.topbarRange}
-          type="range"
-          min={TYPOGRAPHY_LIMITS.fontScale.min}
-          max={TYPOGRAPHY_LIMITS.fontScale.max}
-          step={TYPOGRAPHY_LIMITS.fontScale.step}
-          value={value.fontScale}
-          onChange={(ev) => set({ fontScale: clampFontScale(Number(ev.target.value)) })}
-          aria-label="字体大小"
-          aria-valuetext={`${pct}%`}
-        />
-        <button
-          type="button"
-          className={e.topbarStep}
-          onClick={() => set({ fontScale: stepFontScale(value.fontScale, 1) })}
-          disabled={value.fontScale >= TYPOGRAPHY_LIMITS.fontScale.max}
-          aria-label="增大字体大小"
-          title="增大字体大小"
-        >
-          A+
-        </button>
-        <span className={e.topbarValue} aria-hidden="true">{pct}%</span>
-      </div>
-      <span className={e.topbarRule} aria-hidden="true" />
-      <div className={e.topbarTypoField}>
-        <span className={e.topbarTypoName} aria-hidden="true">行距</span>
-        <button
-          type="button"
-          className={e.topbarStep}
-          onClick={() => set({ lineHeight: stepLineHeight(value.lineHeight, -1) })}
-          disabled={value.lineHeight <= TYPOGRAPHY_LIMITS.lineHeight.min}
-          aria-label="减小行间距"
-          title="减小行间距"
-        >
-          −
-        </button>
-        <input
-          data-typo-line-height
-          className={e.topbarRange}
-          type="range"
-          min={TYPOGRAPHY_LIMITS.lineHeight.min}
-          max={TYPOGRAPHY_LIMITS.lineHeight.max}
-          step={TYPOGRAPHY_LIMITS.lineHeight.step}
-          value={value.lineHeight}
-          onChange={(ev) => set({ lineHeight: clampLineHeight(Number(ev.target.value)) })}
-          aria-label="行间距"
-          aria-valuetext={`${value.lineHeight.toFixed(2)} 倍`}
-        />
-        <button
-          type="button"
-          className={e.topbarStep}
-          onClick={() => set({ lineHeight: stepLineHeight(value.lineHeight, 1) })}
-          disabled={value.lineHeight >= TYPOGRAPHY_LIMITS.lineHeight.max}
-          aria-label="增大行间距"
-          title="增大行间距"
-        >
-          +
-        </button>
-        <span className={e.topbarValue} aria-hidden="true">{value.lineHeight.toFixed(2)}×</span>
-      </div>
+      {fields.map((f) => (
+        <label key={f.key} className={e.topbarTypoField}>
+          <span className={e.topbarTypoName} aria-hidden="true">{f.name}</span>
+          <span className={e.topbarSelectWrap}>
+            <select
+              data-typo-field={f.key}
+              className={e.topbarSelect}
+              value={f.value}
+              onChange={(ev) => f.onPick(Number(ev.target.value))}
+              aria-label={f.ariaLabel}
+              title={f.title}
+            >
+              {f.options.map((o) => (
+                <option key={o.value} value={o.value}>{o.label}</option>
+              ))}
+            </select>
+            <Icon name="chevronDown" size={10} className={e.topbarSelectCaret} />
+          </span>
+        </label>
+      ))}
       <span className={e.topbarRule} aria-hidden="true" />
       <button
         type="button"
@@ -909,12 +912,12 @@ function LayoutPicker({ value, onChange }: { value: LayoutId; onChange: (l: Layo
   );
 }
 
-/* ---------- 文字排版：字体大小 / 行间距 / 正文加粗 ---------- */
+/* ---------- 文字排版（窄屏外观面板）：字体大小 / 行间距 / 模块间距 / 页边距下拉 + 正文加粗 ---------- */
 
 function TypographyPicker({ value, onChange }: { value: ResumeTypography; onChange: (t: ResumeTypography) => void }) {
   const set = (patch: Partial<ResumeTypography>) => onChange({ ...value, ...patch });
-  const pct = Math.round(value.fontScale * 100);
   const isDefault = isDefaultTypography(value);
+  const fields = typoSelectFields(value, set);
   return (
     <div className={e.typoPanel} data-typography-picker>
       <div className={e.typoHead}>
@@ -931,98 +934,39 @@ function TypographyPicker({ value, onChange }: { value: ResumeTypography; onChan
       </div>
 
       <div className={e.typoGrid}>
-        <div className={e.typoField}>
-          <label className={e.typoName} htmlFor="typo-font-scale">字体大小</label>
-          <output className={e.typoValue} htmlFor="typo-font-scale">{pct}%</output>
-          <div className={e.typoControl}>
-            <button
-              type="button"
-              className={e.typoStep}
-              onClick={() => set({ fontScale: stepFontScale(value.fontScale, -1) })}
-              disabled={value.fontScale <= TYPOGRAPHY_LIMITS.fontScale.min}
-              aria-label="减小字体大小"
-            >
-              A−
-            </button>
-            <input
-              id="typo-font-scale"
-              data-typo-font-scale
-              className={e.typoRange}
-              type="range"
-              min={TYPOGRAPHY_LIMITS.fontScale.min}
-              max={TYPOGRAPHY_LIMITS.fontScale.max}
-              step={TYPOGRAPHY_LIMITS.fontScale.step}
-              value={value.fontScale}
-              onChange={(ev) => set({ fontScale: clampFontScale(Number(ev.target.value)) })}
-              aria-label="字体大小"
-              aria-valuetext={`${pct}%`}
-            />
-            <button
-              type="button"
-              className={e.typoStep}
-              onClick={() => set({ fontScale: stepFontScale(value.fontScale, 1) })}
-              disabled={value.fontScale >= TYPOGRAPHY_LIMITS.fontScale.max}
-              aria-label="增大字体大小"
-            >
-              A+
-            </button>
+        {fields.map((f) => (
+          <div key={f.key} className={e.typoFieldRow}>
+            <label className={e.typoName} htmlFor={`typo-${f.key}`}>{f.ariaLabel}</label>
+            <span className={e.typoSelectWrap}>
+              <select
+                id={`typo-${f.key}`}
+                data-typo-field={f.key}
+                className={e.typoSelect}
+                value={f.value}
+                onChange={(ev) => f.onPick(Number(ev.target.value))}
+              >
+                {f.options.map((o) => (
+                  <option key={o.value} value={o.value}>{o.label}</option>
+                ))}
+              </select>
+              <Icon name="chevronDown" size={11} className={e.typoSelectCaret} />
+            </span>
           </div>
-        </div>
+        ))}
 
-        <div className={e.typoField}>
-          <label className={e.typoName} htmlFor="typo-line-height">行间距</label>
-          <output className={e.typoValue} htmlFor="typo-line-height">{value.lineHeight.toFixed(2)}×</output>
-          <div className={e.typoControl}>
-            <button
-              type="button"
-              className={e.typoStep}
-              onClick={() => set({ lineHeight: stepLineHeight(value.lineHeight, -1) })}
-              disabled={value.lineHeight <= TYPOGRAPHY_LIMITS.lineHeight.min}
-              aria-label="减小行间距"
-            >
-              −
-            </button>
-            <input
-              id="typo-line-height"
-              data-typo-line-height
-              className={e.typoRange}
-              type="range"
-              min={TYPOGRAPHY_LIMITS.lineHeight.min}
-              max={TYPOGRAPHY_LIMITS.lineHeight.max}
-              step={TYPOGRAPHY_LIMITS.lineHeight.step}
-              value={value.lineHeight}
-              onChange={(ev) => set({ lineHeight: clampLineHeight(Number(ev.target.value)) })}
-              aria-label="行间距"
-              aria-valuetext={`${value.lineHeight.toFixed(2)} 倍`}
-            />
-            <button
-              type="button"
-              className={e.typoStep}
-              onClick={() => set({ lineHeight: stepLineHeight(value.lineHeight, 1) })}
-              disabled={value.lineHeight >= TYPOGRAPHY_LIMITS.lineHeight.max}
-              aria-label="增大行间距"
-            >
-              +
-            </button>
-          </div>
-        </div>
-
-        <div className={e.typoField}>
+        <div className={e.typoFieldRow}>
           <span className={e.typoName} id="typo-body-bold-label">加粗</span>
-          <span className={e.typoValue}>{value.bodyBold ? '已开启' : '关闭'}</span>
-          <div className={e.typoControl}>
-            <button
-              type="button"
-              className={`${e.typoBoldToggle} ${value.bodyBold ? e.typoBoldOn : ''}`}
-              aria-pressed={value.bodyBold}
-              aria-labelledby="typo-body-bold-label"
-              onClick={() => set({ bodyBold: !value.bodyBold })}
-              data-typo-body-bold
-            >
-              <span className={e.typoBoldGlyph} aria-hidden="true">B</span>
-              {value.bodyBold ? '正文已加粗' : '加粗正文'}
-            </button>
-          </div>
+          <button
+            type="button"
+            className={`${e.typoBoldToggle} ${value.bodyBold ? e.typoBoldOn : ''}`}
+            aria-pressed={value.bodyBold}
+            aria-labelledby="typo-body-bold-label"
+            onClick={() => set({ bodyBold: !value.bodyBold })}
+            data-typo-body-bold
+          >
+            <span className={e.typoBoldGlyph} aria-hidden="true">B</span>
+            {value.bodyBold ? '正文已加粗' : '加粗正文'}
+          </button>
         </div>
       </div>
     </div>

@@ -76,7 +76,7 @@ test('旧库升级：删除发布两列，保留当前 content，已发布与未
   assert.equal((await repo.listResumes()).length, 2);
   const state = (await repo.getResumeStateBySlug('old'))!;
   assert.equal(state.updatedAt.getTime(), now);
-  assert.deepEqual((await repo.getResumeBySlug('old'))!.typography, { fontScale: 1, lineHeight: 1.5, bodyBold: false }, '旧数据默认文字排版');
+  assert.deepEqual((await repo.getResumeBySlug('old'))!.typography, { fontSizePt: 11.5, lineHeight: 1.5, bodyBold: false, moduleGap: 4, pageMargin: 8 }, '旧数据默认文字排版');
 
   // 3) 迁移幂等：再跑一遍不会动任何东西
   runMigrations();

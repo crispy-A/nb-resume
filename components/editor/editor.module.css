@@ -32,16 +32,19 @@
 }
 .topbarTypoField { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .topbarTypoName { flex: 0 0 auto; font-size: 11px; color: var(--fg-3); white-space: nowrap; }
-.topbarStep {
-  display: grid; place-items: center; flex: 0 0 auto; width: 28px; height: 28px; padding: 0;
+/* 顶栏下拉：原生 select 去掉系统箭头，自己画 chevron；高度与加粗按钮一致（28px） */
+.topbarSelectWrap { position: relative; display: inline-flex; align-items: center; flex: 0 0 auto; }
+.topbarSelect {
+  appearance: none; -webkit-appearance: none;
+  height: 28px; padding: 0 20px 0 8px;
   border: 1px solid var(--line); border-radius: 7px; background: var(--bg-elev); color: var(--fg-2);
-  font-family: var(--font-sans); font-size: 11px; font-weight: 600; cursor: pointer;
-  transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+  font-family: var(--font-sans); font-size: 11.5px; font-weight: 500; font-variant-numeric: tabular-nums;
+  white-space: nowrap; cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
-.topbarStep:hover:not(:disabled) { border-color: var(--line-strong); background: var(--bg-muted); color: var(--fg); }
-.topbarStep:disabled { opacity: 0.35; cursor: not-allowed; }
-.topbarRange { flex: 0 1 auto; width: 62px; min-width: 36px; height: 24px; margin: 0; accent-color: var(--accent); cursor: pointer; }
-.topbarValue { flex: 0 0 auto; min-width: 34px; color: var(--fg-2); font-family: var(--font-mono); font-size: 10.5px; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.topbarSelect:hover { border-color: var(--line-strong); color: var(--fg); }
+.topbarSelect:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.topbarSelectCaret { position: absolute; right: 6px; pointer-events: none; color: var(--fg-3); }
 .topbarRule { flex: 0 0 auto; width: 1px; height: 18px; background: var(--line); }
 .topbarBoldBtn {
   display: inline-flex; align-items: center; gap: 5px; flex: 0 0 auto; height: 28px; padding: 0 7px 0 5px;
@@ -427,23 +430,21 @@
 .typoReset:hover:not(:disabled) { background: var(--accent-soft); }
 .typoReset:disabled { opacity: 0.4; cursor: default; }
 
-.typoGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
-.typoField {
-  display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px 10px;
-  min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-elev);
+.typoGrid { display: flex; flex-direction: column; gap: 8px; }
+.typoFieldRow {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-elev);
 }
 .typoName { font-size: 12px; font-weight: 600; color: var(--fg-2); }
-.typoValue { font-family: var(--font-mono); font-size: 11px; color: var(--accent); font-variant-numeric: tabular-nums; text-align: right; }
-.typoControl { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; min-width: 0; }
-.typoRange { flex: 1 1 auto; min-width: 0; height: 26px; accent-color: var(--accent); cursor: pointer; }
-.typoStep {
-  display: grid; place-items: center; flex: 0 0 auto; width: 32px; height: 32px; padding: 0;
-  border: 1px solid var(--line); border-radius: 8px; background: var(--bg);
-  color: var(--fg-2); font-family: var(--font-sans); font-size: 12px; font-weight: 600; cursor: pointer;
-  transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+.typoSelectWrap { position: relative; display: inline-flex; align-items: center; flex: 0 0 auto; }
+.typoSelect {
+  appearance: none; -webkit-appearance: none;
+  height: 34px; min-width: 92px; padding: 0 28px 0 10px;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg);
+  font-family: var(--font-sans); font-size: 12.5px; font-weight: 500; font-variant-numeric: tabular-nums; cursor: pointer;
 }
-.typoStep:hover:not(:disabled) { border-color: var(--line-strong); background: var(--bg-muted); color: var(--fg); }
-.typoStep:disabled { opacity: 0.35; cursor: not-allowed; }
+.typoSelect:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.typoSelectCaret { position: absolute; right: 10px; pointer-events: none; color: var(--fg-3); }
 .typoBoldToggle {
   display: inline-flex; align-items: center; gap: 7px; min-height: 32px; padding: 4px 11px 4px 6px;
   border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg-2);
@@ -478,16 +479,16 @@
   .taskCard { margin: 16px 24px 4px; }
 }
 
-/* 顶栏文字样式：中等宽度先收起标签与恢复默认文案，再收起步进按钮，保证不挤占标题和状态区 */
+/* 顶栏文字样式：中等宽度收紧下拉与标签（四个下拉都保留两字标签，两个 mm 下拉不靠猜），恢复默认只留图标 */
 @media (max-width: 1280px) {
   .topbarTypo { gap: 6px; }
-  .topbarTypoName { display: none; }
-  .topbarRange { width: 48px; }
-  .topbarValue { min-width: 30px; font-size: 10px; }
+  .topbarTypoField { gap: 3px; }
+  .topbarTypoName { font-size: 10.5px; }
+  .topbarSelect { height: 26px; padding: 0 18px 0 6px; font-size: 11px; }
+  .topbarSelectCaret { right: 5px; }
   .topbarResetText { display: none; }
 }
 @media (max-width: 1100px) {
-  .topbarStep { display: none; }
   .topbarBoldText { display: none; }
   .topbarBoldBtn { width: 28px; padding: 0; justify-content: center; }
 }
@@ -495,6 +496,7 @@
 /* 顶栏压缩：≤900px 先把次要控件收掉，避免 topbar 的最小内容宽度把整页撑出视口（761–900 之间布局仍是两栏） */
 @media (max-width: 900px) {
   .topbar { padding: 0 10px; gap: 8px; }
+  .topbarTypo { gap: 4px; padding: 0 6px; }
   .topbarLeft { gap: 2px; }
   .topbarRight { gap: 6px; }
   .topbarActions { gap: 2px; }
@@ -558,14 +560,12 @@
   .topbarActions { gap: 2px; }
   .topbarRight .publishBtn { padding: 0 9px; }
   .appearancePanel { right: 6px; width: calc(100vw - 12px); padding: 10px; }
-  .typoStep { width: 38px; height: 38px; }
-  .typoRange { height: 34px; }
+  .typoSelect { height: 40px; }
   .typoBoldToggle { min-height: 38px; }
 }
 
 @media (max-width: 760px) {
-  .typoStep { width: 44px; height: 44px; }
-  .typoRange { height: 36px; }
+  .typoSelect { height: 44px; }
   .typoBoldToggle { min-height: 44px; }
 }
 

@@ -142,20 +142,26 @@ test('版式：随主题一样保存后即时生效；非法版式被拒', async
   await repo.deleteResume(r.id);
 });
 
-test('文字排版：默认值、保存后即时读回、非法值被拒、复制外观时跟随', async () => {
+test('文字排版：默认值、保存后即时读回、旧 fontScale 换算、非法值被拒、复制外观时跟随', async () => {
   const r = await repo.createResume({ title: '排版测试', slug: 'typo-test' });
-  assert.deepEqual(r.typography, { fontScale: 1, lineHeight: 1.5, bodyBold: false });
+  assert.deepEqual(r.typography, { fontSizePt: 11.5, lineHeight: 1.5, bodyBold: false, moduleGap: 4, pageMargin: 8 });
 
-  const next = { fontScale: 1.15, lineHeight: 1.8, bodyBold: true };
+  const next = { fontSizePt: 13, lineHeight: 1.8, bodyBold: true, moduleGap: 6, pageMargin: 12 };
   const updated = await repo.updateResume(r.id, { typography: next });
   assert.deepEqual(updated.typography, next);
   assert.deepEqual((await repo.getResumeBySlug('typo-test'))!.typography, next, '展示页数据读当前文字排版');
-  await assert.rejects(repo.updateResume(r.id, { typography: { fontScale: 9, lineHeight: 1.5, bodyBold: false } as never }), '非法字号被拒');
+  await assert.rejects(repo.updateResume(r.id, { typography: { fontSizePt: 9, lineHeight: 1.5, bodyBold: false, moduleGap: 4, pageMargin: 8 } as never }), '非法字号被拒');
+  await assert.rejects(repo.updateResume(r.id, { typography: { fontSizePt: 12, lineHeight: 1.5, bodyBold: false, moduleGap: 4, pageMargin: 99 } as never }), '非法页边距被拒');
+
+  // 旧字段 fontScale 仍可写入：读时换算成正文字号
+  const legacy = await repo.updateResume(r.id, { typography: { fontScale: 1.15, lineHeight: 1.8, bodyBold: false } as never });
+  assert.deepEqual(legacy.typography, { fontSizePt: 13, lineHeight: 1.8, bodyBold: false, moduleGap: 4, pageMargin: 8 }, 'fontScale 1.15 → 13pt，缺的新字段取默认');
+  await repo.updateResume(r.id, { typography: next });
 
   const dup = await repo.duplicateResume(r.id, { title: '排版副本' });
   assert.deepEqual(dup.typography, next, 'copyAppearance 默认沿用文字排版');
   const dupDefault = await repo.duplicateResume(r.id, { title: '排版默认外观副本', copyAppearance: false });
-  assert.deepEqual(dupDefault.typography, { fontScale: 1, lineHeight: 1.5, bodyBold: false }, 'copyAppearance=false 用默认文字排版');
+  assert.deepEqual(dupDefault.typography, { fontSizePt: 11.5, lineHeight: 1.5, bodyBold: false, moduleGap: 4, pageMargin: 8 }, 'copyAppearance=false 用默认文字排版');
   for (const x of [r, dup, dupDefault]) await repo.deleteResume(x.id);
 });
 

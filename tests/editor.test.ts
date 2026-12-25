@@ -50,7 +50,7 @@ test('切换版式 / 文字排版：只标脏待保存，不改变内容', () =>
   assert.equal(s.layout, 'twoColumn');
   assert.equal(s.dirty, true);
   assert.equal(s.content, contentBefore);
-  const next = { fontScale: 1.15, lineHeight: 1.8, bodyBold: true };
+  const next = { fontSizePt: 13, lineHeight: 1.8, bodyBold: true, moduleGap: 6, pageMargin: 12 };
   s = editorReducer(s, { type: 'SET_TYPOGRAPHY', typography: next });
   assert.deepEqual(s.typography, next);
   assert.equal(s.dirty, true);

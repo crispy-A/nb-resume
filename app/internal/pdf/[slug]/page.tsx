@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { requireAdminPage } from '@/lib/auth/guard';
 import { getResumeBySlug } from '@/lib/resume/repo';
+import { normalizeTypography } from '@/lib/resume/typography';
 import { Sheet } from '@/components/resume/sheet';
 import s from './pdf-render.module.css';
 
@@ -31,8 +32,12 @@ async function PdfPaper({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const resume = await getResumeBySlug(slug);
   if (!resume) notFound();
+  // @page 的 margin 不能用 CSS 变量：按这份简历的「页边距」设置（4–20mm，Zod 已校验）在这里 SSR 注入。
+  // 位置在字体 / 纸面样式之后，覆盖 pdf-render.module.css 里只声明 size 的 @page。
+  const margin = normalizeTypography(resume.typography).pageMargin;
   return (
     <div className={s.paper}>
+      <style>{`@page { margin: ${margin}mm; }`}</style>
       <Sheet content={resume.content} layout={resume.layout} typography={resume.typography} />
     </div>
   );

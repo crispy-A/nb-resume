@@ -53,8 +53,8 @@
 }
 
 .shift {
-  width: 360px;
-  height: 530px;
+  width: var(--flow-w, 388px);
+  height: var(--flow-h, 562px);
   will-change: transform;
 }
 

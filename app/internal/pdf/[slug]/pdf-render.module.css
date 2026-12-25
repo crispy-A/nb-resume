@@ -13,10 +13,11 @@
 }
 
 @media print {
-  /* 页边距（上下左右）：原 12mm 偏宽，缩到 8mm 让纸面内容更满 */
+  /* 页边距（上下左右）由 app/internal/pdf/[slug]/page.tsx 按每份简历的「页边距」设置 SSR 注入
+     （@page 不能用 CSS 变量，也不能靠 page.pdf({ margin })：preferCSSPageSize 下 CSS @page 优先）；
+     这里只声明纸张尺寸，默认 8mm 是 DEFAULT_TYPOGRAPHY.pageMargin */
   @page {
     size: A4;
-    margin: 8mm;
   }
   .page {
     padding: 0;

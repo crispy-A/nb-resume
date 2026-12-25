@@ -398,32 +398,132 @@ export const LAYOUT_META: Record<LayoutId, { name: string; tagline: string }> = 
   academic: { name: '学术 CV', tagline: '衬线字体、小节编号，适合科研与教职' },
 };
 
-/** 文字排版的可调范围与默认值；边界与编辑器滑杆、PATCH 校验共用。 */
+/** 文字排版的可选档位与范围；编辑器下拉框、PATCH 校验与渲染夹取共用。 */
 export const TYPOGRAPHY_LIMITS = {
-  fontScale: { min: 0.85, max: 1.2, step: 0.05 },
-  lineHeight: { min: 1.2, max: 2, step: 0.05 },
+  /** 正文字号（pt）：PDF 里正文的实际字号 */
+  fontSizePt: { min: 10, max: 18, step: 0.5 },
+  lineHeight: { min: 1.1, max: 2.6, step: 0.1 },
+  /** 模块间距（mm）：档位 2 / 4 / 6 / 8 */
+  moduleGap: { min: 2, max: 8, step: 2 },
+  /** 页边距（mm）：上下左右同一数值，作用于 A4 预览与 PDF */
+  pageMargin: { min: 4, max: 20, step: 1 },
 } as const;
 
-export const DEFAULT_TYPOGRAPHY = { fontScale: 1, lineHeight: 1.5, bodyBold: false } as const;
+/** 正文字号 pt 与旧 fontScale 的换算基准：倍率 1 对应正文 11.5pt（PDF 实测 11.475pt，视觉不变） */
+export const BASE_BODY_PT = 11.5;
+
+export const DEFAULT_TYPOGRAPHY = {
+  fontSizePt: 11.5,
+  lineHeight: 1.5,
+  bodyBold: false,
+  moduleGap: 4,
+  pageMargin: 8,
+} as const;
+
+function rangeValues(min: number, max: number, step: number): number[] {
+  const out: number[] = [];
+  for (let v = min; v <= max + 1e-9; v += step) out.push(Number(v.toFixed(2)));
+  return out;
+}
+
+/** 下拉框预设：正文字号 10–18pt（0.5）/ 行距 1.10–2.60（0.1）/ 模块间距 2·4·6·8mm / 页边距 4–20mm（1） */
+export const TYPOGRAPHY_PRESETS = {
+  fontSizePt: rangeValues(
+    TYPOGRAPHY_LIMITS.fontSizePt.min,
+    TYPOGRAPHY_LIMITS.fontSizePt.max,
+    TYPOGRAPHY_LIMITS.fontSizePt.step,
+  ),
+  lineHeight: rangeValues(
+    TYPOGRAPHY_LIMITS.lineHeight.min,
+    TYPOGRAPHY_LIMITS.lineHeight.max,
+    TYPOGRAPHY_LIMITS.lineHeight.step,
+  ),
+  moduleGap: [2, 4, 6, 8],
+  pageMargin: rangeValues(
+    TYPOGRAPHY_LIMITS.pageMargin.min,
+    TYPOGRAPHY_LIMITS.pageMargin.max,
+    TYPOGRAPHY_LIMITS.pageMargin.step,
+  ),
+} as const;
+
+/** 把数值夹到 [min,max] 并对齐到以 min 为起点的 step 格点（非法数值回落到 min） */
+export function snapToStep(value: number, limit: { min: number; max: number; step: number }): number {
+  if (!Number.isFinite(value)) return limit.min;
+  // +1e-6：抵消二进制浮点误差（如 1.55 距 1.1 是 4.4999… 个 0.1 步），让正好落在两档中间的值确定地向上取整
+  const steps = Math.round((value - limit.min) / limit.step + 1e-6);
+  const snapped = steps * limit.step + limit.min;
+  return Number(Math.min(limit.max, Math.max(limit.min, snapped)).toFixed(2));
+}
+
+export function clampFontSizePt(value: number): number {
+  return Number.isFinite(value) ? snapToStep(value, TYPOGRAPHY_LIMITS.fontSizePt) : DEFAULT_TYPOGRAPHY.fontSizePt;
+}
+
+export function clampLineHeight(value: number): number {
+  return Number.isFinite(value) ? snapToStep(value, TYPOGRAPHY_LIMITS.lineHeight) : DEFAULT_TYPOGRAPHY.lineHeight;
+}
+
+/** 模块间距只有 2 / 4 / 6 / 8 四个档位：先夹到范围，再取最近的档位 */
+export function clampModuleGap(mm: number): number {
+  if (!Number.isFinite(mm)) return DEFAULT_TYPOGRAPHY.moduleGap;
+  const clamped = Math.min(TYPOGRAPHY_LIMITS.moduleGap.max, Math.max(TYPOGRAPHY_LIMITS.moduleGap.min, mm));
+  return TYPOGRAPHY_PRESETS.moduleGap.reduce(
+    (best, cur) => (Math.abs(cur - clamped) < Math.abs(best - clamped) ? cur : best),
+    TYPOGRAPHY_PRESETS.moduleGap[0],
+  );
+}
+
+export function clampPageMargin(mm: number): number {
+  return Number.isFinite(mm) ? snapToStep(mm, TYPOGRAPHY_LIMITS.pageMargin) : DEFAULT_TYPOGRAPHY.pageMargin;
+}
+
+/** 旧字段 fontScale（0.85–1.2 倍）→ 正文字号 pt（对齐到 0.5pt 档） */
+export function legacyFontScaleToPt(fontScale: number): number {
+  return clampFontSizePt(fontScale * BASE_BODY_PT);
+}
 
 /**
- * 文档级文字排版（外观）：字号倍率 / 行间距 / 正文加粗。
+ * 文档级文字排版（外观）：正文字号 / 行间距 / 正文加粗 / 模块间距 / 页边距。
  * 与主题、版式一样是每份简历自己的设置；不改内容结构，A4 预览、PDF、展示页共用。
+ * 旧数据只有 fontScale（倍率）：读入时换算成 fontSizePt，之后只写新字段。
  */
-export const TypographySchema = z.object({
-  fontScale: z
-    .number()
-    .min(TYPOGRAPHY_LIMITS.fontScale.min, '字号倍率过小')
-    .max(TYPOGRAPHY_LIMITS.fontScale.max, '字号倍率过大')
-    .default(DEFAULT_TYPOGRAPHY.fontScale),
-  lineHeight: z
-    .number()
-    .min(TYPOGRAPHY_LIMITS.lineHeight.min, '行间距过小')
-    .max(TYPOGRAPHY_LIMITS.lineHeight.max, '行间距过大')
-    .default(DEFAULT_TYPOGRAPHY.lineHeight),
-  bodyBold: z.boolean().default(DEFAULT_TYPOGRAPHY.bodyBold),
-});
+export const TypographySchema = z
+  .object({
+    fontSizePt: z
+      .number()
+      .min(TYPOGRAPHY_LIMITS.fontSizePt.min, '字号过小')
+      .max(TYPOGRAPHY_LIMITS.fontSizePt.max, '字号过大')
+      .optional(),
+    fontScale: z.number().min(0.85, '字号倍率过小').max(1.2, '字号倍率过大').optional(),
+    lineHeight: z
+      .number()
+      .min(TYPOGRAPHY_LIMITS.lineHeight.min, '行间距过小')
+      .max(TYPOGRAPHY_LIMITS.lineHeight.max, '行间距过大')
+      .default(DEFAULT_TYPOGRAPHY.lineHeight),
+    bodyBold: z.boolean().default(DEFAULT_TYPOGRAPHY.bodyBold),
+    moduleGap: z
+      .number()
+      .min(TYPOGRAPHY_LIMITS.moduleGap.min, '模块间距过小')
+      .max(TYPOGRAPHY_LIMITS.moduleGap.max, '模块间距过大')
+      .default(DEFAULT_TYPOGRAPHY.moduleGap),
+    pageMargin: z
+      .number()
+      .min(TYPOGRAPHY_LIMITS.pageMargin.min, '页边距过小')
+      .max(TYPOGRAPHY_LIMITS.pageMargin.max, '页边距过大')
+      .default(DEFAULT_TYPOGRAPHY.pageMargin),
+  })
+  .transform((v) => ({
+    fontSizePt: clampFontSizePt(
+      v.fontSizePt ?? (v.fontScale !== undefined ? legacyFontScaleToPt(v.fontScale) : DEFAULT_TYPOGRAPHY.fontSizePt),
+    ),
+    lineHeight: clampLineHeight(v.lineHeight),
+    bodyBold: v.bodyBold,
+    moduleGap: clampModuleGap(v.moduleGap),
+    pageMargin: clampPageMargin(v.pageMargin),
+  }));
 export type ResumeTypography = z.infer<typeof TypographySchema>;
+/** 写入前的入参形状：旧字段 fontScale 仍可传（读时换算），新代码只写 fontSizePt */
+export type ResumeTypographyInput = z.input<typeof TypographySchema>;
 
 export const ResumeContentSchema = z.object({
   modules: z.array(ModuleSchema).max(16),

@@ -31,19 +31,20 @@ test('canonicalJson：键序不同得到同一串，undefined 字段被忽略、
 });
 
 test('pdfFingerprint：只随 layout / typography / content 变化，键序不影响结果', () => {
-  const base = { layout: 'classic', typography: { fontScale: 1, lineHeight: 1.5 }, content: CONTENT };
+  const base = { layout: 'classic', typography: { fontSizePt: 11.5, lineHeight: 1.5, moduleGap: 4, pageMargin: 8 }, content: CONTENT };
   const fp = pdfFingerprint(base);
   assert.equal(fp.length, 32);
   // 同一内容不同键序（含嵌套）→ 同一指纹
   const reordered = {
     content: { modules: CONTENT.modules, version: 1 },
-    typography: { lineHeight: 1.5, fontScale: 1 },
+    typography: { pageMargin: 8, moduleGap: 4, lineHeight: 1.5, fontSizePt: 11.5 },
     layout: 'classic',
   };
   assert.equal(pdfFingerprint(reordered), fp);
   // 正文 / 版式 / 排版变化 → 指纹变化
   assert.notEqual(pdfFingerprint({ ...base, layout: 'twoColumn' }), fp);
-  assert.notEqual(pdfFingerprint({ ...base, typography: { fontScale: 1.1, lineHeight: 1.5 } }), fp);
+  assert.notEqual(pdfFingerprint({ ...base, typography: { fontSizePt: 13, lineHeight: 1.5, moduleGap: 4, pageMargin: 8 } }), fp);
+  assert.notEqual(pdfFingerprint({ ...base, typography: { fontSizePt: 11.5, lineHeight: 1.5, moduleGap: 4, pageMargin: 12 } }), fp);
   const changed = { ...CONTENT, modules: [{ ...CONTENT.modules[0], items: { ...CONTENT.modules[0].items, name: '陈可欣2' } }, CONTENT.modules[1]] };
   assert.notEqual(pdfFingerprint({ ...base, content: changed }), fp);
   // layout 缺省等价 'classic'；typography 缺省等价 null

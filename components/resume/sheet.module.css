@@ -34,7 +34,9 @@
 
 .section {
   position: relative;
-  padding: calc(7px * var(--s)) 0;
+  /* 模块间距：--module-gap 是纸面设计 px（来自「模块间距 2/4/6/8mm」，见 lib/resume/typography.ts）。
+     有上下 padding 的版式各占一半（合计正好一个模块间距），校招蓝只有上 padding（见下方 .classic） */
+  padding: calc(var(--module-gap, 8.89px) / 2 * var(--s)) 0;
   border-bottom: 1px solid color-mix(in oklch, var(--sheet-fg) 10%, transparent);
   transition: background-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
   scroll-margin-top: 12px;
@@ -127,7 +129,7 @@
   border-left: 1px solid color-mix(in oklch, var(--sheet-fg) 12%, transparent);
   padding-left: calc(10px * var(--s));
 }
-.sideCol .section { border-bottom: 0; padding: calc(4px * var(--s)) 0; }
+.sideCol .section { border-bottom: 0; }
 .sideCol .sectionTitle { font-size: calc(8.5px * var(--s) * var(--font-scale, 1)); letter-spacing: 0.08em; text-transform: uppercase; }
 .sideCol .skills { display: flex; flex-direction: column; gap: calc(3px * var(--s)); }
 .sideCol .skills b { display: block; }
@@ -145,7 +147,7 @@
 .sheet[data-layout='academic'] .headline { margin-top: 0; }
 .sheet[data-layout='academic'] .contact { justify-content: center; margin-top: calc(2px * var(--s)); }
 .sheet[data-layout='academic'] > .section:first-child { padding-top: 0; }
-.sheet[data-layout='academic'] .section { border-bottom: 0; padding: calc(4px * var(--s)) 0; }
+.sheet[data-layout='academic'] .section { border-bottom: 0; }
 .sheet[data-layout='academic'] .sectionTitle {
   counter-increment: sec;
   font-family: var(--font-serif); font-weight: 700; font-size: calc(9px * var(--s) * var(--font-scale, 1));
@@ -181,9 +183,12 @@
 }
 
 .sheet[data-layout='classic'] .section {
-  padding: calc(7px * var(--s)) 0 0;
+  /* 校招蓝的模块间距只靠下一个模块的顶部 padding（底部为 0），所以顶部直接取整个 --module-gap */
+  padding: calc(var(--module-gap, 8.89px) * var(--s)) 0 0;
   border-bottom: 0;
 }
+/* 双栏经典的页眉区块在预览与 PDF 里都不留顶部内边距（校招蓝 / 学术 CV 也是 0），三套版式上边距一致 */
+.sheet[data-layout='twoColumn'] > .section:first-child { padding-top: 0; }
 .sheet[data-layout='classic'] .campusHeaderSection { padding-top: 0; }
 .sheet[data-layout='classic'] .sectionTitle {
   margin: 0 0 calc(7px * var(--s));
@@ -444,18 +449,20 @@
 }
 
 /* ================= 分页预览（编辑器右栏） =================
-   PaginatedSheet 把 .flowSheet 放进 360×530 的版心：height 固定 + column-width 等于版心宽度，
+   PaginatedSheet 把 .flowSheet 放进版心：height 固定 + column-width 等于版心宽度，
    超出内容会流到右侧的 overflow column；每个 column 就是一张 A4 的版心切片。
+   版心尺寸由页边距决定（--flow-w / --flow-h / --col-gap 由 PaginatedSheet 挂在 .pager 上，
+   默认 8mm：页面 420×594、留白 16px、版心 388×562、栏间距 40）。
    条目 / 子项目 / 页眉尽量不被拆开，章节标题不孤悬页尾。 */
-.flowSheet { width: 360px; }
+.flowSheet { width: var(--flow-w, 388px); }
 .sheet[data-paged='true'] {
   position: relative;
   display: block;
-  width: 360px;
-  height: 530px;
+  width: var(--flow-w, 388px);
+  height: var(--flow-h, 562px);
   min-height: 0;
-  column-width: 360px;
-  column-gap: 40px;
+  column-width: var(--flow-w, 388px);
+  column-gap: var(--col-gap, 40px);
   column-fill: auto;
   overflow: visible;
 }
@@ -469,6 +476,4 @@
   .header, .entry, .subproject { break-inside: avoid; }
   .sectionTitle { break-after: avoid; }
   .sheetWrap { break-inside: auto; }
-  /* 双栏经典的页眉区块带 7px 顶部内边距（校招蓝 / 学术 CV 都是 0）：PDF 里去掉，三套版式上边距一致 */
-  .sheet[data-layout='twoColumn'] > .section:first-child { padding-top: 0; }
 }
